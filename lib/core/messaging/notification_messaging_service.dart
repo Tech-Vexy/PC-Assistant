@@ -238,6 +238,16 @@ class NotificationMessagingService {
     return success;
   }
 
+  /// Dismisses a posted notification by its StatusBarNotification key.
+  Future<bool> dismissNotification(String key) async {
+    if (!Platform.isAndroid || androidBridge == null) return false;
+    final success = await androidBridge!.dismissNotification(key);
+    if (success) {
+      db.markNotificationRead(key);
+    }
+    return success;
+  }
+
   /// Sends an SMS message to a phone number.
   Future<Map<String, dynamic>> sendSms({
     required String phoneNumber,

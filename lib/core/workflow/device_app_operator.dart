@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import '../../platform/android/android_bridge.dart';
+import '../../platform/desktop/desktop_driver.dart';
+import '../agent/agent_thought_bus.dart';
 import '../database/local_database.dart';
+import '../network/dartantic_firebase_agent.dart';
 import '../network/gemini_live_client.dart';
-import '../network/nebius_client.dart';
 import 'workflow_manager.dart';
 
 /// Operates device applications using a unified workflow-first architecture:
@@ -19,18 +21,18 @@ import 'workflow_manager.dart';
 /// and saves the resulting steps as a reusable workflow for subsequent calls.
 class DeviceAppOperator {
   final AndroidBridge? androidBridge;
+  final DesktopDriver? desktopDriver;
   final LocalDatabase db;
   final HermesWorkflowManager? hermesManager;
-  final NebiusClient? nebiusClient;
   final GeminiLiveClient? geminiClient;
   final Future<Map<String, dynamic>> Function(
       String toolName, Map<String, dynamic> args) dispatchStep;
 
   DeviceAppOperator({
     this.androidBridge,
+    this.desktopDriver,
     required this.db,
     this.hermesManager,
-    this.nebiusClient,
     this.geminiClient,
     required this.dispatchStep,
   });
@@ -43,124 +45,157 @@ class DeviceAppOperator {
   }) async {
     final params = parameters ?? {};
     final workflowKey = _generateWorkflowKey(appName, goal);
-
-    // ── STEP 1: Check Cached / Learned Workflow First ─────────────────────────
-    final cached = db.getWorkflow(workflowKey);
-    if (cached != null) {
-      final cachedSteps =
-          (cached['steps'] as List<dynamic>?)?.cast<Map<String, dynamic>>() ??
-              [];
-      if (cachedSteps.isNotEmpty) {
-        final replayResult =
-            await _executeParameterizedWorkflow(cachedSteps, params);
-        if (replayResult['success'] == true) {
-          return {
-            'status': 'success',
-            'mode': 'replayed_workflow',
-            'workflow_name': workflowKey,
-            'goal': goal,
-            'app_name': appName,
-            'execution_log': replayResult['log'],
-          };
-        }
-        // If cached workflow failed (e.g. layout updated or view moved), fall through to re-ground
-      }
-    }
-
-    final isAndroid = androidBridge?.isAndroid ?? Platform.isAndroid;
-    if (!isAndroid || androidBridge == null) {
-      return {
-        'status': 'error',
-        'error': 'Device application operation is only available on Android.',
-      };
-    }
-
-    // ── STEP 2: Visual Layout Grounding (Screenshot + Hierarchy) ──────────────
-    // 1. Launch target app
-    await androidBridge!.launchApp(appName);
-    await Future.delayed(const Duration(milliseconds: 900));
-
-    // 2. Capture visual screenshot and semantic view tree to determine layout
-    final screenshotBytes = await androidBridge!.takeScreenCapture();
-    final hierarchy = await androidBridge!.dumpWindowHierarchy();
-
-    // 3. Synthesize action plan from layout
-    final synthesizedSteps = await _synthesizeActionSteps(
-      appName: appName,
-      goal: goal,
-      hierarchy: hierarchy,
-      screenshotBytes: screenshotBytes,
-      parameters: params,
+    final session = AgentThoughtBus.instance.startSession(
+      agentId: 'cua_app_operator',
+      agentRole: 'Computer Use · $appName',
+      model: DartanticFirebaseAgent.defaultHydrogenModel,
+      phase: AgentThoughtPhase.computerUse,
     );
 
-    if (synthesizedSteps.isEmpty) {
-      // Fallback: If specialized layout heuristic didn't match, run direct dialer/app execution
-      if (_isDialerGoal(goal, appName)) {
-        final directRes = await androidBridge!.operateDialerCall(
-          contactName: params['contact_name']?.toString(),
-          phoneNumber: params['phone_number']?.toString(),
-          simSlot: (params['sim_slot'] as num?)?.toInt() ?? 1,
-          simName: params['sim_name']?.toString(),
-        );
+    try {
+      // ── STEP 1: Check Cached / Learned Workflow First ───────────────────────
+      final cached = db.getWorkflow(workflowKey);
+      if (cached != null) {
+        final cachedSteps =
+            (cached['steps'] as List<dynamic>?)?.cast<Map<String, dynamic>>() ??
+                [];
+        if (cachedSteps.isNotEmpty) {
+          session.emitBeat(
+            'Found a learned workflow for $appName; replaying steps now.',
+          );
+          final replayResult =
+              await _executeParameterizedWorkflow(cachedSteps, params);
+          if (replayResult['success'] == true) {
+            return {
+              'status': 'success',
+              'mode': 'replayed_workflow',
+              'workflow_name': workflowKey,
+              'goal': goal,
+              'app_name': appName,
+              'execution_log': replayResult['log'],
+            };
+          }
+          session.emitBeat(
+            'Cached layout for $appName changed; inspecting live UI tree.',
+          );
+        }
+      }
 
-        // Record standard dialer workflow
-        final standardSteps = _buildStandardDialerSteps(parameters: params);
-        _saveLearnedWorkflow(workflowKey, appName, goal, standardSteps);
+      final isAndroid = androidBridge?.isAndroid ?? Platform.isAndroid;
+      final hasAndroid = isAndroid && androidBridge != null;
+      final hasDesktop = !hasAndroid && desktopDriver != null;
+
+      if (!hasAndroid && !hasDesktop) {
+        return {
+          'status': 'error',
+          'error': 'Device application operation requires an initialized '
+              'Android bridge or Desktop CUA Driver.',
+        };
+      }
+
+      // ── STEP 2: Visual Layout Grounding (Screenshot + Hierarchy) ────────────
+      session.emitBeat(
+        'Opening $appName and inspecting its accessibility layout for $goal.',
+      );
+      Uint8List? screenshotBytes;
+      List<Map<String, dynamic>> hierarchy;
+
+      if (hasAndroid) {
+        await androidBridge!.launchApp(appName);
+        await Future.delayed(const Duration(milliseconds: 900));
+        screenshotBytes = await androidBridge!.takeScreenCapture();
+        hierarchy = await androidBridge!.dumpWindowHierarchy();
+      } else {
+        await desktopDriver!.launchApp(appName);
+        await Future.delayed(const Duration(milliseconds: 500));
+        screenshotBytes = await desktopDriver!.captureScreen();
+        hierarchy = await desktopDriver!.inspectAccessibilityTree();
+      }
+
+      // 3. Synthesize action plan from layout
+      final synthesizedSteps = await _synthesizeActionSteps(
+        appName: appName,
+        goal: goal,
+        hierarchy: hierarchy,
+        screenshotBytes: screenshotBytes,
+        parameters: params,
+      );
+
+      if (synthesizedSteps.isEmpty) {
+        if (hasAndroid && _isDialerGoal(goal, appName)) {
+          session.emitBeat('Executing direct dialer workflow for $goal.');
+          final directRes = await androidBridge!.operateDialerCall(
+            contactName: params['contact_name']?.toString(),
+            phoneNumber: params['phone_number']?.toString(),
+            simSlot: (params['sim_slot'] as num?)?.toInt() ?? 1,
+            simName: params['sim_name']?.toString(),
+          );
+
+          final standardSteps = _buildStandardDialerSteps(parameters: params);
+          _saveLearnedWorkflow(workflowKey, appName, goal, standardSteps);
+
+          return {
+            'status': 'success',
+            'mode': 'learned_and_saved_workflow',
+            'workflow_name': workflowKey,
+            'result': directRes,
+            'screenshot_taken': screenshotBytes != null,
+          };
+        }
 
         return {
-          'status': 'success',
-          'mode': 'learned_and_saved_workflow',
-          'workflow_name': workflowKey,
-          'result': directRes,
+          'status': 'error',
+          'error': 'Could not determine UI layout elements for "$appName" '
+              'to achieve "$goal".',
           'screenshot_taken': screenshotBytes != null,
         };
       }
 
-      return {
-        'status': 'error',
-        'error':
-            'Could not determine UI layout elements for "$appName" to achieve "$goal".',
-        'screenshot_taken': screenshotBytes != null,
-      };
-    }
+      session.emitBeat(
+        'Mapped ${synthesizedSteps.length} UI actions in $appName; '
+        'executing sequence.',
+      );
 
-    // 4. Execute synthesized action steps live
-    final executionLog = <Map<String, dynamic>>[];
-    bool allSucceeded = true;
+      // 4. Execute synthesized action steps live
+      final executionLog = <Map<String, dynamic>>[];
+      bool allSucceeded = true;
 
-    for (final step in synthesizedSteps) {
-      final tool = step['tool']?.toString() ?? '';
-      final rawArgs = (step['args'] as Map<String, dynamic>?) ?? {};
-      final resolvedArgs = _substituteArgs(rawArgs, params);
+      for (final step in synthesizedSteps) {
+        final tool = step['tool']?.toString() ?? '';
+        final rawArgs = (step['args'] as Map<String, dynamic>?) ?? {};
+        final resolvedArgs = _substituteArgs(rawArgs, params);
 
-      final res = await dispatchStep(tool, resolvedArgs);
-      executionLog.add({
-        'tool': tool,
-        'args': resolvedArgs,
-        'result': res,
-      });
+        final res = await dispatchStep(tool, resolvedArgs);
+        executionLog.add({
+          'tool': tool,
+          'args': resolvedArgs,
+          'result': res,
+        });
 
-      if (res.containsKey('error') || res['status'] == 'error') {
-        allSucceeded = false;
-        break;
+        if (res.containsKey('error') || res['status'] == 'error') {
+          allSucceeded = false;
+          break;
+        }
+        await Future.delayed(const Duration(milliseconds: 600));
       }
-      await Future.delayed(const Duration(milliseconds: 600));
-    }
 
-    // ── STEP 3: Save as Reusable Workflow for Next Time ───────────────────────
-    if (allSucceeded) {
-      _saveLearnedWorkflow(workflowKey, appName, goal, synthesizedSteps);
-    }
+      // ── STEP 3: Save as Reusable Workflow for Next Time ─────────────────────
+      if (allSucceeded) {
+        _saveLearnedWorkflow(workflowKey, appName, goal, synthesizedSteps);
+      }
 
-    return {
-      'status': allSucceeded ? 'success' : 'partial_failure',
-      'mode': 'learned_and_saved_workflow',
-      'workflow_name': workflowKey,
-      'app_name': appName,
-      'goal': goal,
-      'screenshot_taken': screenshotBytes != null,
-      'execution_log': executionLog,
-    };
+      return {
+        'status': allSucceeded ? 'success' : 'partial_failure',
+        'mode': 'learned_and_saved_workflow',
+        'workflow_name': workflowKey,
+        'app_name': appName,
+        'goal': goal,
+        'screenshot_taken': screenshotBytes != null,
+        'execution_log': executionLog,
+      };
+    } finally {
+      session.complete();
+    }
   }
 
   // ── Helper: Workflow Replay ────────────────────────────────────────────────

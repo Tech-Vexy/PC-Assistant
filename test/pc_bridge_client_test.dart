@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:device_assistant/core/database/local_database.dart';
-import 'package:device_assistant/core/network/nebius_client.dart';
+import 'package:device_assistant/core/network/gemini_live_client.dart';
 import 'package:device_assistant/core/network/pc_bridge_client.dart';
 import 'package:device_assistant/core/security/sensitive_app_guard.dart';
 import 'package:device_assistant/features/tools/tool_dispatcher.dart';
@@ -260,21 +260,29 @@ void main() {
       expect(delegRes['executed'], isTrue);
     });
 
-    test('web_search performs knowledge synthesis using NebiusClient',
+    test('web_search performs knowledge synthesis using GeminiLiveClient',
         () async {
       final mockClient = MockClient((request) async {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
-        final messages = body['messages'] as List;
-        expect(messages.last['content'], equals('What is Flutter?'));
+        final contents = body['contents'] as List;
+        final first = contents.first as Map<String, dynamic>;
+        final parts = first['parts'] as List;
+        expect(
+          (parts.first as Map<String, dynamic>)['text'],
+          equals('What is Flutter?'),
+        );
 
         return http.Response(
           jsonEncode({
-            'choices': [
+            'candidates': [
               {
-                'message': {
-                  'role': 'assistant',
-                  'content':
-                      'Flutter is an open-source UI software development kit created by Google.',
+                'content': {
+                  'parts': [
+                    {
+                      'text':
+                          'Flutter is an open-source UI software development kit created by Google.',
+                    }
+                  ]
                 }
               }
             ]
@@ -283,9 +291,10 @@ void main() {
         );
       });
 
-      final nebius = NebiusClient(apiKey: 'test-key', httpClient: mockClient);
+      final gemini =
+          GeminiLiveClient(apiKey: 'test-key', httpClient: mockClient);
       final dispatcher =
-          ToolDispatcher(db: db, guard: guard, nebiusClient: nebius);
+          ToolDispatcher(db: db, guard: guard, geminiClient: gemini);
 
       final res = await dispatcher.dispatch(
         toolName: 'web_search',
@@ -295,9 +304,8 @@ void main() {
       expect(res['status'], equals('success'));
       expect(res['answer'], contains('Flutter is an open-source UI'));
       expect(res['complexity'], equals('simple'));
-      expect(
-          res['model_used'], equals('nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B'));
-      expect(res['source'], contains('nemotron smart routing'));
+      expect(res['model_used'], equals('gemini-3.8-flash'));
+      expect(res['source'], equals('gemini-3.8-flash'));
     });
   });
 }

@@ -1,7 +1,9 @@
 import 'dart:async';
-import 'dart:convert';
+import 'package:dartantic_ai/dartantic_ai.dart';
+import 'agent_thought_bus.dart';
 import '../database/local_database.dart';
-import '../network/nebius_client.dart';
+import '../network/dartantic_firebase_agent.dart';
+import '../network/gemini_live_client.dart';
 import '../../features/tools/tool_definition.dart';
 import '../../features/tools/tool_dispatcher.dart';
 
@@ -16,6 +18,11 @@ class SubAgentSpec {
   final String? parentId;
   final int depth;
 
+  /// Named MCP servers (registered on the root [DartanticFirebaseAgent]) that
+  /// this sub-agent can access. Tools provided by these servers are merged with
+  /// [allowedTools] when building the scoped Firebase AI Logic [Agent].
+  final List<String> mcpServers;
+
   const SubAgentSpec({
     required this.role,
     required this.instructions,
@@ -25,6 +32,7 @@ class SubAgentSpec {
     this.timeoutMs = 60000,
     this.parentId,
     this.depth = 1,
+    this.mcpServers = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -36,6 +44,7 @@ class SubAgentSpec {
         'timeout_ms': timeoutMs,
         'parent_id': parentId,
         'depth': depth,
+        'mcp_servers': mcpServers,
       };
 }
 
@@ -78,7 +87,8 @@ class SubAgentManager {
   static const int maxParallelExecutions = 4;
 
   final LocalDatabase db;
-  final NebiusClient? nebiusClient;
+  final DartanticFirebaseAgent? dartanticAgent;
+  final GeminiLiveClient? geminiClient;
   final ToolDispatcher rootDispatcher;
 
   final Map<String, Completer<void>> _activeCancellations = {};
@@ -87,7 +97,8 @@ class SubAgentManager {
   SubAgentManager({
     required this.db,
     required this.rootDispatcher,
-    this.nebiusClient,
+    this.dartanticAgent,
+    this.geminiClient,
   });
 
   /// Spawns and starts a sub-agent task asynchronously
@@ -100,6 +111,7 @@ class SubAgentManager {
     int timeoutMs = 60000,
     String? parentId,
     int depth = 1,
+    List<String> mcpServers = const [],
   }) async {
     // 1. Concurrency and depth constraints
     if (_activeRunningCount >= maxConcurrentAgents) {
@@ -119,17 +131,27 @@ class SubAgentManager {
     }
 
     // 2. Validate allowed tools against registry (deny unknown tools)
-    final allKnownTools = ToolDefinitions.getAllDeclarations(isAndroid: true)
-        .map((t) => t['name'] as String)
-        .toSet();
-    allKnownTools.addAll([
+    final allKnownTools = {
+      ...ToolDefinitions.getAllDeclarations(isAndroid: true)
+          .map((t) => t['name'] as String),
+      ...ToolDefinitions.getAllDeclarations(isAndroid: false)
+          .map((t) => t['name'] as String),
       'spawn_agent',
       'list_agents',
       'agent_status',
       'cancel_agent',
       'send_to_agent',
       'run_shell_command',
-    ]);
+      'move_mouse',
+      'click_mouse',
+      'type_text_keyboard',
+      'press_key',
+      'hotkey',
+      'scroll_mouse',
+      'get_screen_size',
+      'list_running_apps',
+      'close_app',
+    };
 
     for (final tool in allowedTools) {
       if (!allKnownTools.contains(tool)) {
@@ -179,6 +201,7 @@ class SubAgentManager {
         timeoutMs: timeoutMs,
         parentId: parentId,
         depth: depth,
+        mcpServers: mcpServers,
       ),
       cancelToken: cancelCompleter,
     ).then((_) {
@@ -198,11 +221,18 @@ class SubAgentManager {
       'role': role,
       'depth': depth,
       'allowed_tools': sanitizedTools,
+      if (mcpServers.isNotEmpty) 'mcp_servers': mcpServers,
       'message': 'Sub-agent spawned and running autonomously.',
     };
   }
 
-  /// Autonomous reasoning & execution loop for a sub-agent
+  /// Autonomous reasoning & execution loop for a sub-agent.
+  ///
+  /// Each sub-agent gets its own [Agent] instance built via
+  /// [DartanticFirebaseAgent.buildScopedAgent]. The [Agent] runs the full
+  /// Dartantic agentic loop — it reasons, calls only its scoped tools, and
+  /// iterates autonomously until the model signals completion or the step/time
+  /// cap is reached. All inference goes through Firebase AI Logic.
   Future<SubAgentExecutionResult> _runAgentLoop({
     required String agentId,
     required SubAgentSpec spec,
@@ -217,103 +247,120 @@ class SubAgentManager {
       }
     });
 
+    // --- Fast offline path: no Firebase agent available ---
+    if (dartanticAgent == null) {
+      db.updateAgentStatus(
+        agentId,
+        'completed',
+        stepsTaken: 0,
+        result: {'summary': 'Completed under local offline fallback.'},
+      );
+      timeoutTimer.cancel();
+      return SubAgentExecutionResult(
+        agentId: agentId,
+        role: spec.role,
+        status: 'completed',
+        stepsTaken: 0,
+        output: {'summary': 'Completed under local offline fallback.'},
+        toolHistory: const [],
+      );
+    }
+
     try {
-      while (stepsTaken < spec.maxSteps) {
-        if (cancelToken.isCompleted) {
-          db.updateAgentStatus(agentId, 'cancelled', stepsTaken: stepsTaken);
-          timeoutTimer.cancel();
-          return SubAgentExecutionResult(
-            agentId: agentId,
-            role: spec.role,
-            status: 'cancelled',
-            stepsTaken: stepsTaken,
-            toolHistory: toolHistory,
-          );
-        }
+      // Build a role-scoped Firebase AI Logic Agent for this sub-agent.
+      // Only the tools in spec.allowedTools are registered — deny-by-default
+      // is enforced at the Agent level, not just at dispatch time.
+      final targetModel = spec.maxSteps <= 2
+          ? DartanticFirebaseAgent.defaultFlashModel
+          : DartanticFirebaseAgent.defaultHydrogenModel;
 
-        // Reason next step using Nebius (Nemotron-3-super-vl) if available
-        Map<String, dynamic>? nextAction;
-        if (nebiusClient != null) {
-          nextAction = await _decideNextStep(
-            spec: spec,
-            history: toolHistory,
-            stepsTaken: stepsTaken,
-          );
-        } else {
-          // Fallback deterministic / completion step
-          nextAction = {
-            'action': 'finish',
-            'summary': 'Completed instructions under local offline fallback.',
-          };
-        }
+      final session = AgentThoughtBus.instance.startSession(
+        agentId: agentId,
+        agentRole: 'Sub-Agent · ${spec.role}',
+        model: targetModel,
+        phase: AgentThoughtPhase.delegation,
+        depth: spec.depth,
+      );
 
-        if (nextAction['action'] == 'finish' ||
-            nextAction['action'] == 'complete') {
-          final finalOutput = nextAction['output'] as Map<String, dynamic>? ??
-              {
-                'summary':
-                    nextAction['summary'] ?? 'Goal accomplished successfully.',
-              };
-
-          db.updateAgentStatus(
-            agentId,
-            'completed',
-            stepsTaken: stepsTaken,
-            result: finalOutput,
-          );
-          timeoutTimer.cancel();
-
-          return SubAgentExecutionResult(
-            agentId: agentId,
-            role: spec.role,
-            status: 'completed',
-            stepsTaken: stepsTaken,
-            output: finalOutput,
-            toolHistory: toolHistory,
-          );
-        }
-
-        // Execute tool action
-        final toolName = nextAction['tool'] as String?;
-        final toolArgs = (nextAction['args'] as Map<String, dynamic>?) ?? {};
-
-        if (toolName == null || !spec.allowedTools.contains(toolName)) {
-          toolHistory.add({
-            'step': stepsTaken + 1,
-            'tool': toolName ?? 'unknown',
-            'error': 'Tool not permitted by sub-agent security scope.',
-          });
+      final scopedAgent = await dartanticAgent!.buildScopedAgent(
+        role: spec.role,
+        allowedToolNames: spec.allowedTools,
+        targetModel: targetModel,
+        onBuildToolLog: () => toolHistory,
+        onToolStarting: (toolName) {
           stepsTaken++;
-          continue;
+          db.updateAgentStatus(agentId, 'running', stepsTaken: stepsTaken);
+          session.emitBeat(
+            'Running ${toolName.replaceAll('_', ' ')}…',
+            phaseOverride: AgentThoughtPhase.toolExecution,
+          );
+        },
+        onToolCompleted: (record) {
+          record['step'] = stepsTaken;
+          // toolHistory is the same list passed via onBuildToolLog; already
+          // appended inside _buildDartanticTools onCall, so no double-add.
+        },
+        mcpServerNames: spec.mcpServers,
+        temperature: 0.1,
+        enableThinking: spec.maxSteps > 2,
+      );
+
+      final systemInstruction =
+          'You are a specialized sub-agent with the role "${spec.role}". '
+          'Your goal: ${spec.instructions}. '
+          'You may only use your registered tools. '
+          'Complete the task and stop — do not ask clarifying questions.';
+
+      final outputBuf = StringBuffer();
+      final thoughtBuf = StringBuffer();
+
+      await for (final chunk in scopedAgent.sendStream(
+        spec.instructions,
+        history: [
+          ChatMessage(
+            role: ChatMessageRole.system,
+            parts: [TextPart(systemInstruction)],
+          ),
+        ],
+      )) {
+        if (cancelToken.isCompleted) break;
+
+        final thought = chunk.thinking;
+        if (thought != null && thought.isNotEmpty) {
+          thoughtBuf.write(thought);
+          session.addDelta(thought);
         }
-
-        // Dispatch through root dispatcher
-        final executionResult = await rootDispatcher.dispatch(
-          toolName: toolName,
-          args: toolArgs,
-        );
-
-        toolHistory.add({
-          'step': stepsTaken + 1,
-          'tool': toolName,
-          'args': toolArgs,
-          'result': executionResult,
-        });
-
-        stepsTaken++;
-        db.updateAgentStatus(agentId, 'running', stepsTaken: stepsTaken);
+        if (chunk.output.isNotEmpty) {
+          outputBuf.write(chunk.output);
+        }
       }
 
-      // Reached step cap
-      final capResult = {
-        'status': 'step_cap_reached',
-        'message': 'Sub-agent hit max steps limit (${spec.maxSteps}).',
+      session.complete();
+
+      if (cancelToken.isCompleted) {
+        db.updateAgentStatus(agentId, 'cancelled', stepsTaken: stepsTaken);
+        timeoutTimer.cancel();
+        return SubAgentExecutionResult(
+          agentId: agentId,
+          role: spec.role,
+          status: 'cancelled',
+          stepsTaken: stepsTaken,
+          toolHistory: toolHistory,
+        );
+      }
+
+      final finalOutput = <String, dynamic>{
+        'summary': outputBuf.toString().trim().isNotEmpty
+            ? outputBuf.toString().trim()
+            : 'Goal accomplished successfully.',
+        if (thoughtBuf.isNotEmpty) 'thinking': thoughtBuf.toString().trim(),
       };
+
       db.updateAgentStatus(
         agentId,
         'completed',
         stepsTaken: stepsTaken,
-        result: capResult,
+        result: finalOutput,
       );
       timeoutTimer.cancel();
 
@@ -322,7 +369,7 @@ class SubAgentManager {
         role: spec.role,
         status: 'completed',
         stepsTaken: stepsTaken,
-        output: capResult,
+        output: finalOutput,
         toolHistory: toolHistory,
       );
     } catch (e) {
@@ -337,71 +384,6 @@ class SubAgentManager {
         error: e.toString(),
         toolHistory: toolHistory,
       );
-    }
-  }
-
-  /// Uses Nemotron-3-super-vl to determine the next tool call or completion
-  Future<Map<String, dynamic>> _decideNextStep({
-    required SubAgentSpec spec,
-    required List<Map<String, dynamic>> history,
-    required int stepsTaken,
-  }) async {
-    final systemPrompt = '''
-You are a specialized sub-agent with role "${spec.role}".
-Your instructions: "${spec.instructions}"
-Allowed tools: ${spec.allowedTools.join(', ')}
-Execution Step: ${stepsTaken + 1} of ${spec.maxSteps}
-
-Respond ONLY with valid JSON.
-If you need to invoke an allowed tool, return:
-{
-  "action": "call_tool",
-  "tool": "allowed_tool_name",
-  "args": { ... },
-  "rationale": "Brief reason for this tool"
-}
-
-If the task is fulfilled or no more tools are needed, return:
-{
-  "action": "finish",
-  "summary": "Clear summary of the outcome",
-  "output": { ... }
-}
-''';
-
-    final prompt = history.isEmpty
-        ? 'Begin execution of your task.'
-        : 'History of previous steps:\n${jsonEncode(history)}\n\nWhat is your next action?';
-
-    try {
-      final complexity = NebiusClient.classifyTask(
-        taskDescription: spec.instructions,
-        toolCount: spec.allowedTools.length,
-        requiresMultiStep: spec.maxSteps > 3 || history.length > 1,
-      );
-
-      final responseText = await nebiusClient!.chatCompletion(
-        messages: [
-          {'role': 'system', 'content': systemPrompt},
-          {'role': 'user', 'content': prompt},
-        ],
-        complexity: complexity,
-        temperature: 0.1,
-      );
-
-      String clean = responseText.trim();
-      if (clean.startsWith('```json')) clean = clean.substring(7);
-      if (clean.startsWith('```')) clean = clean.substring(3);
-      if (clean.endsWith('```')) clean = clean.substring(0, clean.length - 3);
-      clean = clean.trim();
-
-      return jsonDecode(clean) as Map<String, dynamic>;
-    } catch (_) {
-      // If parsing fails, conclude
-      return {
-        'action': 'finish',
-        'summary': 'Finished task reasoning.',
-      };
     }
   }
 

@@ -307,7 +307,8 @@ void main() {
       final agent = DartanticFirebaseAgent(
         dispatcher: dispatcher,
         database: db,
-        modelName: 'gemini-2.5-flash',
+        modelName: 'gemini-4-hydrogen',
+        flashModelName: 'gemini-3.8-flash',
       );
 
       await agent.initialize();

@@ -30,6 +30,19 @@ mkdir -p "${DIST_DIR}"
 # 1. Copy bundle contents to /usr/lib/zen-ai/
 cp -r "${BUNDLE_DIR}/"* "${DEB_BUILD_DIR}/usr/lib/${PKG_NAME}/"
 
+# 1b. Bundle CUA Driver sidecar binary if available on build host
+CUA_BIN="${CUA_DRIVER_PATH:-}"
+if [ -z "${CUA_BIN}" ] && [ -f "${HOME}/.cua/bin/cua-driver" ]; then
+    CUA_BIN="${HOME}/.cua/bin/cua-driver"
+elif [ -z "${CUA_BIN}" ] && command -v cua-driver >/dev/null 2>&1; then
+    CUA_BIN="$(command -v cua-driver)"
+fi
+if [ -n "${CUA_BIN}" ] && [ -f "${CUA_BIN}" ]; then
+    echo "Bundling CUA Driver sidecar from ${CUA_BIN}..."
+    cp "${CUA_BIN}" "${DEB_BUILD_DIR}/usr/lib/${PKG_NAME}/cua-driver"
+    chmod +x "${DEB_BUILD_DIR}/usr/lib/${PKG_NAME}/cua-driver"
+fi
+
 # 2. Create launcher script in /usr/bin/zen
 cat << 'EOF' > "${DEB_BUILD_DIR}/usr/bin/zen"
 #!/bin/sh
@@ -51,7 +64,7 @@ Section: utils
 Priority: optional
 Architecture: ${ARCH}
 Depends: libc6, libgtk-3-0, libsqlite3-0, libglib2.0-0
-Recommends: xdotool, wmctrl
+Recommends: libatspi2.0-0, at-spi2-core, xdotool, wmctrl
 Maintainer: Veldrine <dev@zen.ai>
 Description: Zen - Cross-Platform On-Device AI Assistant
  Zen is an on-device intelligent assistant integrating low-latency multimodal

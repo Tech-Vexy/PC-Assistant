@@ -267,6 +267,49 @@ class LocalDatabase {
       CREATE INDEX IF NOT EXISTS idx_notif_archive_pkg
         ON notifications_archive(package_name, timestamp DESC);
     ''');
+
+    // ── Device Context Engine tables ──────────────────────────────────────
+
+    _db!.execute('''
+      CREATE TABLE IF NOT EXISTS device_inventory (
+        package_name    TEXT PRIMARY KEY,
+        label           TEXT NOT NULL DEFAULT '',
+        version         TEXT,
+        category        TEXT,
+        install_time    INTEGER NOT NULL DEFAULT 0,
+        last_seen       INTEGER NOT NULL DEFAULT 0,
+        source          TEXT NOT NULL DEFAULT 'PackageManager',
+        confidence      REAL NOT NULL DEFAULT 1.0,
+        last_refreshed  INTEGER NOT NULL DEFAULT 0
+      );
+    ''');
+
+    _db!.execute('''
+      CREATE TABLE IF NOT EXISTS device_capabilities (
+        capability_id            TEXT PRIMARY KEY,
+        description              TEXT NOT NULL DEFAULT '',
+        executor                 TEXT NOT NULL DEFAULT 'native_api',
+        required_permissions_json TEXT NOT NULL DEFAULT '[]',
+        security_class           TEXT NOT NULL DEFAULT 'safe',
+        is_available             INTEGER NOT NULL DEFAULT 1,
+        metadata_json            TEXT NOT NULL DEFAULT '{}'
+      );
+    ''');
+
+    _db!.execute('''
+      CREATE TABLE IF NOT EXISTS device_context_events (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_type  TEXT NOT NULL,
+        package_name TEXT,
+        timestamp   INTEGER NOT NULL,
+        details_json TEXT NOT NULL DEFAULT '{}'
+      );
+    ''');
+
+    _db!.execute('''
+      CREATE INDEX IF NOT EXISTS idx_context_events_timestamp
+        ON device_context_events(timestamp DESC);
+    ''');
   }
 
   /// Runs schema migrations for existing databases.
@@ -294,6 +337,53 @@ class LocalDatabase {
         // Legacy table may not exist in fresh installs — safe to skip
       }
     }
+
+    // Migrate device context tables if missing (for existing databases)
+    try {
+      _db!.execute('''
+        CREATE TABLE IF NOT EXISTS device_inventory (
+          package_name    TEXT PRIMARY KEY,
+          label           TEXT NOT NULL DEFAULT '',
+          version         TEXT,
+          category        TEXT,
+          install_time    INTEGER NOT NULL DEFAULT 0,
+          last_seen       INTEGER NOT NULL DEFAULT 0,
+          source          TEXT NOT NULL DEFAULT 'PackageManager',
+          confidence      REAL NOT NULL DEFAULT 1.0,
+          last_refreshed  INTEGER NOT NULL DEFAULT 0
+        );
+      ''');
+    } catch (_) {
+      // Table already exists from _createTables
+    }
+    try {
+      _db!.execute('''
+        CREATE TABLE IF NOT EXISTS device_capabilities (
+          capability_id            TEXT PRIMARY KEY,
+          description              TEXT NOT NULL DEFAULT '',
+          executor                 TEXT NOT NULL DEFAULT 'native_api',
+          required_permissions_json TEXT NOT NULL DEFAULT '[]',
+          security_class           TEXT NOT NULL DEFAULT 'safe',
+          is_available             INTEGER NOT NULL DEFAULT 1,
+          metadata_json            TEXT NOT NULL DEFAULT '{}'
+        );
+      ''');
+    } catch (_) {}
+    try {
+      _db!.execute('''
+        CREATE TABLE IF NOT EXISTS device_context_events (
+          id          INTEGER PRIMARY KEY AUTOINCREMENT,
+          event_type  TEXT NOT NULL,
+          package_name TEXT,
+          timestamp   INTEGER NOT NULL,
+          details_json TEXT NOT NULL DEFAULT '{}'
+        );
+      ''');
+      _db!.execute('''
+        CREATE INDEX IF NOT EXISTS idx_context_events_timestamp
+          ON device_context_events(timestamp DESC);
+      ''');
+    } catch (_) {}
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -1195,6 +1285,213 @@ class LocalDatabase {
 
   void clearArchivedNotifications() {
     _db!.execute('DELETE FROM notifications_archive');
+  }
+
+  // ── Device Inventory Operations ──────────────────────────────────────────
+
+  /// Saves or updates a device inventory entry.
+  void saveDeviceInventoryEntry({
+    required String packageName,
+    required String label,
+    String? version,
+    String? category,
+    int installTime = 0,
+    String source = 'PackageManager',
+    double confidence = 1.0,
+  }) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final stmt = _db!.prepare('''
+      INSERT INTO device_inventory
+        (package_name, label, version, category, install_time, last_seen, source, confidence, last_refreshed)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(package_name) DO UPDATE SET
+        label = excluded.label,
+        version = excluded.version,
+        category = excluded.category,
+        last_seen = excluded.last_seen,
+        source = excluded.source,
+        confidence = excluded.confidence,
+        last_refreshed = excluded.last_refreshed;
+    ''');
+    stmt.execute([
+      packageName,
+      label,
+      version,
+      category,
+      installTime,
+      now,
+      source,
+      confidence,
+      now,
+    ]);
+    stmt.close();
+  }
+
+  /// Returns all device inventory entries.
+  List<Map<String, dynamic>> getDeviceInventory() {
+    final result = _db!.select(
+        'SELECT * FROM device_inventory ORDER BY label COLLATE NOCASE ASC');
+    return result.map((r) => Map<String, dynamic>.from(r)).toList();
+  }
+
+  /// Returns a single inventory entry by package name.
+  Map<String, dynamic>? getInventoryEntry(String packageName) {
+    final result = _db!.select(
+        'SELECT * FROM device_inventory WHERE package_name = ?', [packageName]);
+    if (result.isEmpty) return null;
+    return Map<String, dynamic>.from(result.first);
+  }
+
+  /// Searches inventory by label or package name (case-insensitive).
+  List<Map<String, dynamic>> searchInventory(String query) {
+    final pattern = '%${query.toLowerCase()}%';
+    final stmt = _db!.prepare('''
+      SELECT * FROM device_inventory
+      WHERE lower(label) LIKE ? OR lower(package_name) LIKE ?
+      ORDER BY label COLLATE NOCASE ASC
+    ''');
+    final result = stmt.select([pattern, pattern]);
+    stmt.close();
+    return result.map((r) => Map<String, dynamic>.from(r)).toList();
+  }
+
+  /// Updates the last_seen timestamp for an inventory entry.
+  void updateInventoryLastSeen(String packageName) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final stmt =
+        _db!.prepare('UPDATE device_inventory SET last_seen = ? WHERE package_name = ?');
+    stmt.execute([now, packageName]);
+    stmt.close();
+  }
+
+  /// Removes an inventory entry.
+  bool removeInventoryEntry(String packageName) {
+    _db!.execute('DELETE FROM device_inventory WHERE package_name = ?',
+        [packageName]);
+    return _db!.updatedRows > 0;
+  }
+
+  /// Clears all inventory entries (for full refresh).
+  void clearDeviceInventory() {
+    _db!.execute('DELETE FROM device_inventory');
+  }
+
+  // ── Device Capabilities Operations ───────────────────────────────────────
+
+  /// Saves or updates a capability entry.
+  void saveCapability({
+    required String capabilityId,
+    required String description,
+    required String executor,
+    List<String> requiredPermissions = const [],
+    required String securityClass,
+    bool isAvailable = true,
+    Map<String, dynamic> metadata = const {},
+  }) {
+    final stmt = _db!.prepare('''
+      INSERT INTO device_capabilities
+        (capability_id, description, executor, required_permissions_json, security_class, is_available, metadata_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(capability_id) DO UPDATE SET
+        description = excluded.description,
+        executor = excluded.executor,
+        required_permissions_json = excluded.required_permissions_json,
+        security_class = excluded.security_class,
+        is_available = excluded.is_available,
+        metadata_json = excluded.metadata_json;
+    ''');
+    stmt.execute([
+      capabilityId,
+      description,
+      executor,
+      jsonEncode(requiredPermissions),
+      securityClass,
+      isAvailable ? 1 : 0,
+      jsonEncode(metadata),
+    ]);
+    stmt.close();
+  }
+
+  /// Returns a single capability by ID.
+  Map<String, dynamic>? getCapability(String capabilityId) {
+    final result = _db!.select(
+        'SELECT * FROM device_capabilities WHERE capability_id = ?',
+        [capabilityId]);
+    if (result.isEmpty) return null;
+    return Map<String, dynamic>.from(result.first);
+  }
+
+  /// Returns all capabilities, optionally filtered by availability.
+  List<Map<String, dynamic>> listCapabilities({bool availableOnly = false}) {
+    final stmt = _db!.prepare('''
+      SELECT * FROM device_capabilities
+      ${availableOnly ? 'WHERE is_available = 1' : ''}
+      ORDER BY capability_id ASC
+    ''');
+    final result = stmt.select();
+    stmt.close();
+    return result.map((r) => Map<String, dynamic>.from(r)).toList();
+  }
+
+  /// Updates capability availability.
+  void updateCapabilityAvailability(String capabilityId, bool isAvailable) {
+    final stmt = _db!.prepare(
+        'UPDATE device_capabilities SET is_available = ? WHERE capability_id = ?');
+    stmt.execute([isAvailable ? 1 : 0, capabilityId]);
+    stmt.close();
+  }
+
+  /// Searches capabilities by ID or description (case-insensitive).
+  List<Map<String, dynamic>> searchCapabilities(String query) {
+    final pattern = '%${query.toLowerCase()}%';
+    final stmt = _db!.prepare('''
+      SELECT * FROM device_capabilities
+      WHERE lower(capability_id) LIKE ? OR lower(description) LIKE ?
+      ORDER BY capability_id ASC
+    ''');
+    final result = stmt.select([pattern, pattern]);
+    stmt.close();
+    return result.map((r) => Map<String, dynamic>.from(r)).toList();
+  }
+
+  // ── Device Context Events Operations ─────────────────────────────────────
+
+  /// Logs a context change event.
+  int logContextEvent({
+    required String eventType,
+    String? packageName,
+    Map<String, dynamic> details = const {},
+  }) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final stmt = _db!.prepare('''
+      INSERT INTO device_context_events (event_type, package_name, timestamp, details_json)
+      VALUES (?, ?, ?, ?);
+    ''');
+    stmt.execute([eventType, packageName, now, jsonEncode(details)]);
+    final id = _db!.lastInsertRowId;
+    stmt.close();
+    return id;
+  }
+
+  /// Returns recent context events, newest first.
+  List<Map<String, dynamic>> getRecentContextEvents({int limit = 100}) {
+    final stmt = _db!.prepare(
+        'SELECT * FROM device_context_events ORDER BY timestamp DESC LIMIT ?');
+    final result = stmt.select([limit]);
+    stmt.close();
+    return result.map((r) => Map<String, dynamic>.from(r)).toList();
+  }
+
+  /// Prunes old context events, keeping only the most recent [limit] events.
+  void pruneOldContextEvents({int limit = 1000}) {
+    _db!.execute('''
+      DELETE FROM device_context_events
+      WHERE id NOT IN (
+        SELECT id FROM device_context_events
+        ORDER BY timestamp DESC
+        LIMIT ?
+      )
+    ''', [limit]);
   }
 
   void close() {

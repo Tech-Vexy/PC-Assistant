@@ -4,13 +4,16 @@ import 'package:flutter/services.dart';
 import 'package:hotkey_manager/hotkey_manager.dart';
 import 'package:tray_manager/legacy.dart';
 import 'package:window_manager/window_manager.dart';
+import 'cua_driver_client.dart';
 import 'desktop_automation_service.dart';
 
-// Re-export MouseButton for convenience
+// Re-export types for convenience
+export 'cua_driver_client.dart' show CuaDriverClient, CuaToolResult;
 export 'desktop_automation_service.dart' show MouseButton;
 
 /// Desktop platform integration managing system tray, global hotkeys,
-/// and background window behavior on Windows and Linux.
+/// background window behavior, and **CUA Driver** (`cua-driver`) automation
+/// across Windows and Linux.
 class DesktopDriver with TrayListener, WindowListener {
   final VoidCallback onToggleVoice;
 
@@ -18,15 +21,30 @@ class DesktopDriver with TrayListener, WindowListener {
   bool _isInitialized = false;
   DesktopAutomationService? _automationService;
 
-  DesktopDriver({required this.onToggleVoice});
+  DesktopDriver({
+    required this.onToggleVoice,
+    DesktopAutomationService? automationService,
+  }) : _automationService = automationService;
 
-  /// Initializes system tray, hotkeys, and window listeners
+  /// Creates a headless `DesktopDriver` wired to a specific [DesktopAutomationService]
+  /// without initializing native Flutter tray/window plugins (for unit testing or CLI runners).
+  DesktopDriver.headless({
+    required DesktopAutomationService automationService,
+    VoidCallback? onToggleVoice,
+  })  : _automationService = automationService,
+        onToggleVoice = onToggleVoice ?? (() {});
+
+  /// Initializes system tray, hotkeys, window listeners, and CUA Driver sidecar.
   Future<void> initialize() async {
-    if (!Platform.isWindows && !Platform.isLinux && !Platform.isMacOS) return;
-    if (_isInitialized) return;
+    if (!Platform.isWindows && !Platform.isLinux && !Platform.isMacOS) {
+      return;
+    }
+    if (_isInitialized) {
+      return;
+    }
 
-    // Initialize desktop automation service
-    _automationService = DesktopAutomationService.instance;
+    // Initialize CUA Driver-backed desktop automation service
+    _automationService ??= DesktopAutomationService.instance;
     await _automationService!.initialize();
 
     windowManager.addListener(this);
@@ -55,10 +73,8 @@ class DesktopDriver with TrayListener, WindowListener {
 
   Future<void> _initSystemTray() async {
     try {
-      // Set tooltip
       await trayManager.setToolTip('Device Assistant');
 
-      // Create context menu
       final menu = Menu(
         items: [
           MenuItem(
@@ -105,7 +121,6 @@ class DesktopDriver with TrayListener, WindowListener {
         await windowManager.focus();
         break;
       case 'toggle_voice':
-        // Activate voice assistant in background without forcing main window to foreground
         onToggleVoice();
         break;
       case 'exit_app':
@@ -131,7 +146,10 @@ class DesktopDriver with TrayListener, WindowListener {
   }
 
   Future<void> dispose() async {
-    if (!_isInitialized) return;
+    await _automationService?.dispose();
+    if (!_isInitialized) {
+      return;
+    }
     windowManager.removeListener(this);
     trayManager.removeListener(this);
     await hotKeyManager.unregisterAll();
@@ -139,122 +157,342 @@ class DesktopDriver with TrayListener, WindowListener {
     _isInitialized = false;
   }
 
-  // Device Operation Methods
+  // ── CUA DRIVER & DESKTOP OPERATION METHODS ─────────────────────────────────
 
-  /// Get the desktop automation service instance
+  /// Returns the underlying [DesktopAutomationService] instance.
   DesktopAutomationService? get automationService => _automationService;
 
-  /// Move mouse to absolute screen coordinates
-  Future<bool> moveMouse(double x, double y) async {
-    if (_automationService == null) return false;
-    return await _automationService!.moveMouse(x, y);
+  /// Whether `cua-driver mcp` is actively connected.
+  bool get isCuaConnected => _automationService?.isCuaConnected ?? false;
+
+  /// Direct access to [CuaDriverClient] for raw MCP tool invocations (`cua_act`, etc.).
+  CuaDriverClient? get cuaClient => _automationService?.cuaClient;
+
+  /// Lists all desktop windows with PID, window ID, title, app name, and bounds.
+  Future<List<Map<String, dynamic>>> listWindows() async {
+    if (_automationService == null) {
+      return [];
+    }
+    return _automationService!.listWindows();
   }
 
-  /// Get current mouse position
+  /// Captures a window's accessibility tree (`element_token` handles) and optional screenshot.
+  Future<CuaToolResult> getWindowState({
+    required int pid,
+    dynamic windowId,
+    bool includeScreenshot = true,
+  }) async {
+    if (_automationService == null) {
+      return const CuaToolResult(
+        isSuccess: false,
+        errorMessage: 'Desktop automation service is not initialized',
+      );
+    }
+    return _automationService!.getWindowState(
+      pid: pid,
+      windowId: windowId,
+      includeScreenshot: includeScreenshot,
+    );
+  }
+
+  /// Inspects the Windows UIA / Linux AT-SPI accessibility tree across a window or desktop.
+  Future<List<Map<String, dynamic>>> inspectAccessibilityTree({
+    int? pid,
+    dynamic windowId,
+  }) async {
+    if (_automationService == null) {
+      return [];
+    }
+    return _automationService!.inspectAccessibilityTree(
+      pid: pid,
+      windowId: windowId,
+    );
+  }
+
+  /// Clicks a UI element in the background via `element_token` or visible label text.
+  Future<CuaToolResult> clickElement({
+    String? elementToken,
+    String? text,
+    String? role,
+    int? pid,
+    dynamic windowId,
+    String button = 'left',
+    String? modifier,
+  }) async {
+    if (_automationService == null) {
+      return const CuaToolResult(
+        isSuccess: false,
+        errorMessage: 'Desktop automation service is not initialized',
+      );
+    }
+    return _automationService!.clickElement(
+      elementToken: elementToken,
+      text: text,
+      role: role,
+      pid: pid,
+      windowId: windowId,
+      button: button,
+      modifier: modifier,
+    );
+  }
+
+  /// Mutates an element's value directly via OS accessibility hooks (`set_value`).
+  Future<bool> setElementValue(
+    String elementToken,
+    dynamic value, {
+    int? pid,
+    dynamic windowId,
+  }) async {
+    if (_automationService == null) {
+      return false;
+    }
+    return _automationService!.setElementValue(
+      elementToken,
+      value,
+      pid: pid,
+      windowId: windowId,
+    );
+  }
+
+  /// Move synthetic cursor to screen/window coordinates `(x, y)`.
+  Future<bool> moveMouse(
+    double x,
+    double y, {
+    int? pid,
+    dynamic windowId,
+  }) async {
+    if (_automationService == null) {
+      return false;
+    }
+    return _automationService!.moveMouse(
+      x,
+      y,
+      pid: pid,
+      windowId: windowId,
+    );
+  }
+
+  /// Get current synthetic cursor position.
   Future<Map<String, int>?> getMousePosition() async {
-    if (_automationService == null) return null;
-    return await _automationService!.getMousePosition();
+    if (_automationService == null) {
+      return null;
+    }
+    return _automationService!.getMousePosition();
   }
 
-  /// Click mouse button
-  Future<bool> clickMouse({MouseButton button = MouseButton.left}) async {
-    if (_automationService == null) return false;
-    return await _automationService!.clickMouse(button: button);
+  /// Click mouse button via `elementToken` or `(x, y)` coordinates.
+  Future<bool> clickMouse({
+    MouseButton button = MouseButton.left,
+    String? elementToken,
+    double? x,
+    double? y,
+    String? modifier,
+    int? pid,
+    dynamic windowId,
+  }) async {
+    if (_automationService == null) {
+      return false;
+    }
+    return _automationService!.clickMouse(
+      button: button,
+      elementToken: elementToken,
+      x: x,
+      y: y,
+      modifier: modifier,
+      pid: pid,
+      windowId: windowId,
+    );
   }
 
-  /// Double click mouse button
-  Future<bool> doubleClick({MouseButton button = MouseButton.left}) async {
-    if (_automationService == null) return false;
-    return await _automationService!.doubleClick(button: button);
+  /// Double click mouse button via `elementToken` or `(x, y)` coordinates.
+  Future<bool> doubleClick({
+    MouseButton button = MouseButton.left,
+    String? elementToken,
+    double? x,
+    double? y,
+    int? pid,
+    dynamic windowId,
+  }) async {
+    if (_automationService == null) {
+      return false;
+    }
+    return _automationService!.doubleClick(
+      button: button,
+      elementToken: elementToken,
+      x: x,
+      y: y,
+      pid: pid,
+      windowId: windowId,
+    );
   }
 
-  /// Press and hold mouse button
+  /// Press and hold mouse button.
   Future<bool> pressMouse({MouseButton button = MouseButton.left}) async {
-    if (_automationService == null) return false;
-    return await _automationService!.pressMouse(button: button);
+    if (_automationService == null) {
+      return false;
+    }
+    return _automationService!.pressMouse(button: button);
   }
 
-  /// Release mouse button
+  /// Release mouse button.
   Future<bool> releaseMouse({MouseButton button = MouseButton.left}) async {
-    if (_automationService == null) return false;
-    return await _automationService!.releaseMouse(button: button);
+    if (_automationService == null) {
+      return false;
+    }
+    return _automationService!.releaseMouse(button: button);
   }
 
-  /// Scroll mouse wheel
-  Future<bool> scrollMouse({required int deltaX, required int deltaY}) async {
-    if (_automationService == null) return false;
-    return await _automationService!
-        .scrollMouse(deltaX: deltaX, deltaY: deltaY);
+  /// Scroll mouse wheel over an `elementToken` or coordinates.
+  Future<bool> scrollMouse({
+    required int deltaX,
+    required int deltaY,
+    String? elementToken,
+    double? x,
+    double? y,
+    int? pid,
+    dynamic windowId,
+  }) async {
+    if (_automationService == null) {
+      return false;
+    }
+    return _automationService!.scrollMouse(
+      deltaX: deltaX,
+      deltaY: deltaY,
+      elementToken: elementToken,
+      x: x,
+      y: y,
+      pid: pid,
+      windowId: windowId,
+    );
   }
 
-  /// Drag mouse from start to end coordinates
-  Future<bool> dragMouse(
-      {required double startX,
-      required double startY,
-      required double endX,
-      required double endY}) async {
-    if (_automationService == null) return false;
-    return await _automationService!
-        .dragMouse(startX: startX, startY: startY, endX: endX, endY: endY);
+  /// Drag mouse from start to end coordinates.
+  Future<bool> dragMouse({
+    required double startX,
+    required double startY,
+    required double endX,
+    required double endY,
+    int? pid,
+    dynamic windowId,
+  }) async {
+    if (_automationService == null) {
+      return false;
+    }
+    return _automationService!.dragMouse(
+      startX: startX,
+      startY: startY,
+      endX: endX,
+      endY: endY,
+      pid: pid,
+      windowId: windowId,
+    );
   }
 
-  /// Type a string of text
-  Future<bool> typeText(String text) async {
-    if (_automationService == null) return false;
-    return await _automationService!.typeText(text);
+  /// Type a string of text into `elementToken` or active field.
+  Future<bool> typeText(
+    String text, {
+    String? elementToken,
+    int? pid,
+    dynamic windowId,
+  }) async {
+    if (_automationService == null) {
+      return false;
+    }
+    return _automationService!.typeText(
+      text,
+      elementToken: elementToken,
+      pid: pid,
+      windowId: windowId,
+    );
   }
 
-  /// Press a single key
-  Future<bool> pressKey(String key) async {
-    if (_automationService == null) return false;
-    return await _automationService!.pressKey(key);
+  /// Press a single key.
+  Future<bool> pressKey(
+    String key, {
+    String? modifier,
+    int? pid,
+    dynamic windowId,
+  }) async {
+    if (_automationService == null) {
+      return false;
+    }
+    return _automationService!.pressKey(
+      key,
+      modifier: modifier,
+      pid: pid,
+      windowId: windowId,
+    );
   }
 
-  /// Press key combination (e.g., "ctrl+c", "cmd+v")
-  Future<bool> hotkey(String keys) async {
-    if (_automationService == null) return false;
-    return await _automationService!.hotkey(keys);
+  /// Press key combination (e.g., "ctrl+c", "alt+tab").
+  Future<bool> hotkey(
+    String keys, {
+    int? pid,
+    dynamic windowId,
+  }) async {
+    if (_automationService == null) {
+      return false;
+    }
+    return _automationService!.hotkey(
+      keys,
+      pid: pid,
+      windowId: windowId,
+    );
   }
 
-  /// Press and hold a key
+  /// Press and hold a key.
   Future<bool> pressKeyDown(String key) async {
-    if (_automationService == null) return false;
-    return await _automationService!.pressKeyDown(key);
+    if (_automationService == null) {
+      return false;
+    }
+    return _automationService!.pressKeyDown(key);
   }
 
-  /// Release a held key
+  /// Release a held key.
   Future<bool> releaseKey(String key) async {
-    if (_automationService == null) return false;
-    return await _automationService!.releaseKey(key);
+    if (_automationService == null) {
+      return false;
+    }
+    return _automationService!.releaseKey(key);
   }
 
-  /// Get screen size
+  /// Get screen size.
   Future<Map<String, int>?> getScreenSize() async {
-    if (_automationService == null) return null;
-    return await _automationService!.getScreenSize();
+    if (_automationService == null) {
+      return null;
+    }
+    return _automationService!.getScreenSize();
   }
 
-  /// Capture screenshot
-  Future<Uint8List?> captureScreen() async {
-    if (_automationService == null) return null;
-    return await _automationService!.captureScreen();
+  /// Capture screenshot (full display or targeted window via `pid`).
+  Future<Uint8List?> captureScreen({int? pid, dynamic windowId}) async {
+    if (_automationService == null) {
+      return null;
+    }
+    return _automationService!.captureScreen(pid: pid, windowId: windowId);
   }
 
-  /// Launch an application by path or command
+  /// Launch an application by path or command.
   Future<bool> launchApp(String pathOrCommand) async {
-    if (_automationService == null) return false;
-    return await _automationService!.launchApp(pathOrCommand);
+    if (_automationService == null) {
+      return false;
+    }
+    return _automationService!.launchApp(pathOrCommand);
   }
 
-  /// Get list of running applications
+  /// Get list of running applications.
   Future<List<Map<String, String>>> getRunningApps() async {
-    if (_automationService == null) return [];
-    return await _automationService!.getRunningApps();
+    if (_automationService == null) {
+      return [];
+    }
+    return _automationService!.getRunningApps();
   }
 
-  /// Close application by name or PID
+  /// Close application by name or PID.
   Future<bool> closeApp(String identifier) async {
-    if (_automationService == null) return false;
-    return await _automationService!.closeApp(identifier);
+    if (_automationService == null) {
+      return false;
+    }
+    return _automationService!.closeApp(identifier);
   }
 }

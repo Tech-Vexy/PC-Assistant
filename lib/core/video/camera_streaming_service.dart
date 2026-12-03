@@ -9,6 +9,8 @@ import '../security/sensitive_app_guard.dart';
 class CameraStreamingService {
   final SensitiveAppGuard? _guard;
   final Future<Uint8List?> Function()? _frameProvider;
+  final Future<Uint8List?> Function()? _rawPixelBufferProvider;
+  final Uint8List Function(Uint8List rawPixels)? _jpegEncoder;
 
   bool _isStreaming = false;
   int _fps = 1;
@@ -22,8 +24,12 @@ class CameraStreamingService {
   CameraStreamingService({
     SensitiveAppGuard? guard,
     Future<Uint8List?> Function()? frameProvider,
+    Future<Uint8List?> Function()? rawPixelBufferProvider,
+    Uint8List Function(Uint8List rawPixels)? jpegEncoder,
   })  : _guard = guard,
-        _frameProvider = frameProvider;
+        _frameProvider = frameProvider,
+        _rawPixelBufferProvider = rawPixelBufferProvider,
+        _jpegEncoder = jpegEncoder;
 
   bool get isStreaming => _isStreaming;
   int get fps => _fps;
@@ -81,10 +87,32 @@ class CameraStreamingService {
     try {
       Uint8List? frameBytes;
 
-      if (_frameProvider != null) {
+      if (_rawPixelBufferProvider != null) {
+        final rawPixels = await _rawPixelBufferProvider();
+        if (rawPixels == null) return;
+        // Pre-Encode Zero-Leak Redaction: zero pixel buffer BEFORE JPEG encode
+        if (_guard != null &&
+            _guard.redactRawFrameBufferInPlace(
+              rawPixels,
+              packageName: _activePackageName,
+            )) {
+          return;
+        }
+        frameBytes = _jpegEncoder != null
+            ? _jpegEncoder(rawPixels)
+            : SensitiveAppGuard.generateBlackoutJpeg();
+      } else if (_frameProvider != null) {
         frameBytes = await _frameProvider();
       } else {
         frameBytes = _generateMockCameraFrame(useFront: _useFrontCamera);
+      }
+
+      // Post-await check in case a sensitive app entered focus mid-capture
+      if (_guard != null && _activePackageName != null) {
+        frameBytes = _guard.guardEncodedFrame(
+          frameBytes,
+          packageName: _activePackageName,
+        );
       }
 
       if (frameBytes != null && _isStreaming) {

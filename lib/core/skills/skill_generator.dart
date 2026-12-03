@@ -1,6 +1,6 @@
 import 'dart:convert';
+import '../network/dartantic_firebase_agent.dart';
 import '../network/gemini_live_client.dart';
-import '../network/nebius_client.dart';
 
 /// A dynamically generated, parameterized workflow skill.
 class SkillDefinition {
@@ -112,12 +112,15 @@ Return ONLY the JSON object, no markdown or extra text.
 /// into parameterized, reusable workflow skill definitions that can be saved
 /// and run via the existing WorkflowSchedulerService.
 class DynamicSkillGenerator {
+  final DartanticFirebaseAgent? dartanticAgent;
   final GeminiLiveClient? geminiClient;
-  final NebiusClient? nebiusClient;
 
-  const DynamicSkillGenerator({this.geminiClient, this.nebiusClient});
+  const DynamicSkillGenerator({
+    this.dartanticAgent,
+    this.geminiClient,
+  });
 
-  bool get _hasLlm => geminiClient != null || nebiusClient != null;
+  bool get _hasLlm => dartanticAgent != null || geminiClient != null;
 
   /// Generates a skill from a natural language [description].
   ///
@@ -216,21 +219,32 @@ Synthesize these into a reusable workflow skill.
     required String userMessage,
     double temperature = 0.3,
   }) async {
+    if (dartanticAgent != null) {
+      final out = await dartanticAgent!.sendPrompt(
+        prompt: userMessage,
+        systemPrompt: systemPrompt,
+        temperature: temperature,
+        thinkingLevel: 'medium',
+        responseMimeType: 'application/json',
+        modeOverride: HybridInferenceMode.preferInCloud,
+        agentId: 'skill_synthesizer',
+        agentRole: 'Skill Synthesizer',
+      );
+      if (out.trim().isNotEmpty) {
+        return out;
+      }
+    }
     if (geminiClient != null) {
       return geminiClient!.generateContent(
         prompt: userMessage,
         systemInstruction: systemPrompt,
         temperature: temperature,
+        modelOverride: GeminiLiveClient.defaultHydrogenModel,
+        thinkingLevel: 'medium',
+        responseMimeType: 'application/json',
       );
     }
-    return nebiusClient!.chatCompletion(
-      messages: [
-        {'role': 'system', 'content': systemPrompt},
-        {'role': 'user', 'content': userMessage},
-      ],
-      temperature: temperature,
-      maxTokens: 1024,
-    );
+    throw StateError('No AI client configured for skill synthesis');
   }
 
   SkillDefinition? _parseSkillDefinition(String raw,

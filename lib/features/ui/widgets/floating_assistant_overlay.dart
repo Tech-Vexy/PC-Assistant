@@ -1,8 +1,10 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../theme/zen_theme.dart';
 import 'glass_container.dart';
 
-/// Floating glassmorphic overlay pill providing ambient visual feedback when the assistant
-/// is actively listening or executing commands in the background without foregrounding.
+/// Floating glassmorphic overlay pill providing ambient visual feedback when
+/// the assistant is actively listening or speaking.
 class FloatingAssistantOverlay extends StatelessWidget {
   final bool isListening;
   final bool isSpeaking;
@@ -23,75 +25,77 @@ class FloatingAssistantOverlay extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = ZenAdaptive.isDark(context);
+    final isCupertino = ZenAdaptive.isCupertino(context);
+
     final accentColor = isListening
-        ? Colors.tealAccent
+        ? (isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0D9488))
         : isSpeaking
-            ? Colors.amberAccent
-            : Colors.cyanAccent;
+            ? (isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706))
+            : scheme.primary;
 
     return Positioned(
       top: 48,
       left: 16,
       right: 16,
-      child: Material(
-        color: Colors.transparent,
-        child: GlassContainer(
-          blur: 20,
-          opacity: 0.12,
-          borderRadius: BorderRadius.circular(28),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          border: Border.all(
-            color: accentColor.withValues(alpha: 0.4),
-            width: 1.3,
-          ),
-          shadows: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.35),
-              blurRadius: 16,
-              offset: const Offset(0, 6),
-            ),
-            BoxShadow(
-              color: accentColor.withValues(alpha: 0.2),
-              blurRadius: 12,
-              spreadRadius: 1,
-            ),
-          ],
-          child: Row(
-            children: [
-              // Voice activity soundwave visualizer
-              AnimatedVoiceVisualizer(
-                isActive: isListening || isSpeaking,
-                color: accentColor,
-                height: 18,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 620),
+          child: Material(
+            color: Colors.transparent,
+            child: GlassContainer(
+              blur: 20,
+              opacity: 0.12,
+              borderRadius: BorderRadius.circular(28),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              border: Border.all(
+                color: accentColor.withValues(alpha: 0.45),
+                width: 1.2,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  transcript.isNotEmpty
-                      ? transcript
-                      : isListening
-                          ? 'Listening...'
-                          : isSpeaking
-                              ? 'Speaking...'
-                              : 'Ready',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 0.2,
+              child: Row(
+                children: [
+                  AnimatedVoiceVisualizer(
+                    isActive: isListening || isSpeaking,
+                    color: accentColor,
+                    height: 18,
                   ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      transcript.isNotEmpty
+                          ? transcript
+                          : isListening
+                              ? 'Listening...'
+                              : isSpeaking
+                                  ? 'Speaking...'
+                                  : 'Ready',
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    icon: Icon(
+                      isCupertino
+                          ? CupertinoIcons.xmark
+                          : Icons.close_rounded,
+                      size: 16,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    onPressed: onDismiss,
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              IconButton(
-                icon: const Icon(Icons.close, size: 16, color: Colors.white70),
-                onPressed: onDismiss,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-              ),
-            ],
+            ),
           ),
         ),
       ),

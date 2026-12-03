@@ -58,3 +58,6 @@ key.properties
 # Editor / Tooling
 .qoder/
 
+
+# JetBrains Junie IDE
+.junie/

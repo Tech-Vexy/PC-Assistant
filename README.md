@@ -15,9 +15,9 @@ Cross-platform on-device intelligent assistant for **Android** and **Desktop** (
              +---------------------------------+---------------------------------+
              |                                 |                                 |
 +------------v------------+      +-------------v-------------+      +------------v------------+
-|    GeminiLiveClient     |      |       ToolDispatcher      |      |      NebiusClient       |
-|  24kHz PCM Full-Duplex  |      |   Tool Execution, Safety  |      |   Smart Model Routing   |
-|  Bidi WebSocket         |      |   Gating, & Undo Journal  |      | Super VL & Nano Routing |
+|    GeminiLiveClient     |      |       ToolDispatcher      |      | DartanticFirebaseAgent  |
+|  24kHz PCM Full-Duplex  |      |   Tool Execution, Safety  |      | Hybrid AI: Gemini Nano, |
+|  Bidi WebSocket (3.8)   |      |   Gating, & Undo Journal  |      | 4-Hydrogen & 3.8-Flash  |
 +------------+------------+      +-------------+-------------+      +-------------------------+
              |                                 |
 +------------v------------+      +-------------v-------------+
@@ -39,8 +39,9 @@ Cross-platform on-device intelligent assistant for **Android** and **Desktop** (
 
 ## Core Capabilities
 
-### 1. Real-Time Speech-to-Speech (Gemini Live)
-- Bidirectional WebSocket communication over `wss://generativelanguage.googleapis.com/...` with `gemini-2.0-flash-exp`.
+### 1. Real-Time Speech-to-Speech & Hybrid AI (`gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.8-live`)
+- Bidirectional WebSocket communication over `wss://generativelanguage.googleapis.com/...` with **`gemini-3.8-live`**.
+- Agentic reasoning, Computer Use, multimodal vision, and multi-turn tool orchestration powered by **`gemini-4-hydrogen`** and **`gemini-3.8-flash`** via Dartantic + Firebase AI Logic Hybrid Inference.
 - **Microphone Streaming**: `AudioRecordingService` captures raw 24 kHz 16-bit mono PCM chunks.
 - **Hardware Speaker Playback**: `AudioPlaybackService` streams 24 kHz audio chunks directly to hardware `AudioTrack` (`MODE_STREAM`) on Android and `ffplay` stdin on Desktop.
 - **Instant Barge-In**: Flushes audio buffers with 0ms delay when user interruption is detected.
@@ -72,25 +73,25 @@ Cross-platform on-device intelligent assistant for **Android** and **Desktop** (
 - Custom user-defined protected packages can be added/removed dynamically.
 
 ### 5. Task Planner & Procedural Workflows
-- **Nemotron-3 Smart Model Routing**:
-  - Complex tasks (multi-step decomposition, tool chaining >4, visual context, hierarchical routines) automatically route to `nvidia/nemotron-3-super-vl`.
-  - Simple tasks (memory extraction, single-step execution, concise factual queries) route to `nvidia/nemotron-3-nano` for rapid execution and low token overhead.
-  - Heuristic classification via `classifyTask({taskDescription, toolCount, requiresMultiStep, hasVisualContext})` or explicit `TaskComplexity` enum.
+- **Hybrid AI Model Routing (`gemini-4-hydrogen` & `gemini-3.8-flash`)**:
+  - Complex tasks (multi-step decomposition, tool chaining, Computer Use, multimodal vision, hierarchical routines) automatically route to **`gemini-4-hydrogen`**.
+  - Simple tasks (memory extraction, concise factual queries, lightweight conversational turns) route to on-device Gemini Nano (when available) or **`gemini-3.8-flash`** for low latency.
+  - Heuristic classification via `DartanticFirebaseAgent.isComplexTask(...)` with automatic cloud failover.
 - **Persistent Plans & Workflows**: Saved in encrypted SQLite (`LocalDatabase`) with execution logs, pause/resume, and rollback capabilities.
 - **Undo Journal**: Automatically records reversal data for mutating actions (`remember`, `forget`, `save_workflow`, `delete_workflow`).
 
-### 6. Sub-Agent Orchestration (`dartantic_ai` Style Engine)
+### 6. Sub-Agent Orchestration (`dartantic_ai` Engine)
 - **Deny-by-Default Tool Scoping**: Sub-agents spawned via `spawn_agent` only have access to their explicit `allowed_tools` allowlist. Unknown tools are rejected at spawn time.
 - **Strict Guardrails & Limits**:
   - Maximum 10 active sub-agents concurrently.
   - Maximum recursion depth of 3 (`spawn_agent` cannot be passed recursively beyond depth 3).
   - Maximum 4 parallel executions.
   - Per-agent step cap (`max_steps`, default 10) and timeout enforcement (`timeout_ms`).
-- **Autonomous Reasoning Loop**: Leverages NVIDIA Nemotron-3 Smart Routing (`super-vl` for multi-step reasoning & tool dispatch, `nano` for simple actions) and step checkpointing in encrypted local storage.
-- **Sub-Agent Lifecycle**: `list_agents`, `agent_status`, `send_to_agent`, `cancel_agent` with full UI management in the Plans & Workflows tab.
+- **Autonomous Reasoning Loop**: Leverages Dartantic + Firebase AI Logic (`gemini-4-hydrogen` for multi-step reasoning & tool dispatch, Hybrid on-device / `gemini-3.8-flash` for lightweight turns) and step checkpointing in encrypted local storage.
+- **Sub-Agent Lifecycle**: `list_agents`, `agent_status`, `send_to_agent`, `cancel_agent`.
 
 ### 7. Real-Time Screen Perception & Visual Context Streaming
-- **Live Frame Forwarding**: Screen frames captured via Android API 30+ `takeScreenCapture()` or Desktop drivers are piped directly into `GeminiLiveClient.sendImageFrame(bytes)` over the bidirectional WebSocket.
+- **Live Frame Forwarding**: Screen frames captured via Android API 30+ `takeScreenCapture()` or Desktop CUA Driver are piped directly into `GeminiLiveClient.sendImageFrame(bytes)` over the bidirectional WebSocket.
 - **Voice Tab Quick Action**: Users can tap "Stream Screen Frame" directly on the Voice tab during conversation to stream visual context to Gemini.
 - **Privacy Gating**: `SensitiveAppGuard` intercepts every screen capture request; capture is immediately halted if banking, SIM toolkit, 2FA, or `FLAG_SECURE` windows are detected.
 
@@ -102,13 +103,13 @@ Cross-platform on-device intelligent assistant for **Android** and **Desktop** (
 - **One-Tap Status & Diagnostics**: `pc_status` verifies server health, latency, and uptime directly from the assistant or UI.
 
 ### 9. Real-Time Web & Knowledge Synthesis
-- **Smart Knowledge Synthesis**: `web_search` dynamically classifies query complexity—routing complex deep synthesis to `nvidia/nemotron-3-super-vl` and concise factual QA to `nvidia/nemotron-3-nano`.
+- **Smart Knowledge Synthesis**: `web_search` dynamically classifies query complexity—routing complex deep synthesis to `gemini-4-hydrogen` and concise factual QA to on-device / `gemini-3.8-flash`.
 - Fully integrated into `ToolDefinitions` and handled natively by `ToolDispatcher`.
 
 ### 10. Hardware-Backed Settings & Key Vault
-- **Encrypted BYOK Management**: Accessible via the Settings gear icon in the top AppBar.
-- Configures Google Gemini API Key, Nebius Token Factory Key, Nebius Endpoint URL, Complex Tasks Model ID (`nvidia/nemotron-3-super-vl`), Simple Tasks Model ID (`nvidia/nemotron-3-nano`), and PC Server URL.
-- One-click connection test for the PC Bridge with live status indicators.
+- **Encrypted Configuration Management**: Accessible via the Settings gear icon in the top AppBar.
+- Configures Firebase AI Logic Hybrid Inference preference, Gemini API Key (for Live BiDi audio / desktop fallback), Agentic Model ID (`gemini-4-hydrogen`), Fast Flash Model ID (`gemini-3.8-flash`), Live Voice Model ID (`gemini-3.8-live`), and PC Server URL.
+- One-click connection test for Gemini 4 Hydrogen and the PC Bridge with live status indicators.
 - Emergency "Danger Zone" to securely flush hardware keystore credentials.
 
 ---
@@ -135,29 +136,33 @@ device_assistant/
 |   |   |-- database/
 |   |   |   `-- local_database.dart            # SQLite/SQLCipher memories, workflows, plans, agents, audits
 |   |   |-- network/
-|   |   |   |-- gemini_live_client.dart        # Full-duplex WebSocket Live API client with image streaming
-|   |   |   |-- nebius_client.dart             # Smart model routing: Nemotron-3-super-vl (complex) & nano (simple)
+|   |   |   |-- dartantic_firebase_agent.dart  # Hybrid AI orchestrator (Gemini Nano, 4-Hydrogen, 3.8-Flash)
+|   |   |   |-- gemini_live_client.dart        # Full-duplex WebSocket Live API client (gemini-3.8-live)
 |   |   |   `-- pc_bridge_client.dart          # PC Assistant cross-device delegation & sync bridge
 |   |   `-- security/
 |   |       |-- key_vault.dart                 # Hardware-backed keystore (DPAPI / Keystore / Keyring)
 |   |       `-- sensitive_app_guard.dart       # Banking, SIM toolkit, 2FA, and FLAG_SECURE guard
 |   |-- features/
 |   |   |-- tools/
-|   |   |   |-- tool_definition.dart           # Declarations for Gemini Live, PC Bridge, & Sub-Agent tools
+|   |   |   |-- tool_definition.dart           # Declarations for Gemini Live, CUA Driver, PC Bridge, & Sub-Agents
 |   |   |   `-- tool_dispatcher.dart           # Execution router, PC delegation, audit logging, & undo journal
 |   |   `-- ui/screens/
 |   |       |-- home_screen.dart               # Single-page Gemini Live-style orb, transcript, camera & text input
 |   |       |-- security_shield_tab.dart       # Protected app policy viewer and audit log UI
-|   |       `-- settings_screen.dart           # BYOK keys, PC Bridge URL & connection test, diagnostics
+|   |       `-- settings_screen.dart           # Firebase AI Logic, Hybrid AI tiers, PC Bridge, diagnostics
 |   |-- platform/
 |   |   |-- android/android_bridge.dart        # Dart interface to native Android services
-|   |   `-- desktop/desktop_driver.dart        # Window manager, tray, and global hotkeys
+|   |   `-- desktop/
+|   |       |-- cua_driver_client.dart         # JSON-RPC 2.0 MCP stdio client for cua-driver
+|   |       |-- desktop_automation_service.dart # Background computer use & OS accessibility trees
+|   |       `-- desktop_driver.dart            # Window manager, tray, global hotkeys, and CUA integration
 |   `-- main.dart                              # Application initialization entrypoint
 `-- test/
     |-- sensitive_app_guard_test.dart
     |-- local_database_test.dart
     |-- tool_dispatcher_test.dart
-    |-- nebius_client_test.dart
+    |-- hybrid_inference_dartantic_test.dart
+    |-- cua_driver_desktop_test.dart
     |-- gemini_live_client_test.dart
     |-- audio_recording_service_test.dart
     |-- audio_playback_service_test.dart

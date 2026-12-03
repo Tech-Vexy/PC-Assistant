@@ -2,11 +2,15 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -26,9 +30,18 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />
 
-    <!-- Device Administration Permissions -->
-    <uses-permission android:name="android.permission.MANAGE_DEVICE_POLICY_LOCK_CREDENTIALS" />
-    <uses-permission android:name="android.permission.MANAGE_DEVICE_POLICY_LOCK_TASK" />
+    <!-- Device Operations: Alarms, Audio, Torch & System Settings -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-feature
+        android:name="android.hardware.camera.flash"
+        android:required="false" />
+
+    <!-- Biometric & Hardware Credential Verification -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <application
         android:label="Zen"
@@ -71,10 +84,10 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
-        <!-- Foreground Service for Background Voice Listening & Wakefulness -->
+        <!-- Foreground Service for Background Voice Listening, PC Bridge & Scheduled Workflows -->
         <service
             android:name=".AssistantForegroundService"
-            android:foregroundServiceType="microphone"
+            android:foregroundServiceType="microphone|connectedDevice|dataSync"
             android:stopWithTask="false"
             android:exported="false" />
 
@@ -112,10 +125,10 @@
             </intent-filter>
         </receiver>
 
-        <!-- Device Administration Receiver -->
+        <!-- Least-Privilege Device Administration Receiver -->
         <receiver
             android:name=".AssistantDeviceAdminReceiver"
-            android:label="Device Assistant Administrator"
+            android:label="Zen Security &amp; Lock Guard"
             android:description="@string/device_admin_description"
             android:permission="android.permission.BIND_DEVICE_ADMIN"
             android:exported="true">
@@ -124,6 +137,9 @@
                 android:resource="@xml/device_admin_policies" />
             <intent-filter>
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+                <action android:name="android.app.action.DEVICE_ADMIN_DISABLED" />
+                <action android:name="android.app.action.ACTION_PASSWORD_FAILED" />
+                <action android:name="android.app.action.ACTION_PASSWORD_SUCCEEDED" />
             </intent-filter>
         </receiver>
 
@@ -133,6 +149,8 @@
     </application>
 
     <queries>
+        <!-- Shizuku Manager Package Visibility for Tier-2 ADB UserService Escalation -->
+        <package android:name="moe.shizuku.privileged.api" />
         <!-- Android 11+ Package Visibility for System On-Device Speech Recognition -->
         <intent>
             <action android:name="android.speech.RecognitionService" />

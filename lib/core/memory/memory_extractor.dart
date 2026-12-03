@@ -1,6 +1,6 @@
 import 'dart:convert';
+import '../network/dartantic_firebase_agent.dart';
 import '../network/gemini_live_client.dart';
-import '../network/nebius_client.dart';
 
 /// Smart distillation gate: determines whether the user's message is
 /// substantive enough to warrant an LLM extraction call.
@@ -85,14 +85,18 @@ Return at most 2 facts. Return {"memories": []} if nothing qualifies.
 ''';
 
 /// Auto-extraction pipeline: after every completed assistant turn, calls the
-/// LLM to distill durable facts about the user and writes them to the DB.
+/// LLM (preferring on-device Gemini Nano via Hybrid Inference, falling back to
+/// `gemini-3.8-flash`) to distill durable facts about the user.
 class MemoryExtractor {
+  final DartanticFirebaseAgent? dartanticAgent;
   final GeminiLiveClient? geminiClient;
-  final NebiusClient? nebiusClient;
 
-  const MemoryExtractor({this.geminiClient, this.nebiusClient});
+  const MemoryExtractor({
+    this.dartanticAgent,
+    this.geminiClient,
+  });
 
-  bool get _hasLlm => geminiClient != null || nebiusClient != null;
+  bool get _hasLlm => dartanticAgent != null || geminiClient != null;
 
   /// Distills memories from a completed user/assistant exchange.
   ///
@@ -110,22 +114,25 @@ class MemoryExtractor {
       final prompt =
           'User said: $userMessage\n\nYou (assistant) replied: $assistantReply';
 
-      String raw;
-      if (geminiClient != null) {
+      var raw = '';
+      if (dartanticAgent != null) {
+        raw = await dartanticAgent!.sendPrompt(
+          prompt: prompt,
+          systemPrompt: _extractionSystemPrompt,
+          temperature: 0.2,
+          preferFastFlash: true,
+          responseMimeType: 'application/json',
+          modeOverride: HybridInferenceMode.preferOnDevice,
+          agentId: 'memory_extractor',
+          agentRole: 'Memory Extractor',
+          silentThoughts: true,
+        );
+      }
+      if (raw.trim().isEmpty && geminiClient != null) {
         raw = await geminiClient!.generateContent(
           prompt: prompt,
           systemInstruction: _extractionSystemPrompt,
           temperature: 0.2,
-        );
-      } else {
-        raw = await nebiusClient!.chatCompletion(
-          messages: [
-            {'role': 'system', 'content': _extractionSystemPrompt},
-            {'role': 'user', 'content': prompt},
-          ],
-          complexity: TaskComplexity.simple,
-          temperature: 0.2,
-          maxTokens: 256,
         );
       }
 

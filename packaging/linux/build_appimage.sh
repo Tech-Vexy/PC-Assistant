@@ -32,6 +32,19 @@ if [ -d "${BUNDLE_DIR}/lib" ]; then
     cp -r "${BUNDLE_DIR}/lib/"* "${APP_DIR}/usr/lib/" 2>/dev/null || true
 fi
 
+# Bundle CUA Driver sidecar binary if available on build host
+CUA_BIN="${CUA_DRIVER_PATH:-}"
+if [ -z "${CUA_BIN}" ] && [ -f "${HOME}/.cua/bin/cua-driver" ]; then
+    CUA_BIN="${HOME}/.cua/bin/cua-driver"
+elif [ -z "${CUA_BIN}" ] && command -v cua-driver >/dev/null 2>&1; then
+    CUA_BIN="$(command -v cua-driver)"
+fi
+if [ -n "${CUA_BIN}" ] && [ -f "${CUA_BIN}" ]; then
+    echo "Bundling CUA Driver sidecar into AppImage from ${CUA_BIN}..."
+    cp "${CUA_BIN}" "${APP_DIR}/usr/bin/cua-driver"
+    chmod +x "${APP_DIR}/usr/bin/cua-driver"
+fi
+
 # 2. Copy AppRun, desktop file, and icon
 cp "${SCRIPT_DIR}/AppRun" "${APP_DIR}/AppRun"
 chmod +x "${APP_DIR}/AppRun"

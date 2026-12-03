@@ -1,19 +1,24 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../../core/agent/agent_thought_bus.dart';
 import '../../../core/agent/dartantic_agent.dart';
 import '../../../core/audio/audio_playback_service.dart';
 import '../../../core/audio/audio_recording_service.dart';
 import '../../../core/audio/self_echo_guard.dart';
 import '../../../core/database/local_database.dart';
+import '../../../core/device_context/device_context_engine.dart';
+import '../../../core/intent/intent_compiler.dart';
 import '../../../core/memory/memory_extractor.dart';
 import '../../../core/memory/memory_recall.dart';
 import '../../../core/memory/memory_vector.dart';
-import '../../../core/network/gcp_adc_auth_service.dart';
+import '../../../core/network/byok_provider_catalog.dart';
 import '../../../core/network/gemini_live_client.dart';
 import '../../../core/network/dartantic_firebase_agent.dart';
-import '../../../core/network/nebius_client.dart';
 import '../../../core/network/pc_bridge_client.dart';
 import '../../../core/security/key_vault.dart';
 import '../../../core/security/sensitive_app_guard.dart';
@@ -23,12 +28,13 @@ import '../../tools/tool_definition.dart';
 import '../../tools/tool_dispatcher.dart';
 import '../../../core/video/camera_streaming_service.dart';
 import '../../../core/workflow/workflow_scheduler_service.dart';
+import '../theme/zen_theme.dart';
+import '../widgets/adaptive_components.dart';
+import '../widgets/animated_glass_orb.dart';
+import '../widgets/glass_container.dart';
+import 'chat_tab.dart';
 import 'security_shield_tab.dart';
 import 'settings_screen.dart';
-import 'chat_tab.dart';
-import '../widgets/floating_assistant_overlay.dart';
-import '../widgets/glass_container.dart';
-import '../widgets/animated_glass_orb.dart';
 
 class HomeScreen extends StatefulWidget {
   final KeyVault keyVault;
@@ -46,8 +52,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final AudioRecordingService _audioRecorder = AudioRecordingService();
   final SelfEchoGuard _selfEchoGuard = SelfEchoGuard();
   DateTime? _lastAudioChunkAt;
@@ -55,7 +60,6 @@ class _HomeScreenState extends State<HomeScreen>
 
   GeminiLiveClient? _liveClient;
   DartanticFirebaseAgent? _dartanticAgent;
-  NebiusClient? _nebiusClient;
   ToolDispatcher? _dispatcher;
   AndroidBridge? _androidBridge;
   DesktopDriver? _desktopDriver;
@@ -88,8 +92,12 @@ class _HomeScreenState extends State<HomeScreen>
   List<Map<String, dynamic>> _pendingPcApprovals = [];
   Timer? _approvalPollTimer;
   StreamSubscription? _pcEventsSub;
+  StreamSubscription? _pcRelaySub;
+  StreamSubscription? _notifPostedSub;
 
   late final CameraStreamingService _cameraStreaming;
+  DeviceContextEngine? _deviceContextEngine;
+  IntentCompiler? _intentCompiler;
   WorkflowSchedulerService? _workflowScheduler;
   bool _isCameraStreaming = false;
   StreamSubscription? _cameraStreamSub;
@@ -100,8 +108,15 @@ class _HomeScreenState extends State<HomeScreen>
 
   StreamSubscription? _partialTranscriptSub;
   StreamSubscription? _ttsSub;
+  StreamSubscription? _thoughtStreamSub;
+  StreamSubscription? _spokenBeatSub;
+  StreamSubscription? _liveThoughtSub;
+  Timer? _thoughtClearTimer;
 
-  late AnimationController _orbController;
+  bool _voiceThoughtsEnabled = true;
+  String _activeThoughtRole = '';
+  String _activeThoughtModel = '';
+  String _activeThoughtPreview = '';
 
   late final MemoryRecallEngine _memoryRecall;
   int? _currentSessionId;
@@ -116,12 +131,85 @@ class _HomeScreenState extends State<HomeScreen>
     _cameraStreamSub = _cameraStreaming.streamingStateStream.listen((active) {
       if (mounted) setState(() => _isCameraStreaming = active);
     });
-    _orbController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    )..repeat(reverse: true);
+    _thoughtStreamSub =
+        AgentThoughtBus.instance.stream.listen(_onAgentThoughtEvent);
+    _spokenBeatSub =
+        AgentThoughtBus.instance.spokenBeatStream.listen(_onSpokenThoughtBeat);
 
     _initClients();
+  }
+
+  void _onAgentThoughtEvent(AgentThoughtEvent event) {
+    if (!mounted) return;
+    _thoughtClearTimer?.cancel();
+
+    final preview = event.spokenBeat ??
+        ThoughtCondenser.cleanForDisplay(event.accumulatedThought);
+
+    if (event.isDone) {
+      if (preview.isNotEmpty) {
+        setState(() {
+          _activeThoughtRole = event.agentRole;
+          _activeThoughtModel = event.model;
+          _activeThoughtPreview = preview;
+        });
+      }
+      _thoughtClearTimer = Timer(const Duration(milliseconds: 2200), () {
+        if (!mounted) return;
+        setState(() {
+          _activeThoughtPreview = '';
+          _activeThoughtRole = '';
+          _activeThoughtModel = '';
+        });
+      });
+      return;
+    }
+
+    if (preview.isNotEmpty) {
+      final tail = preview.length > 120
+          ? '…${preview.substring(preview.length - 118).trimLeft()}'
+          : preview;
+      setState(() {
+        _isThinking = true;
+        _activeThoughtRole = event.agentRole;
+        _activeThoughtModel = event.model;
+        _activeThoughtPreview = tail;
+      });
+    }
+  }
+
+  void _onSpokenThoughtBeat(AgentThoughtEvent event) {
+    if (!_voiceThoughtsEnabled || !_isConnected || _liveClient == null) {
+      return;
+    }
+    if (_isSpeaking || _isUserSpeaking || event.agentId == 'gemini_live') {
+      return;
+    }
+    final beat = event.spokenBeat;
+    if (beat == null || beat.trim().isEmpty) return;
+
+    _liveClient!.sendThoughtNarration(
+      agentRole: event.agentRole,
+      spokenBeat: beat,
+    );
+  }
+
+  Future<void> _toggleVoiceThoughts() async {
+    HapticFeedback.selectionClick();
+    final next = !_voiceThoughtsEnabled;
+    setState(() => _voiceThoughtsEnabled = next);
+    await widget.keyVault.setVoiceThoughtsEnabled(next);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          next
+              ? 'Audible Agent Thoughts enabled via Gemini Live'
+              : 'Audible Agent Thoughts muted (visible in chat)',
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   @override
@@ -148,24 +236,17 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _initClients() async {
-    final nebiusKey = await widget.keyVault.getNebiusApiKey();
-
-    if (nebiusKey != null && nebiusKey.isNotEmpty) {
-      final superEndpoint = await widget.keyVault.getNebiusSuperEndpoint();
-      final nanoEndpoint = await widget.keyVault.getNebiusNanoEndpoint();
-      final superModel = await widget.keyVault.getNebiusSuperModel();
-      final nanoModel = await widget.keyVault.getNebiusNanoModel();
-      _nebiusClient = NebiusClient(
-        apiKey: nebiusKey,
-        superVlEndpoint: superEndpoint,
-        nanoEndpoint: nanoEndpoint,
-        superVlModel: superModel,
-        nanoModel: nanoModel,
-      );
-    }
-
+    _voiceThoughtsEnabled = await widget.keyVault.isVoiceThoughtsEnabled();
     final pcUrl = await widget.keyVault.getPcServerUrl();
-    _pcBridgeClient = PcBridgeClient(serverUrl: pcUrl);
+    final relayUrl = await widget.keyVault.getPcRelayUrl();
+    final signingSecret =
+        await widget.keyVault.getOrCreatePcBridgeSigningSecret();
+    _pcBridgeClient = PcBridgeClient(
+      serverUrl: pcUrl,
+      relayWebSocketUrl: relayUrl,
+      signingSecret: signingSecret,
+      guard: widget.guard,
+    );
     _startPcApprovalMonitoring();
 
     // Platform Driver setup
@@ -178,6 +259,11 @@ class _HomeScreenState extends State<HomeScreen>
       await _androidBridge!.startForegroundService();
       await _androidBridge!.updateProtectedPackages(
           widget.guard.customProtectedPackages.toList());
+      final dynamicSensitive =
+          await _androidBridge!.scanDynamicSensitivePackages();
+      if (dynamicSensitive.isNotEmpty) {
+        widget.guard.registerHeuristicPackages(dynamicSensitive);
+      }
 
       final notifGranted =
           await _androidBridge!.isNotificationPermissionGranted();
@@ -185,9 +271,33 @@ class _HomeScreenState extends State<HomeScreen>
         await _androidBridge!.requestNotificationPermission();
       }
 
+      _activePackageSub?.cancel();
       _activePackageSub = _androidBridge!.activePackageStream.listen((pkg) {
         setState(() => _activePackage = pkg);
+        _cameraStreaming.updateActivePackage(pkg);
         _dispatcher?.updateActivePackage(pkg);
+      });
+      _notifPostedSub?.cancel();
+      _notifPostedSub = _androidBridge!.notificationPostedStream.listen((raw) {
+        final pkg = raw['packageName']?.toString() ?? '';
+        final title = raw['title']?.toString() ?? '';
+        final text = raw['text']?.toString() ?? '';
+        final scrubbed = widget.guard.scrubNotification(
+          packageName: pkg,
+          title: title,
+          text: text,
+        );
+        if (scrubbed == null) return;
+        final notifSession = AgentThoughtBus.instance.startSession(
+          agentId: 'notification_daemon',
+          agentRole: 'Notification Daemon',
+          model: 'system',
+        );
+        notifSession.emitBeat(
+          '[${scrubbed['packageName']}] ${scrubbed['title']}: '
+          '${scrubbed['text']}',
+        );
+        notifSession.complete();
       });
       _shieldAlertSub = _androidBridge!.shieldAlertStream.listen((pkg) {
         if (mounted) {
@@ -267,33 +377,86 @@ class _HomeScreenState extends State<HomeScreen>
 
     _audioPlayback = AudioPlaybackService(androidBridge: _androidBridge);
 
+    // Initialize Device Context Engine
+    _deviceContextEngine = DeviceContextEngine(widget.database);
+    final platform = Platform.isAndroid
+        ? 'android'
+        : Platform.isLinux
+            ? 'linux'
+            : Platform.isWindows
+                ? 'windows'
+                : Platform.isMacOS
+                    ? 'macos'
+                    : 'unknown';
+    await _deviceContextEngine!.initialize(platform: platform);
+
+    // Populate inventory from AndroidBridge if available
+    if (_androidBridge != null) {
+      try {
+        final apps = await _androidBridge!.getInstalledApps();
+        if (apps.isNotEmpty) {
+          await _deviceContextEngine!.refreshInventory(apps);
+        }
+      } catch (_) {
+        // Inventory refresh failed — DCE will work with empty cache
+      }
+    }
+
+    // Initialize Intent Compiler
+    _intentCompiler = IntentCompiler(_deviceContextEngine!);
+
+    // Wire AndroidBridge foreground app stream to DCE
+    if (_androidBridge != null) {
+      _androidBridge!.activePackageStream.listen((pkg) {
+        _deviceContextEngine?.updateForegroundApp(pkg);
+      });
+    }
+
     _dispatcher = ToolDispatcher(
       db: widget.database,
       guard: widget.guard,
-      nebiusClient: _nebiusClient,
       geminiClient: _liveClient,
       androidBridge: _androidBridge,
       pcBridgeClient: _pcBridgeClient,
       desktopDriver: _desktopDriver,
+      keyVault: widget.keyVault,
       activePackageName: _activePackage,
       onImageCaptured: (bytes) {
         _liveClient?.sendImageFrame(bytes);
       },
+      deviceContextEngine: _deviceContextEngine,
+      intentCompiler: _intentCompiler,
     );
 
-    final subAgentManager = SubAgentManager(
-      db: widget.database,
-      rootDispatcher: _dispatcher!,
-      nebiusClient: _nebiusClient,
-    );
-    _dispatcher!.setSubAgentManager(subAgentManager);
+    final agentModel = await widget.keyVault.getGeminiAgentModel();
+    final flashModel = await widget.keyVault.getGeminiFlashModel();
+    final hybridModeStr = await widget.keyVault.getHybridInferenceMode();
+    final byok = await ByokProviderCatalog.resolveActive(widget.keyVault);
+    final vertexLocation = await widget.keyVault.getFirebaseVertexLocation();
 
     _dartanticAgent = DartanticFirebaseAgent(
       dispatcher: _dispatcher!,
       database: widget.database,
-      modelName: 'gemini-2.5-flash',
+      geminiClient: _liveClient,
+      androidBridge: _androidBridge,
+      apiKeyProvider: () => widget.keyVault.getGeminiApiKey(),
+      byokProvider: byok?.provider,
+      bypassModelSanitization: byok != null,
+      modelName: byok?.model ?? agentModel,
+      flashModelName: byok?.model ?? flashModel,
+      useVertex: vertexLocation != null && vertexLocation.isNotEmpty,
+      hybridMode: HybridInferenceMode.fromStorage(hybridModeStr),
     );
     await _dartanticAgent!.initialize();
+    _dispatcher!.setDartanticAgent(_dartanticAgent!);
+
+    final subAgentManager = SubAgentManager(
+      db: widget.database,
+      rootDispatcher: _dispatcher!,
+      dartanticAgent: _dartanticAgent,
+      geminiClient: _liveClient,
+    );
+    _dispatcher!.setSubAgentManager(subAgentManager);
 
     _workflowScheduler?.dispose();
     _workflowScheduler = WorkflowSchedulerService(
@@ -311,14 +474,26 @@ class _HomeScreenState extends State<HomeScreen>
 
   bool get _isSpeaking => _isTtsSpeaking || _isAssistantAudioAudible;
 
-  Color get _statusColor {
-    if (_isConnecting) return const Color(0xFF4895EF);
-    if (_isThinking) return Colors.purpleAccent;
-    if (_isSpeaking) return Colors.amberAccent;
-    if (_isUserSpeaking) return Colors.tealAccent;
-    if (_isConnected) return Colors.cyanAccent;
-    if (_isLocalSttActive) return Colors.teal;
-    return Colors.grey;
+  Color _statusColorFor(bool isDark) {
+    if (_isConnecting) {
+      return isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
+    }
+    if (_isThinking) {
+      return isDark ? const Color(0xFFC084FC) : const Color(0xFF7C3AED);
+    }
+    if (_isSpeaking) {
+      return isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+    }
+    if (_isUserSpeaking) {
+      return isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0D9488);
+    }
+    if (_isConnected) {
+      return isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
+    }
+    if (_isLocalSttActive) {
+      return isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
+    }
+    return isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
   }
 
   String get _statusLabel {
@@ -372,6 +547,29 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  /// Returns Firebase AI Logic credentials for keyless Gemini Live access
+  /// (`firebasevertexai.googleapis.com` BidiGenerateContent), or null when
+  /// Firebase isn't initialized or lacks an API key / project ID.
+  /// [location] is non-null when the Vertex AI backend is configured.
+  Future<({String apiKey, String projectId, String? location})?>
+      _firebaseLiveCredentials() async {
+    try {
+      if (Firebase.apps.isEmpty) return null;
+      final opts = Firebase.app().options;
+      if (opts.apiKey.isEmpty || opts.projectId.isEmpty) {
+        return null;
+      }
+      final location = await widget.keyVault.getFirebaseVertexLocation();
+      return (
+        apiKey: opts.apiKey,
+        projectId: opts.projectId,
+        location: location,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   void _toggleConnection() async {
     if (_isConnecting) return;
 
@@ -379,11 +577,6 @@ class _HomeScreenState extends State<HomeScreen>
 
     try {
       final geminiKey = await widget.keyVault.getGeminiApiKey();
-      final nebiusKey = await widget.keyVault.getNebiusApiKey();
-      final authMode = await widget.keyVault.getAuthMode();
-      final isAdc = (authMode == 'adc');
-      final adcService = GcpAdcAuthService(keyVault: widget.keyVault);
-      final hasAdc = isAdc && await adcService.hasAdcCredentials();
 
       if (_isConnected || _isLocalSttActive) {
         await _liveClient?.disconnect();
@@ -413,11 +606,11 @@ class _HomeScreenState extends State<HomeScreen>
         }
       }
 
-      final hasGemini = (geminiKey != null && geminiKey.isNotEmpty) || hasAdc;
+      final fbLive = await _firebaseLiveCredentials();
+      final hasGeminiKey = geminiKey != null && geminiKey.isNotEmpty;
+      final hasGemini = hasGeminiKey || fbLive != null;
 
       if (hasGemini) {
-        final projectId = await widget.keyVault.getGcpProjectId();
-        final location = await widget.keyVault.getGcpLocation();
         final geminiModel = await widget.keyVault.getGeminiModel();
         final geminiEndpoint = await widget.keyVault.getGeminiEndpoint();
 
@@ -425,13 +618,17 @@ class _HomeScreenState extends State<HomeScreen>
         final coreMemories = _memoryRecall.coreMemories(limit: 6);
         final liveInstruction = _buildLiveSystemInstruction(coreMemories);
 
+        // Prefer the Gemini Developer API key when configured; otherwise
+        // fall back to keyless Firebase AI Logic Live.
+        final useFirebaseLive = !hasGeminiKey && fbLive != null;
         _liveClient = GeminiLiveClient(
-          apiKey: isAdc ? null : geminiKey,
-          accessTokenProvider: isAdc ? () => adcService.getAccessToken() : null,
-          projectId: projectId,
-          location: location,
+          apiKey: geminiKey,
           host: geminiEndpoint,
           model: geminiModel,
+          useFirebaseEndpoint: useFirebaseLive,
+          firebaseApiKey: fbLive?.apiKey,
+          firebaseProjectId: fbLive?.projectId,
+          firebaseLocation: fbLive?.location,
           toolDeclarations:
               ToolDefinitions.getAllDeclarations(isAndroid: Platform.isAndroid),
           systemInstruction: liveInstruction,
@@ -483,14 +680,11 @@ class _HomeScreenState extends State<HomeScreen>
           _androidBridge?.updateTrayStatus(isActive: ok);
         }
       } else {
-        final hasNebius = nebiusKey != null && nebiusKey.isNotEmpty;
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
+            const SnackBar(
               content: Text(
-                hasNebius
-                    ? 'Live voice needs a Gemini key. Type below to chat with Nemotron.'
-                    : 'No API key configured. Add a Gemini or Nebius key in settings.',
+                'No API key configured. Configure Firebase AI / Gemini in Settings.',
               ),
             ),
           );
@@ -547,6 +741,8 @@ Memory, task plans, and recurring workflows are managed by you through tools:
 - plan_task / execute_plan / list_plans: Multi-step task planning.
 - save_workflow / run_workflow / list_workflows / delete_workflow: Procedural routines.
 - schedule_workflow / list_scheduled_workflows / cancel_scheduled_workflow: Recurring runs.
+- reason_and_act: Delegates deep multi-step reasoning or GUI Computer Use to streaming Gemini 4 Hydrogen / Gemini 3.8 Flash non-blockingly so you stay responsive in conversation.
+- When you receive an [Internal Agent Thought from ...] update while background tools run, share a brief, warm 1-sentence spoken thought update so the user hears your reasoning live.
 Use capture_screen or inspect_screen to observe the screen, and device tools to act.
 Sensitive apps (banking, SIM toolkit, 2FA) are strictly guarded.
 ''';
@@ -622,22 +818,63 @@ Sensitive apps (banking, SIM toolkit, 2FA) are strictly guarded.
       }
     });
 
+    _liveThoughtSub?.cancel();
+    _liveThoughtSub = client.thoughtStream.listen((thoughtDelta) {
+      if (!mounted || thoughtDelta.trim().isEmpty) return;
+      setState(() {
+        if (_chatMessages.isNotEmpty &&
+            !_chatMessages.last.isUser &&
+            !_chatMessages.last.isError &&
+            _chatMessages.last.toolData == null) {
+          final prev = _chatMessages.last.thinking ?? '';
+          _chatMessages.last.thinking = '$prev$thoughtDelta';
+          _chatMessages.last.modelUsed ??= 'gemini-3.8-live';
+        } else {
+          _chatMessages.add(
+            ChatMessage(
+              id: 'assistant_${DateTime.now().millisecondsSinceEpoch}',
+              isUser: false,
+              text: '',
+              thinking: thoughtDelta,
+              modelUsed: 'gemini-3.8-live',
+              isStreamingThinking: true,
+              timestamp: DateTime.now(),
+            ),
+          );
+        }
+      });
+    });
+
     _toolCallSub?.cancel();
     _toolCallSub = client.toolCallStream.listen((event) async {
-      final dispatcher = _dispatcher;
-      if (dispatcher == null) return;
-      final result = await dispatcher.dispatch(
-        toolName: event.name,
-        args: event.arguments,
-      );
-      client.sendToolResponse(
-        callId: event.callId,
-        name: event.name,
-        result: result,
-      );
-      if (!mounted) return;
-      setState(() {
-        _chatMessages.add(ChatMessage(
+      if (event.isNonBlocking) {
+        unawaited(_executeLiveToolCall(client, event));
+      } else {
+        await _executeLiveToolCall(client, event);
+      }
+    });
+  }
+
+  Future<void> _executeLiveToolCall(
+    GeminiLiveClient client,
+    GeminiToolCallEvent event,
+  ) async {
+    final dispatcher = _dispatcher;
+    if (dispatcher == null) return;
+    final result = await dispatcher.dispatch(
+      toolName: event.name,
+      args: event.arguments,
+    );
+    client.sendToolResponse(
+      callId: event.callId,
+      name: event.name,
+      result: result,
+      scheduling: event.isNonBlocking ? 'WHEN_IDLE' : null,
+    );
+    if (!mounted) return;
+    setState(() {
+      _chatMessages.add(
+        ChatMessage(
           id: 'tool_${DateTime.now().millisecondsSinceEpoch}',
           isUser: false,
           text: 'Executed tool: ${event.name}',
@@ -648,8 +885,8 @@ Sensitive apps (banking, SIM toolkit, 2FA) are strictly guarded.
             'status': _toolStatus(result),
             'result': result,
           },
-        ));
-      });
+        ),
+      );
     });
   }
 
@@ -706,11 +943,6 @@ Sensitive apps (banking, SIM toolkit, 2FA) are strictly guarded.
     }
 
     final geminiKey = await widget.keyVault.getGeminiApiKey();
-    final nebiusKey = await widget.keyVault.getNebiusApiKey();
-    final authMode = await widget.keyVault.getAuthMode();
-    final isAdc = (authMode == 'adc');
-    final adcService = GcpAdcAuthService(keyVault: widget.keyVault);
-    final hasAdc = isAdc && await adcService.hasAdcCredentials();
 
     // While the Live session is running, keep text turns inside that session so
     // memory/plan/workflow tool calls flow through the same agent loop.
@@ -719,11 +951,19 @@ Sensitive apps (banking, SIM toolkit, 2FA) are strictly guarded.
       return;
     }
 
-    final isScreenVision = ToolDispatcher.isScreenVisionRequest(clean);
     final isComputerUse = ToolDispatcher.isComputerUseRequest(clean);
-    final useNebius = nebiusKey != null &&
-        nebiusKey.isNotEmpty &&
-        (isScreenVision || (geminiKey == null || geminiKey.isEmpty) && !hasAdc);
+    var isFirebaseReady = false;
+    try {
+      isFirebaseReady = Firebase.apps.isNotEmpty;
+    } catch (_) {}
+    final isNanoReady = _dartanticAgent?.isGeminiNanoAvailable ?? false;
+    final byokSelection = await ByokProviderCatalog.resolveActive(
+      widget.keyVault,
+    );
+    final hasHybridGemini = isFirebaseReady ||
+        isNanoReady ||
+        byokSelection != null ||
+        (geminiKey != null && geminiKey.isNotEmpty);
 
     setState(() {
       _isThinking = true;
@@ -736,122 +976,246 @@ Sensitive apps (banking, SIM toolkit, 2FA) are strictly guarded.
           : '\n--- RECALLED MEMORIES ABOUT THE USER ---\n${relevantMemories.map((m) => '• ${m.content}').join('\n')}\n--- END RECALLED MEMORIES ---\n';
 
       final String systemPrompt;
-      if (!useNebius && isComputerUse) {
+      if (isComputerUse) {
         systemPrompt = '''
-You are Zen's Computer Use engine powered by Google Gemini.
+You are Zen's Computer Use engine powered by Dartantic + Firebase AI Logic (Gemini 4 Hydrogen).
 Personality: Calm, composed, precise, and efficient.
 $memoryContext
-Your role is to execute GUI computer use actions, screen navigation, clicks, typing, gestures, and desktop OS commands.
-Reply ONLY with a single JSON object in this format:
-{"action": "tool_call", "tool": "<tool_name>", "args": {<arguments>}}
-
-Available Computer Use tools:
-- computer_use: {"action": "click"|"mouse_move"|"type"|"scroll"|"screenshot"|"shell", "coordinate": [x,y], "text": "string", "command": "string"}
-- click_element: {"text": "visible label on screen"}
-- touch_gesture: {"type": "tap"|"swipe", "x": number, "y": number, "startX": number, "startY": number, "endX": number, "endY": number}
-- input_text: {"text": "string to type", "view_id": "optional string"}
-- scroll_screen: {"direction": "down"|"up"}
-- navigate: {"action": "back"|"home"|"recents"|"notifications"}
-- capture_screen: {}
-- inspect_screen: {"query": "string"}
-- run_shell_command: {"command": "string"}
-- delegate_to_pc: {"tool": "string", "args": {}}
+Your role is to execute GUI computer use actions, screen navigation, clicks, typing, gestures, and desktop OS commands using your declared function-calling tools (preferring element_token via cua_list_windows, cua_get_window_state, and cua_act on desktop).
 ''';
       } else {
         systemPrompt = '''
-You are Zen, an intelligent, calm, mindful on-device companion powered by NVIDIA Nemotron on Nebius Token Factory.
+You are Zen, an intelligent, calm, mindful cross-platform companion powered by Dartantic and Firebase AI Logic with Hybrid Inference (Gemini 4 Hydrogen, Gemini 3.8 Flash, and Gemini 3.8 Live).
 Personality: Composed, concise, attentive, and helpful. You speak naturally with clarity and warmth.
 $memoryContext
-You handle all general conversational intelligence, multi-step task planning, sub-agents, memory retention, workflows, and knowledge queries.
-When a user asks to perform an action on their device or inspect device state, reply ONLY with a single JSON object in this format:
-{"action": "tool_call", "tool": "<tool_name>", "args": {<arguments>}}
-
-Available tools:
-- system_status: {}
-- open_application: {"package_name": "string (e.g. com.chrome.dev)", "app_name": "string"}
-- list_installed_apps: {"filter": "optional string"}
-- save_memory: {"content": "third-person fact about user", "category": "identity|preference|project|general"}
-- search_memories: {"query": "natural language query"}
-- forget_topic: {"topic": "subject to erase"}
-- memory_summary: {}
-- remember: {"key": "string", "value": "string", "category": "preference"|"location"|"general"}
-- recall: {"key": "string"}
-- list_memories: {"category": "optional string"}
-- forget: {"key": "string"}
-- generate_skill: {"description": "natural language task description", "platform": "android"|"desktop"}
-- learn_skill: {"name": "snake_case_skill_name"}
-- save_workflow_skill: {"name": "string", "description": "string", "markdown_content": "string"}
-- patch_workflow_skill: {"name": "string", "search_target": "string", "replacement": "string"}
-- view_workflow_skill: {"name": "string"}
-- list_workflow_skills: {}
-- rollback_workflow_skill: {"name": "string", "version_id": number}
-- plan_task: {"goal": "string"}
-- execute_plan: {"plan_id": "string"}
-- list_plans: {}
-- save_workflow: {"name": "string", "steps": [...]}
-- run_workflow: {"name": "string"}
-- list_workflows: {}
-- delete_workflow: {"name": "string"}
-- web_search: {"query": "string"}
-- computer_use: {"action": "string", "coordinate": [x,y], "text": "string", "command": "string"}
-
-If the user query is a general knowledge question, conversational request, or explanation, reply directly in natural language without any JSON wrapper.
+You handle conversational intelligence, multi-step task planning, sub-agents, memory retention, workflows, device control, and knowledge queries.
+Invoke your declared tools natively whenever device actions, memory operations, workflows, or CUA desktop automation are needed, and reply directly in natural language for conversational or knowledge questions.
 ''';
       }
 
       String response;
-      if (useNebius) {
-        final baseEndpoint = await widget.keyVault.getNebiusBaseEndpoint();
-        final superVlEndpoint =
-            await widget.keyVault.getNebiusSuperVlEndpoint();
-        final nanoEndpoint = await widget.keyVault.getNebiusNanoEndpoint();
-        final superVlModel = await widget.keyVault.getNebiusSuperModel();
-        final nanoModel = await widget.keyVault.getNebiusNanoModel();
+      var toolsAlreadyDispatched = false;
 
-        _nebiusClient ??= NebiusClient(
-          apiKey: nebiusKey,
-          endpoint: baseEndpoint,
-          superVlEndpoint: superVlEndpoint,
-          nanoEndpoint: nanoEndpoint,
-          superVlModel: superVlModel,
-          nanoModel: nanoModel,
-        );
-
-        final complexity = NebiusClient.classifyTask(taskDescription: clean);
-        response = await _nebiusClient!.chatCompletion(
-          messages: [
-            {'role': 'system', 'content': systemPrompt},
-            {'role': 'user', 'content': clean},
-          ],
-          complexity: complexity,
-        );
-      } else if ((geminiKey != null && geminiKey.isNotEmpty) || hasAdc) {
-        final geminiModel = await widget.keyVault.getGeminiModel();
+      if (hasHybridGemini) {
+        final agentModel = await widget.keyVault.getGeminiAgentModel();
+        final flashModel = await widget.keyVault.getGeminiFlashModel();
+        final liveModel = await widget.keyVault.getGeminiModel();
+        final hybridModeStr = await widget.keyVault.getHybridInferenceMode();
         final geminiEndpoint = await widget.keyVault.getGeminiEndpoint();
-        final projectId = await widget.keyVault.getGcpProjectId();
-        final location = await widget.keyVault.getGcpLocation();
 
-        _liveClient ??= GeminiLiveClient(
-          apiKey: isAdc ? null : geminiKey,
-          accessTokenProvider: isAdc ? () => adcService.getAccessToken() : null,
-          projectId: projectId,
-          location: location,
-          host: geminiEndpoint,
-          model: geminiModel,
+        final fbLive = await _firebaseLiveCredentials();
+        if (_liveClient == null) {
+          if (geminiKey != null && geminiKey.isNotEmpty) {
+            _liveClient = GeminiLiveClient(
+              apiKey: geminiKey,
+              host: geminiEndpoint,
+              model: liveModel,
+            );
+          } else if (fbLive != null) {
+            _liveClient = GeminiLiveClient(
+              model: liveModel,
+              useFirebaseEndpoint: true,
+              firebaseApiKey: fbLive.apiKey,
+              firebaseProjectId: fbLive.projectId,
+              firebaseLocation: fbLive.location,
+            );
+          }
+        }
+
+        _dartanticAgent = DartanticFirebaseAgent(
+          dispatcher: _dispatcher!,
+          database: widget.database,
+          geminiClient: _liveClient,
+          androidBridge: _androidBridge,
+          apiKeyProvider: () => widget.keyVault.getGeminiApiKey(),
+          byokProvider: byokSelection?.provider,
+          bypassModelSanitization: byokSelection != null,
+          modelName: byokSelection?.model ?? agentModel,
+          flashModelName: byokSelection?.model ?? flashModel,
+          useVertex: fbLive?.location != null && fbLive!.location!.isNotEmpty,
+          hybridMode: HybridInferenceMode.fromStorage(hybridModeStr),
         );
+        await _dartanticAgent!.initialize();
+        _dispatcher!.setDartanticAgent(_dartanticAgent!);
 
-        response = await _liveClient!.generateContent(
+        final toolDecls =
+            ToolDefinitions.getAllDeclarations(isAndroid: Platform.isAndroid);
+        final isScreenVision = ToolDispatcher.isScreenVisionRequest(clean);
+        final isSimpleTurn = !isComputerUse &&
+            !isScreenVision &&
+            !DartanticFirebaseAgent.isComplexTask(taskDescription: clean);
+
+        final streamingMsg = ChatMessage(
+          id: 'stream_${DateTime.now().millisecondsSinceEpoch}',
+          isUser: false,
+          text: '',
+          isStreamingThinking: true,
+          timestamp: DateTime.now(),
+        );
+        var bubbleInserted = false;
+        var toolSeq = 0;
+        HybridInferenceResult? hybridResult;
+
+        void ensureStreamingBubble(String modelId) {
+          streamingMsg.modelUsed ??= modelId;
+          if (!bubbleInserted && mounted) {
+            bubbleInserted = true;
+            setState(() => _chatMessages.add(streamingMsg));
+          }
+        }
+
+        await for (final ev in _dartanticAgent!.streamHybridPrompt(
           prompt: clean,
-          systemInstruction: systemPrompt,
-        );
+          systemPrompt: systemPrompt,
+          toolDeclarations: toolDecls,
+          preferFastFlash: isSimpleTurn,
+          thinkingLevel:
+              isComputerUse ? 'medium' : (isSimpleTurn ? 'low' : 'high'),
+          modeOverride:
+              isComputerUse ? HybridInferenceMode.preferInCloud : null,
+          agentId: isComputerUse ? 'cua_hydrogen' : 'zen_orchestrator',
+          agentRole: isComputerUse ? 'Computer Use' : 'Zen',
+        )) {
+          if (ev.thoughtDelta != null && ev.thoughtDelta!.isNotEmpty) {
+            ensureStreamingBubble(ev.modelUsed);
+            if (mounted) {
+              setState(() {
+                streamingMsg.thinking =
+                    '${streamingMsg.thinking ?? ''}${ev.thoughtDelta!}';
+                streamingMsg.isStreamingThinking = true;
+              });
+            }
+          }
+
+          if (ev.toolExecuted != null && mounted) {
+            toolsAlreadyDispatched = true;
+            final item = ev.toolExecuted!;
+            final tName = item['tool']?.toString() ?? 'tool';
+            final resMap =
+                (item['result'] as Map?)?.cast<String, dynamic>() ?? {};
+            final toolCard = ChatMessage(
+              id: 'tool_${DateTime.now().millisecondsSinceEpoch}_${toolSeq++}',
+              isUser: false,
+              text: 'Executed tool: $tName',
+              timestamp: DateTime.now(),
+              toolData: {
+                'tool': tName,
+                'args': item['args'] ?? const <String, dynamic>{},
+                'status': _toolStatus(resMap),
+                'result': resMap,
+              },
+            );
+            setState(() {
+              if (bubbleInserted) {
+                final idx = _chatMessages.indexOf(streamingMsg);
+                if (idx >= 0) {
+                  _chatMessages.insert(idx, toolCard);
+                } else {
+                  _chatMessages.add(toolCard);
+                }
+              } else {
+                _chatMessages.add(toolCard);
+              }
+            });
+          }
+
+          if (ev.textDelta != null && ev.textDelta!.isNotEmpty) {
+            ensureStreamingBubble(ev.modelUsed);
+            if (mounted) {
+              setState(() {
+                streamingMsg.isStreamingThinking = false;
+                streamingMsg.text += ev.textDelta!;
+              });
+            }
+          }
+
+          if (ev.finalResult != null) {
+            hybridResult = ev.finalResult;
+          }
+        }
+
+        if (hybridResult != null) {
+          toolsAlreadyDispatched =
+              toolsAlreadyDispatched || hybridResult.executedTools.isNotEmpty;
+          if (hybridResult.output.trim().isNotEmpty) {
+            response = hybridResult.output;
+          } else if (toolsAlreadyDispatched &&
+              hybridResult.executedTools.isNotEmpty) {
+            final lastTool = hybridResult.executedTools.last;
+            final toolName = lastTool['tool'] ?? 'tool';
+            final resultMap = lastTool['result'] as Map<String, dynamic>? ?? {};
+            response = 'Executed $toolName: ${_toolStatus(resultMap)}';
+          } else {
+            response = '';
+          }
+          if (bubbleInserted && mounted) {
+            setState(() {
+              streamingMsg.isStreamingThinking = false;
+              streamingMsg.modelUsed = hybridResult!.modelUsed;
+              if (hybridResult.thinking.isNotEmpty) {
+                streamingMsg.thinking = hybridResult.thinking;
+              }
+              streamingMsg.text = response;
+            });
+          }
+        } else {
+          response = '';
+        }
+
+        if (bubbleInserted) {
+          // Check explicit JSON tool call fallback when tools weren't invoked
+          // directly by Dartantic's tool runner.
+          if (!toolsAlreadyDispatched &&
+              response.trim().startsWith('{') &&
+              response.trim().endsWith('}')) {
+            try {
+              final parsed = jsonDecode(response) as Map<String, dynamic>;
+              if (parsed['action'] == 'tool_call') {
+                final tool = parsed['tool'] as String?;
+                final args = parsed['args'] as Map<String, dynamic>?;
+                if (tool != null && args != null) {
+                  final result =
+                      await _dispatcher!.dispatch(toolName: tool, args: args);
+                  if (mounted) {
+                    setState(() {
+                      streamingMsg.text =
+                          'Executed $tool: ${result['status'] ?? 'done'}';
+                    });
+                  }
+                  return;
+                }
+              }
+            } catch (_) {}
+          }
+
+          if (Platform.isAndroid &&
+              _androidBridge != null &&
+              response.isNotEmpty) {
+            _androidBridge!.speakText(response);
+          }
+
+          if (_currentSessionId != null && response.isNotEmpty) {
+            widget.database.addConversationMessage(
+              sessionId: _currentSessionId!,
+              role: 'assistant',
+              content: response,
+            );
+          }
+          if (response.isNotEmpty) {
+            unawaited(_triggerBackgroundMemoryExtraction(clean, response));
+          }
+          return;
+        }
       } else {
-        response = isAdc
-            ? 'Google Cloud ADC credentials not found. Run `gcloud auth application-default login` on desktop or import credentials in Settings.'
-            : 'Please configure a Gemini API key or Nebius API key in Settings.';
+        response =
+            'Please configure Firebase AI Logic / Gemini API key in Settings.';
       }
 
-      // Check if response is a tool call
-      if (response.trim().startsWith('{') && response.trim().endsWith('}')) {
+      // Check if response is an explicit JSON tool call (when not already run
+      // autonomously by Dartantic's Tool orchestrator).
+      if (!toolsAlreadyDispatched &&
+          response.trim().startsWith('{') &&
+          response.trim().endsWith('}')) {
         try {
           final parsed = jsonDecode(response) as Map<String, dynamic>;
           if (parsed['action'] == 'tool_call') {
@@ -926,8 +1290,8 @@ If the user query is a general knowledge question, conversational request, or ex
       String userMessage, String assistantReply) async {
     try {
       final extractor = MemoryExtractor(
+        dartanticAgent: _dartanticAgent,
         geminiClient: _liveClient,
-        nebiusClient: _nebiusClient,
       );
 
       final extracted = await extractor.extractMemories(
@@ -961,6 +1325,21 @@ If the user query is a general knowledge question, conversational request, or ex
     _approvalPollTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       _pollPcApprovals();
     });
+    _pcRelaySub?.cancel();
+    if (_pcBridgeClient?.relayWebSocketUrl != null &&
+        _pcBridgeClient!.relayWebSocketUrl!.isNotEmpty) {
+      _pcRelaySub = _pcBridgeClient!.subscribeToRelayEvents().listen((event) {
+        if (!mounted) return;
+        if (event['type'] == 'approval_request' &&
+            event['data'] is Map<String, dynamic>) {
+          final item = event['data'] as Map<String, dynamic>;
+          setState(() {
+            _pendingPcApprovals.removeWhere((e) => e['id'] == item['id']);
+            _pendingPcApprovals.insert(0, item);
+          });
+        }
+      });
+    }
   }
 
   Future<void> _pollPcApprovals() async {
@@ -1031,7 +1410,6 @@ If the user query is a general knowledge question, conversational request, or ex
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _orbController.dispose();
     _transcriptSub?.cancel();
     _toolCallSub?.cancel();
     _connSub?.cancel();
@@ -1043,6 +1421,8 @@ If the user query is a general knowledge question, conversational request, or ex
     _hotwordSub?.cancel();
     _approvalPollTimer?.cancel();
     _pcEventsSub?.cancel();
+    _pcRelaySub?.cancel();
+    _notifPostedSub?.cancel();
     _playbackEndTimer?.cancel();
     _cameraStreamSub?.cancel();
     _cameraStreaming.dispose();
@@ -1051,6 +1431,10 @@ If the user query is a general knowledge question, conversational request, or ex
     _micPermSub?.cancel();
     _partialTranscriptSub?.cancel();
     _ttsSub?.cancel();
+    _thoughtStreamSub?.cancel();
+    _spokenBeatSub?.cancel();
+    _liveThoughtSub?.cancel();
+    _thoughtClearTimer?.cancel();
     _audioPlayback?.dispose();
     _liveClient?.dispose();
     _desktopDriver?.dispose();
@@ -1059,29 +1443,214 @@ If the user query is a general knowledge question, conversational request, or ex
   }
 
   void _openShield() {
-    Navigator.push(
+    AdaptiveNavigation.openScreenOrSheet(
       context,
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          backgroundColor: const Color(0xFF12141A),
-          appBar: AppBar(
-            backgroundColor: const Color(0xFF181B22),
-            elevation: 0,
-            title: const Text('Privacy Shield'),
+      title: 'Privacy Shield',
+      child: SecurityShieldScreen(
+        database: widget.database,
+        guard: widget.guard,
+        androidBridge: _androidBridge,
+        keyVault: widget.keyVault,
+      ),
+    );
+  }
+
+  void _openSettings() {
+    AdaptiveNavigation.openScreenOrSheet(
+      context,
+      title: 'Settings',
+      child: SettingsScreen(
+        keyVault: widget.keyVault,
+        database: widget.database,
+      ),
+    ).then((_) => _initClients());
+  }
+
+  int get _missingAndroidPermissionsCount {
+    if (!Platform.isAndroid) return 0;
+    var count = 0;
+    if (!_isBatteryOptimizationIgnored) count++;
+    if (!_isAccessibilityEnabled) count++;
+    if (!_isUsageAccessGranted) count++;
+    return count;
+  }
+
+  void _showAndroidPermissionsSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'System Permissions',
+                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Grant optional Android capabilities for hands-free '
+                      'automation and background voice.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    _buildPermissionRow(
+                      ctx,
+                      icon: Icons.battery_charging_full_rounded,
+                      title: 'Unrestricted Background Voice',
+                      subtitle: 'Exempt Zen from Doze battery optimization',
+                      granted: _isBatteryOptimizationIgnored,
+                      actionLabel: 'Allow',
+                      onTap: () async {
+                        await _androidBridge
+                            ?.requestIgnoreBatteryOptimization();
+                        final ok = await _androidBridge
+                                ?.isBatteryOptimizationIgnored() ??
+                            false;
+                        if (mounted) {
+                          setState(() => _isBatteryOptimizationIgnored = ok);
+                        }
+                        setSheetState(() {});
+                      },
+                    ),
+                    const Divider(height: 16),
+                    _buildPermissionRow(
+                      ctx,
+                      icon: Icons.accessibility_new_rounded,
+                      title: 'Accessibility UI Automation',
+                      subtitle: 'Inspect layouts and operate apps hands-free',
+                      granted: _isAccessibilityEnabled,
+                      actionLabel: 'Enable',
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _androidBridge?.openAccessibilitySettings();
+                      },
+                    ),
+                    const Divider(height: 16),
+                    _buildPermissionRow(
+                      ctx,
+                      icon: Icons.apps_rounded,
+                      title: 'Package Usage Access',
+                      subtitle: 'Detect foreground app changes accurately',
+                      granted: _isUsageAccessGranted,
+                      actionLabel: 'Grant',
+                      onTap: () async {
+                        await _androidBridge?.requestUsageAccess();
+                        await Future<void>.delayed(
+                          const Duration(milliseconds: 500),
+                        );
+                        final ok =
+                            await _androidBridge?.isUsageAccessGranted() ??
+                                false;
+                        if (mounted) {
+                          setState(() => _isUsageAccessGranted = ok);
+                        }
+                        setSheetState(() {});
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildPermissionRow(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool granted,
+    required String actionLabel,
+    required VoidCallback onTap,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final okColor = ZenAdaptive.isDark(context)
+        ? const Color(0xFF34D399)
+        : const Color(0xFF059669);
+
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(9),
+          decoration: BoxDecoration(
+            color: (granted ? okColor : scheme.primary).withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(12),
           ),
-          body: SecurityShieldTab(
-            database: widget.database,
-            guard: widget.guard,
-            androidBridge: _androidBridge,
+          child: Icon(
+            icon,
+            size: 20,
+            color: granted ? okColor : scheme.primary,
           ),
         ),
-      ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13.5,
+                ),
+              ),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        granted
+            ? Icon(Icons.check_circle_rounded, color: okColor, size: 22)
+            : FilledButton.tonal(
+                onPressed: onTap,
+                child: Text(actionLabel),
+              ),
+      ],
+    );
+  }
+
+  Future<void> _undoLastToolAction() async {
+    final dispatcher = _dispatcher;
+    if (dispatcher == null) return;
+    HapticFeedback.mediumImpact();
+    final res = await dispatcher.dispatch(toolName: 'undo_last', args: {});
+    if (!mounted) return;
+    final msg = res['status'] == 'undone'
+        ? 'Undone: ${res['description'] ?? res['tool']}'
+        : '${res['message'] ?? 'Nothing to undo'}';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg)),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = ZenAdaptive.isDark(context);
+    final isCupertino = ZenAdaptive.isCupertino(context);
+    final statusColor = _statusColorFor(isDark);
 
     return PopScope(
       canPop: !Platform.isAndroid,
@@ -1092,118 +1661,167 @@ If the user query is a general knowledge question, conversational request, or ex
         }
       },
       child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: PreferredSize(
-          preferredSize: const Size.fromHeight(66),
+        extendBodyBehindAppBar: false,
+        backgroundColor: theme.scaffoldBackgroundColor,
+        body: AnimatedAuroraBackground(
           child: SafeArea(
             bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
-              child: GlassContainer(
-                blur: 20,
-                opacity: 0.12,
-                borderRadius: BorderRadius.circular(22),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.18),
-                  width: 1.2,
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          colors: [Colors.cyanAccent, Colors.indigoAccent],
+            child: Column(
+              children: [
+                // Adaptive Top Chrome Pill
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 780),
+                      child: GlassContainer(
+                        blur: 20,
+                        opacity: 0.12,
+                        borderRadius: BorderRadius.circular(24),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 6,
                         ),
-                      ),
-                      child: const Icon(Icons.hub_outlined,
-                          color: Colors.white, size: 18),
-                    ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Text(
-                        'Zen',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                          letterSpacing: 0.3,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: _statusColor.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                            color: _statusColor.withValues(alpha: 0.5)),
-                        boxShadow: [
-                          BoxShadow(
-                            color: _statusColor.withValues(alpha: 0.25),
-                            blurRadius: 8,
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CircleAvatar(
-                              radius: 4, backgroundColor: _statusColor),
-                          const SizedBox(width: 6),
-                          Text(
-                            _statusLabel,
-                            style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: _statusColor),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    IconButton(
-                      icon: const Icon(Icons.shield_outlined,
-                          color: Colors.white70),
-                      tooltip: 'Privacy Shield',
-                      onPressed: _openShield,
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.settings_outlined,
-                          color: Colors.white70),
-                      tooltip: 'Settings & Keys',
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => SettingsScreen(
-                              keyVault: widget.keyVault,
-                              database: widget.database,
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(7),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(
+                                  colors: [
+                                    scheme.primary,
+                                    const Color(0xFF06B6D4),
+                                  ],
+                                ),
+                              ),
+                              child: Icon(
+                                isCupertino
+                                    ? CupertinoIcons.sparkles
+                                    : Icons.hub_outlined,
+                                color: Colors.white,
+                                size: 16,
+                              ),
                             ),
-                          ),
-                        ).then((_) => _initClients());
-                      },
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Zen',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 16,
+                                  color: scheme.onSurface,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: statusColor.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: statusColor.withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: statusColor,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    _statusLabel,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: statusColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (_chatMessages.isNotEmpty)
+                              IconButton(
+                                icon: Icon(
+                                  isCupertino
+                                      ? CupertinoIcons.trash
+                                      : Icons.cleaning_services_outlined,
+                                  size: 19,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                                tooltip: 'Clear conversation',
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _chatMessages.clear());
+                                },
+                              ),
+                            IconButton(
+                              icon: Icon(
+                                _voiceThoughtsEnabled
+                                    ? (isCupertino
+                                        ? CupertinoIcons.sparkles
+                                        : Icons.psychology_alt_rounded)
+                                    : (isCupertino
+                                        ? CupertinoIcons.speaker_slash
+                                        : Icons.psychology_outlined),
+                                size: 20,
+                                color: _voiceThoughtsEnabled
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant,
+                              ),
+                              tooltip: _voiceThoughtsEnabled
+                                  ? 'Audible Agent Thoughts: ON'
+                                  : 'Audible Agent Thoughts: Muted',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: _toggleVoiceThoughts,
+                            ),
+                            IconButton(
+                              icon: Icon(
+                                isCupertino
+                                    ? CupertinoIcons.shield_lefthalf_fill
+                                    : Icons.shield_outlined,
+                                size: 20,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                              tooltip: 'Privacy Shield',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: _openShield,
+                            ),
+                            IconButton(
+                              icon: Icon(
+                                isCupertino
+                                    ? CupertinoIcons.slider_horizontal_3
+                                    : Icons.tune_rounded,
+                                size: 20,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                              tooltip: 'Settings & Keys',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: _openSettings,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
+
+                // Single-Page Gemini Live Workspace
+                Expanded(child: _buildGeminiLiveView(theme)),
+              ],
             ),
-          ),
-        ),
-        body: AnimatedAuroraBackground(
-          child: Stack(
-            children: [
-              _buildGeminiLiveView(theme),
-              FloatingAssistantOverlay(
-                isListening: _isLocalSttActive || _isConnected,
-                isSpeaking: _isSpeaking,
-                transcript: _currentVoiceTranscript,
-                onDismiss: () => setState(() => _currentVoiceTranscript = ''),
-              ),
-            ],
           ),
         ),
       ),
@@ -1212,150 +1830,327 @@ If the user query is a general knowledge question, conversational request, or ex
 
   Widget _buildGeminiLiveView(ThemeData theme) {
     final hasMessages = _chatMessages.isNotEmpty;
-    return Column(
-      children: [
-        // Status Banners
-        if (Platform.isAndroid && !_isBatteryOptimizationIgnored)
-          _buildStatusBanner(
-            Colors.orange.shade900,
-            Icons.battery_alert,
-            Colors.amberAccent,
-            'Battery optimization active. Disable to allow always-on background voice.',
-            'Disable',
-            () async {
-              await _androidBridge?.requestIgnoreBatteryOptimization();
-              final ignored =
-                  await _androidBridge?.isBatteryOptimizationIgnored() ?? false;
-              setState(() => _isBatteryOptimizationIgnored = ignored);
-            },
-          ),
-        if (Platform.isAndroid && !_isAccessibilityEnabled)
-          _buildStatusBanner(
-            Colors.red.shade900,
-            Icons.warning_amber_rounded,
-            Colors.redAccent,
-            'Accessibility Service disabled. Enable to allow mobile app automation.',
-            'Enable',
-            () => _androidBridge?.openAccessibilitySettings(),
-          ),
-        if (Platform.isAndroid && !_isUsageAccessGranted)
-          _buildStatusBanner(
-            Colors.blue.shade900,
-            Icons.apps_outlined,
-            Colors.lightBlueAccent,
-            'Usage Access needed for precise app targeting.',
-            'Grant',
-            () async {
-              await _androidBridge?.requestUsageAccess();
-              await Future.delayed(const Duration(milliseconds: 500));
-              final granted =
-                  await _androidBridge?.isUsageAccessGranted() ?? false;
-              if (mounted) setState(() => _isUsageAccessGranted = granted);
-            },
-          ),
+    final scheme = theme.colorScheme;
+    final missingPerms = _missingAndroidPermissionsCount;
 
-        if (_pendingPcApprovals.isNotEmpty) _buildPcApprovalCard(),
-
-        // Animated Voice Orb Hero Section — always visible in Gemini Live UI
-        Padding(
-          padding: EdgeInsets.symmetric(
-            vertical: hasMessages ? 2 : 10,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedGlassOrb(
-                size: hasMessages ? 105 : 140,
-                isConnected: _isConnected,
-                isListening: _isLocalSttActive || _isUserSpeaking,
-                isSpeaking: _isSpeaking,
-                isConnecting: _isConnecting,
-                isThinking: _isThinking,
-                onTap: _toggleConnection,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _heroStatusText,
-                style: TextStyle(
-                  fontSize: hasMessages ? 14 : 17,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                  letterSpacing: 0.3,
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        // Main Content Area
-        Expanded(
-          child: hasMessages
-              ? Column(
-                  children: [
-                    if (_currentVoiceTranscript.isNotEmpty)
-                      _buildLiveTranscriptBox(),
-                    Expanded(child: _buildConversationList()),
-                  ],
-                )
-              : _buildEmptyStateContent(),
-        ),
-
-        // Bottom Input Area
-        _buildBottomInputArea(),
-      ],
-    );
-  }
-
-  Widget _buildEmptyStateContent() {
     return Center(
-      child: SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 780),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 40),
-              child: Text(
-                'Ask me to remember something, plan a task, or run a workflow routine.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: Colors.white54),
+            if (missingPerms > 0) _buildPermissionsPill(theme, missingPerms),
+            if (_pendingPcApprovals.isNotEmpty) _buildPcApprovalCard(theme),
+
+            // Animated Voice Orb Hero Section
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: hasMessages ? 2 : 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedGlassOrb(
+                    size: hasMessages ? 96 : 136,
+                    isConnected: _isConnected,
+                    isListening: _isLocalSttActive || _isUserSpeaking,
+                    isSpeaking: _isSpeaking,
+                    isConnecting: _isConnecting,
+                    isThinking: _isThinking,
+                    onTap: _toggleConnection,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _heroStatusText,
+                    style: TextStyle(
+                      fontSize: hasMessages ? 13.5 : 16.5,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                  if (_currentVoiceTranscript.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _buildLiveTranscriptCaption(theme),
+                  ],
+                  if (_activeThoughtPreview.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _buildLiveThoughtTicker(theme),
+                  ],
+                ],
               ),
             ),
-            if (_currentVoiceTranscript.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              _buildLiveTranscriptBox(),
-            ],
+
+            // Main Conversation or Starter Empty State
+            Expanded(
+              child: hasMessages
+                  ? _buildConversationList()
+                  : _buildEmptyStateContent(theme),
+            ),
+
+            // Bottom Composer Pill
+            _buildBottomInputArea(theme),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildLiveTranscriptBox() {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
-      child: GlassContainer(
-        blur: 16,
-        opacity: 0.12,
-        borderRadius: BorderRadius.circular(16),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        border: Border.all(
-          color: Colors.tealAccent.withValues(alpha: 0.4),
-          width: 1.2,
-        ),
-        child: Text(
-          _currentVoiceTranscript,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 14.5,
-            fontWeight: FontWeight.w500,
+  Widget _buildPermissionsPill(ThemeData theme, int count) {
+    final isDark = ZenAdaptive.isDark(context);
+    final warnColor =
+        isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: _showAndroidPermissionsSheet,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: warnColor.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: warnColor.withValues(alpha: 0.45)),
           ),
-          textAlign: TextAlign.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.tune_rounded, size: 16, color: warnColor),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  count == 1
+                      ? '1 Android permission needed for full automation'
+                      : '$count Android permissions needed for full automation',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Review',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: warnColor,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildPcApprovalCard() {
+  Widget _buildEmptyStateContent(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    final isCupertino = ZenAdaptive.isCupertino(context);
+
+    final starters = <({IconData icon, String label, String prompt})>[
+      (
+        icon: isCupertino
+            ? CupertinoIcons.battery_100
+            : Icons.battery_charging_full_rounded,
+        label: 'Battery & storage',
+        prompt: 'Check my battery status and available storage space',
+      ),
+      (
+        icon: isCupertino ? CupertinoIcons.speaker_2 : Icons.volume_up_outlined,
+        label: 'Media & volume',
+        prompt: 'What is my current volume level?',
+      ),
+      (
+        icon: isCupertino ? CupertinoIcons.bookmark : Icons.psychology_outlined,
+        label: 'Remember a fact',
+        prompt: 'Remember that I prefer concise morning briefings',
+      ),
+      if (Platform.isAndroid)
+        (
+          icon: isCupertino ? CupertinoIcons.timer : Icons.timer_outlined,
+          label: '5-min timer',
+          prompt: 'Set a 5 minute focus timer',
+        )
+      else
+        (
+          icon: isCupertino
+              ? CupertinoIcons.macwindow
+              : Icons.desktop_windows_outlined,
+          label: 'List open windows',
+          prompt: 'List my currently open desktop windows',
+        ),
+    ];
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              'Speak naturally, control device hardware, remember context, '
+              'or automate multi-step routines.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                color: scheme.onSurfaceVariant,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final item in starters)
+                  ActionChip(
+                    avatar: Icon(item.icon, size: 16, color: scheme.primary),
+                    label: Text(
+                      item.label,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    backgroundColor:
+                        scheme.surfaceContainerHigh.withValues(alpha: 0.72),
+                    side: BorderSide(
+                      color: scheme.outlineVariant.withValues(alpha: 0.55),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      _handleUserTextInput(item.prompt);
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLiveTranscriptCaption(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    final isDark = ZenAdaptive.isDark(context);
+    final accent = isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0D9488);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: GlassContainer(
+        blur: 14,
+        opacity: 0.12,
+        borderRadius: BorderRadius.circular(18),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        border: Border.all(color: accent.withValues(alpha: 0.45), width: 1.1),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedVoiceVisualizer(
+              isActive: _isLocalSttActive || _isConnected || _isSpeaking,
+              color: accent,
+              height: 15,
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                _currentVoiceTranscript,
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 6),
+            InkWell(
+              onTap: () => setState(() => _currentVoiceTranscript = ''),
+              child: Icon(
+                Icons.close_rounded,
+                size: 16,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLiveThoughtTicker(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    final isCupertino = ZenAdaptive.isCupertino(context);
+    final badge = _activeThoughtModel.isNotEmpty
+        ? '$_activeThoughtRole · $_activeThoughtModel'
+        : _activeThoughtRole;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: GlassContainer(
+        blur: 0,
+        opacity: 0.14,
+        borderRadius: BorderRadius.circular(16),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        border: Border.all(color: scheme.primary.withValues(alpha: 0.35)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isCupertino
+                  ? CupertinoIcons.sparkles
+                  : Icons.psychology_alt_rounded,
+              size: 15,
+              color: scheme.primary,
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (badge.isNotEmpty)
+                    Text(
+                      badge,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.primary,
+                      ),
+                    ),
+                  Text(
+                    _activeThoughtPreview,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontStyle: FontStyle.italic,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPcApprovalCard(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    final isDark = ZenAdaptive.isDark(context);
+    final warnColor =
+        isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
     final request = _pendingPcApprovals.first;
     final id = request['id']?.toString() ?? '';
     final tool = request['tool'] ??
@@ -1364,35 +2159,52 @@ If the user query is a general knowledge question, conversational request, or ex
         'PC action';
     final args = request['args'];
     final extra = _pendingPcApprovals.length - 1;
+    Uint8List? thumbBytes;
+    final rawThumb = request['thumbnail_base64'];
+    if (rawThumb is String && rawThumb.isNotEmpty) {
+      try {
+        thumbBytes = base64Decode(rawThumb);
+      } catch (_) {}
+    }
 
-    return Container(
-      margin: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 2),
       child: GlassContainer(
-        blur: 18,
-        opacity: 0.15,
-        color: Colors.amber,
-        borderRadius: BorderRadius.circular(18),
+        blur: 16,
+        opacity: 0.14,
+        color: warnColor,
+        borderRadius: BorderRadius.circular(20),
         padding: const EdgeInsets.all(12),
         border: Border.all(
-            color: Colors.amberAccent.withValues(alpha: 0.5), width: 1.2),
-        shadows: [
-          BoxShadow(
-            color: Colors.amberAccent.withValues(alpha: 0.2),
-            blurRadius: 14,
-            spreadRadius: 1,
-          ),
-        ],
+          color: warnColor.withValues(alpha: 0.55),
+          width: 1.2,
+        ),
         child: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.amber.withValues(alpha: 0.2),
+            if (thumbBytes != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.memory(
+                  thumbBytes,
+                  width: 48,
+                  height: 48,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Icon(
+                    Icons.devices_rounded,
+                    color: warnColor,
+                    size: 20,
+                  ),
+                ),
+              )
+            else
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: warnColor.withValues(alpha: 0.18),
+                ),
+                child: Icon(Icons.devices_rounded, color: warnColor, size: 20),
               ),
-              child: const Icon(Icons.devices,
-                  color: Colors.amberAccent, size: 20),
-            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -1402,10 +2214,10 @@ If the user query is a general knowledge question, conversational request, or ex
                     extra > 0
                         ? 'PC approval required (+$extra more)'
                         : 'PC approval required',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.amberAccent,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: warnColor,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -1413,63 +2225,29 @@ If the user query is a general knowledge question, conversational request, or ex
                     args == null ? '$tool' : '$tool: $args',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, color: Colors.white70),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
             ),
             TextButton(
               onPressed: () => _resolvePcApproval(id, false),
-              child:
-                  const Text('Deny', style: TextStyle(color: Colors.white54)),
+              child: const Text('Deny'),
             ),
             const SizedBox(width: 4),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: Colors.amber,
+                backgroundColor: warnColor,
                 foregroundColor: Colors.black,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
               ),
               onPressed: () => _resolvePcApproval(id, true),
-              child: const Text('Approve',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatusBanner(Color bgColor, IconData icon, Color iconColor,
-      String message, String buttonText, VoidCallback onButtonPressed) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(14, 6, 14, 0),
-      child: GlassContainer(
-        blur: 16,
-        opacity: 0.14,
-        color: bgColor,
-        borderRadius: BorderRadius.circular(16),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        border:
-            Border.all(color: iconColor.withValues(alpha: 0.45), width: 1.2),
-        child: Row(
-          children: [
-            Icon(icon, color: iconColor, size: 20),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                message,
-                style: const TextStyle(fontSize: 12, color: Colors.white),
+              child: const Text(
+                'Approve',
+                style: TextStyle(fontWeight: FontWeight.w700),
               ),
-            ),
-            TextButton(
-              onPressed: onButtonPressed,
-              style: TextButton.styleFrom(
-                foregroundColor: iconColor,
-                textStyle:
-                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-              ),
-              child: Text(buttonText),
             ),
           ],
         ),
@@ -1480,7 +2258,7 @@ If the user query is a general knowledge question, conversational request, or ex
   Widget _buildConversationList() {
     return ListView.builder(
       reverse: true,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       itemCount: _chatMessages.length,
       itemBuilder: (context, index) {
         final message = _chatMessages[_chatMessages.length - 1 - index];
@@ -1489,69 +2267,45 @@ If the user query is a general knowledge question, conversational request, or ex
     );
   }
 
-  Widget _buildToolBubble(ChatMessage message) {
-    final data = message.toolData!;
-    final tool = data['tool']?.toString() ?? 'tool';
-    final status = data['status']?.toString() ?? 'done';
-    final result = (data['result'] as Map?)?.cast<String, dynamic>() ?? {};
-    final isBlocked = status == 'blocked';
-    final isError = status == 'error';
-
-    final color = isBlocked
-        ? Colors.orangeAccent
-        : isError
-            ? Colors.redAccent
-            : Colors.cyanAccent;
-    final icon = isBlocked
-        ? Icons.block
-        : isError
-            ? Icons.error_outline
-            : Icons.check_circle_outline;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: GlassContainer(
-        blur: 14,
-        opacity: 0.08,
-        color: color,
-        borderRadius: BorderRadius.circular(16),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        border: Border.all(color: color.withValues(alpha: 0.35), width: 1.2),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 16, color: color),
-                const SizedBox(width: 8),
-                Text(
-                  tool,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: color,
-                    letterSpacing: 0.2,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _summarizeToolResult(result),
-              style: const TextStyle(
-                  fontSize: 12, color: Colors.white70, height: 1.4),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   String _summarizeToolResult(Map<String, dynamic> result) {
     if (result.isEmpty) return 'Completed.';
     if (result.containsKey('error')) return '${result['error']}';
     if (result['status'] == 'blocked' || result.containsKey('blocked')) {
-      return '${result['security_alert'] ?? result['reason'] ?? 'Blocked by Privacy Shield.'}';
+      final alert = result['security_alert'] ??
+          result['reason'] ??
+          'Blocked by Privacy Shield.';
+      return '$alert';
+    }
+
+    if (result.containsKey('percentage') && result.containsKey('is_charging')) {
+      final chg = result['is_charging'] == true ? 'charging' : 'on battery';
+      return 'Battery ${result['percentage']}% ($chg)';
+    }
+
+    if (result.containsKey('storage_available_gb')) {
+      return '${result['storage_available_gb']} GB free of '
+          '${result['storage_total_gb']} GB '
+          '(${result['storage_used_percent']}% used)';
+    }
+
+    if (result.containsKey('level_percent') && result.containsKey('stream')) {
+      return '${result['stream']} volume: ${result['level_percent']}%';
+    }
+
+    if (result.containsKey('flashlight_enabled')) {
+      return result['flashlight_enabled'] == true
+          ? 'Flashlight turned ON'
+          : 'Flashlight turned OFF';
+    }
+
+    if (result.containsKey('duration_seconds')) {
+      return 'Timer started (${result['duration_seconds']}s)';
+    }
+
+    if (result.containsKey('hour') && result.containsKey('minutes')) {
+      final h = result['hour'].toString().padLeft(2, '0');
+      final m = result['minutes'].toString().padLeft(2, '0');
+      return 'Alarm set for $h:$m';
     }
 
     final filtered = Map<String, dynamic>.from(result)..remove('engine');
@@ -1562,7 +2316,8 @@ If the user query is a general knowledge question, conversational request, or ex
       if (memories.isEmpty) return 'No memories stored.';
       return memories.take(6).map((m) {
         final map = m is Map ? m : {'key': 'item', 'value': m.toString()};
-        return '${map['key']}: ${map['value']}';
+        return '${map['key'] ?? map['category'] ?? 'memory'}: '
+            '${map['value'] ?? map['content'] ?? m}';
       }).join('\n');
     }
 
@@ -1571,7 +2326,8 @@ If the user query is a general knowledge question, conversational request, or ex
       if (plans.isEmpty) return 'No task plans yet.';
       return plans.take(6).map((p) {
         final map = p is Map ? p : {'goal': p.toString()};
-        return '${map['goal'] ?? map['id'] ?? 'Plan'} (${map['status'] ?? 'planned'})';
+        return '${map['goal'] ?? map['id'] ?? 'Plan'} '
+            '(${map['status'] ?? 'planned'})';
       }).join('\n');
     }
 
@@ -1589,7 +2345,7 @@ If the user query is a general knowledge question, conversational request, or ex
       if (scheduled.isEmpty) return 'No scheduled routines.';
       return scheduled.take(6).map((s) {
         final map = s is Map ? s : {'name': s.toString()};
-        return '${map['workflow_name'] ?? map['name'] ?? map['id'] ?? 'routine'}';
+        return '${map['workflow_name'] ?? map['name'] ?? 'routine'}';
       }).join('\n');
     }
 
@@ -1610,84 +2366,174 @@ If the user query is a general knowledge question, conversational request, or ex
   }
 
   Widget _buildMessageBubble(ChatMessage message) {
-    if (message.toolData != null) return _buildToolBubble(message);
+    if (message.toolData != null) {
+      final data = message.toolData!;
+      final tool = data['tool']?.toString() ?? 'tool';
+      final status = data['status']?.toString() ?? 'done';
+      final args = (data['args'] as Map?)?.cast<String, dynamic>() ?? {};
+      final result = (data['result'] as Map?)?.cast<String, dynamic>() ?? {};
+      final canUndo = !status.contains('error') &&
+          !status.contains('blocked') &&
+          (tool == 'remember' ||
+              tool == 'set_clipboard' ||
+              tool == 'set_volume' ||
+              tool == 'save_workflow');
 
+      return _ToolDisclosureCard(
+        key: ValueKey('tool_${message.id}'),
+        toolName: tool,
+        status: status,
+        summary: _summarizeToolResult(result),
+        args: args,
+        result: result,
+        onUndo: canUndo ? _undoLastToolAction : null,
+      );
+    }
+
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = ZenAdaptive.isDark(context);
     final isUser = message.isUser;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        mainAxisAlignment:
-            isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          if (!isUser) ...[
-            Container(
-              width: 34,
-              height: 34,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  colors: [Colors.cyanAccent, Colors.indigoAccent],
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.cyanAccent,
-                    blurRadius: 8,
-                    spreadRadius: -2,
-                  ),
-                ],
+
+    if (isUser) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10, left: 48),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            decoration: BoxDecoration(
+              color: scheme.primary,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(20),
+                topRight: Radius.circular(20),
+                bottomLeft: Radius.circular(20),
+                bottomRight: Radius.circular(5),
               ),
-              child: const Icon(Icons.smart_toy, color: Colors.white, size: 18),
+              boxShadow: [
+                BoxShadow(
+                  color: scheme.primary.withValues(alpha: 0.22),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
-            const SizedBox(width: 8),
-          ],
-          Flexible(
-            child: GlassContainer(
-              blur: 16,
-              opacity: isUser ? 0.16 : 0.09,
-              color: isUser ? Colors.indigoAccent : Colors.white,
-              borderRadius: BorderRadius.only(
-                topLeft: const Radius.circular(18),
-                topRight: const Radius.circular(18),
-                bottomLeft: Radius.circular(isUser ? 18 : 4),
-                bottomRight: Radius.circular(isUser ? 4 : 18),
-              ),
-              border: Border.all(
-                color: isUser
-                    ? Colors.indigoAccent.withValues(alpha: 0.5)
-                    : Colors.white.withValues(alpha: 0.18),
-                width: 1.2,
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Text(
-                message.text,
-                style: TextStyle(
-                  color: isUser
-                      ? Colors.white
-                      : Colors.white.withValues(alpha: 0.9),
-                  fontSize: 14.5,
-                  height: 1.35,
-                ),
+            child: SelectableText(
+              message.text,
+              style: TextStyle(
+                color: scheme.onPrimary,
+                fontSize: 14.5,
+                height: 1.38,
               ),
             ),
           ),
-          if (isUser) ...[
-            const SizedBox(width: 8),
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.indigo.withValues(alpha: 0.4),
-                border: Border.all(
-                  color: Colors.indigoAccent.withValues(alpha: 0.5),
-                  width: 1.2,
-                ),
-              ),
-              child: const Icon(Icons.person, color: Colors.white, size: 18),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12, right: 28),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+          decoration: BoxDecoration(
+            color: isDark
+                ? scheme.surfaceContainerHigh.withValues(alpha: 0.78)
+                : Colors.white.withValues(alpha: 0.88),
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(20),
+              topRight: Radius.circular(20),
+              bottomLeft: Radius.circular(5),
+              bottomRight: Radius.circular(20),
             ),
-          ],
-        ],
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(
+                alpha: isDark ? 0.35 : 0.6,
+              ),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (message.thinking?.trim().isNotEmpty ?? false) ...[
+                AgentThoughtCollapsible(
+                  thinking: message.thinking!,
+                  modelUsed: message.modelUsed,
+                  isStreaming: message.isStreamingThinking,
+                ),
+                if (message.text.isNotEmpty) const SizedBox(height: 8),
+              ],
+              if (message.text.isNotEmpty)
+                SelectableText(
+                  message.text,
+                  style: TextStyle(
+                    color: scheme.onSurface,
+                    fontSize: 14.5,
+                    height: 1.42,
+                  ),
+                ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.auto_awesome_outlined,
+                    size: 12,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${message.timestamp.hour.toString().padLeft(2, '0')}:'
+                    '${message.timestamp.minute.toString().padLeft(2, '0')}',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      Clipboard.setData(ClipboardData(text: message.text));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Response copied to clipboard'),
+                          duration: Duration(seconds: 1),
+                        ),
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 2,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.copy_rounded,
+                            size: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            'Copy',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1699,35 +2545,30 @@ If the user query is a general knowledge question, conversational request, or ex
     _textController.clear();
   }
 
-  Widget _buildBottomInputArea() {
+  Widget _buildBottomInputArea(ThemeData theme) {
     final isActive = _isConnected || _isLocalSttActive;
+    final scheme = theme.colorScheme;
+    final isCupertino = ZenAdaptive.isCupertino(context);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
       child: SafeArea(
         top: false,
         child: GlassContainer(
-          blur: 24,
+          blur: 22,
           opacity: 0.12,
           borderRadius: BorderRadius.circular(30),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.2),
-            width: 1.2,
-          ),
-          shadows: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.35),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-            ),
-          ],
           child: Row(
             children: [
               GlassActionButton(
                 icon: _isCameraStreaming
-                    ? Icons.videocam
-                    : Icons.videocam_outlined,
+                    ? (isCupertino
+                        ? CupertinoIcons.videocam_fill
+                        : Icons.videocam_rounded)
+                    : (isCupertino
+                        ? CupertinoIcons.videocam
+                        : Icons.videocam_outlined),
                 tooltip: _isCameraStreaming
                     ? 'Stop camera vision'
                     : 'Start camera vision',
@@ -1739,24 +2580,34 @@ If the user query is a general knowledge question, conversational request, or ex
               Expanded(
                 child: TextField(
                   controller: _textController,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  style: TextStyle(color: scheme.onSurface, fontSize: 14.5),
                   minLines: 1,
                   maxLines: 4,
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => _sendTypedMessage(),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
+                    filled: false,
                     hintText: 'Ask or command Zen...',
-                    hintStyle: TextStyle(color: Colors.white38, fontSize: 13),
+                    hintStyle: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 13.5,
+                    ),
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
                     isDense: true,
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 10,
+                    ),
                   ),
                 ),
               ),
               const SizedBox(width: 6),
               GlassActionButton(
-                icon: Icons.arrow_upward_rounded,
+                icon: isCupertino
+                    ? CupertinoIcons.arrow_up
+                    : Icons.arrow_upward_rounded,
                 tooltip: 'Send message',
                 primary: true,
                 onPressed: _sendTypedMessage,
@@ -1764,13 +2615,209 @@ If the user query is a general knowledge question, conversational request, or ex
               ),
               const SizedBox(width: 6),
               GlassActionButton(
-                icon: isActive ? Icons.stop_rounded : Icons.mic_rounded,
+                icon: isActive
+                    ? (isCupertino
+                        ? CupertinoIcons.stop_fill
+                        : Icons.stop_rounded)
+                    : (isCupertino
+                        ? CupertinoIcons.mic_fill
+                        : Icons.mic_rounded),
                 tooltip: isActive ? 'Stop listening' : 'Start listening',
                 active: isActive,
                 onPressed: _toggleConnection,
                 size: 42,
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Collapsible Material 3 / Cupertino tool-execution disclosure pill with
+/// category iconography, expandable output inspection, and 1-tap Undo.
+class _ToolDisclosureCard extends StatefulWidget {
+  final String toolName;
+  final String status;
+  final String summary;
+  final Map<String, dynamic> args;
+  final Map<String, dynamic> result;
+  final VoidCallback? onUndo;
+
+  const _ToolDisclosureCard({
+    super.key,
+    required this.toolName,
+    required this.status,
+    required this.summary,
+    required this.args,
+    required this.result,
+    this.onUndo,
+  });
+
+  @override
+  State<_ToolDisclosureCard> createState() => _ToolDisclosureCardState();
+}
+
+class _ToolDisclosureCardState extends State<_ToolDisclosureCard> {
+  bool _expanded = false;
+
+  IconData _iconForTool(String name) {
+    if (name.contains('admin') ||
+        name.contains('lock') ||
+        name.contains('unlock')) {
+      return Icons.admin_panel_settings_outlined;
+    }
+    if (name.contains('som') || name.contains('shizuku')) {
+      return Icons.ads_click_rounded;
+    }
+    if (name.contains('battery')) return Icons.battery_charging_full_rounded;
+    if (name.contains('storage')) return Icons.storage_rounded;
+    if (name.contains('volume') || name.contains('ringer')) {
+      return Icons.volume_up_rounded;
+    }
+    if (name.contains('media')) return Icons.play_circle_outline_rounded;
+    if (name.contains('brightness')) return Icons.brightness_6_rounded;
+    if (name.contains('flashlight')) return Icons.flashlight_on_rounded;
+    if (name.contains('alarm') || name.contains('timer')) {
+      return Icons.alarm_rounded;
+    }
+    if (name.contains('calendar')) return Icons.event_rounded;
+    if (name.contains('clipboard')) return Icons.content_paste_rounded;
+    if (name.contains('url') || name.contains('web')) {
+      return Icons.open_in_browser_rounded;
+    }
+    if (name.contains('memor') || name == 'remember' || name == 'recall') {
+      return Icons.psychology_outlined;
+    }
+    if (name.contains('cua') ||
+        name.contains('window') ||
+        name.contains('screen')) {
+      return Icons.desktop_windows_outlined;
+    }
+    if (name.contains('workflow') || name.contains('skill')) {
+      return Icons.account_tree_outlined;
+    }
+    return Icons.bolt_rounded;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = ZenAdaptive.isDark(context);
+    final isBlocked = widget.status == 'blocked';
+    final isError = widget.status == 'error';
+
+    final accent = isBlocked
+        ? (isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706))
+        : isError
+            ? scheme.error
+            : scheme.primary;
+
+    final statusIcon = isBlocked
+        ? Icons.block_rounded
+        : isError
+            ? Icons.error_outline_rounded
+            : _iconForTool(widget.toolName);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            setState(() => _expanded = !_expanded);
+          },
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: isDark ? 0.10 : 0.08),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: accent.withValues(alpha: 0.32),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(statusIcon, size: 16, color: accent),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${widget.toolName} · ${widget.summary}',
+                          maxLines: _expanded ? 4 : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      if (widget.onUndo != null) ...[
+                        const SizedBox(width: 6),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            minimumSize: const Size(0, 28),
+                          ),
+                          onPressed: widget.onUndo,
+                          child: const Text(
+                            'Undo',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                      Icon(
+                        _expanded
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        size: 18,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                  if (_expanded) ...[
+                    const SizedBox(height: 8),
+                    if (widget.args.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          'Args: ${jsonEncode(widget.args)}',
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 11,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    SelectableText(
+                      widget.result.isEmpty
+                          ? widget.summary
+                          : const JsonEncoder.withIndent('  ')
+                              .convert(widget.result),
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                        color: scheme.onSurfaceVariant,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),

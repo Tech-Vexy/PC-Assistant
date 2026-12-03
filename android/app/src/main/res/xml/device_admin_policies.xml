@@ -1,13 +1,9 @@
 <device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Least-privilege policies only: screen lock, failed-login intrusion guard,
+         and storage encryption posture check. Never wipe-data or reset-password. -->
     <uses-policies>
-        <limit-password />
-        <watch-login />
-        <reset-password />
         <force-lock />
-        <wipe-data />
-        <expire-password />
+        <watch-login />
         <encrypted-storage />
-        <disable-camera />
-        <disable-keyguard-features />
     </uses-policies>
 </device-admin>

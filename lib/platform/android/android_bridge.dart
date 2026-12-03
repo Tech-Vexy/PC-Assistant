@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/services.dart';
+import '../generated/accessibility_api.g.dart';
+import '../generated/device_events_api.g.dart';
+import '../generated/device_operations_api.g.dart';
+import 'device_operations_pigeon_service.dart';
 import 'telephony_service.dart';
 
 /// Dart interface to the native Android Accessibility & Foreground services
@@ -18,24 +22,50 @@ class AndroidBridge {
       StreamController<String>.broadcast();
   static final _ttsStateController = StreamController<bool>.broadcast();
   static final _audioRmsController = StreamController<double>.broadcast();
+  static final _notificationPostedController =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   static bool _handlerInitialized = false;
   TelephonyService? _telephonyService;
+  DeviceOperationsPigeonService? _deviceOpsService;
 
   final bool _isAndroid;
+  final Future<dynamic> Function(String method, Map<String, dynamic>? args)?
+      _mockMethodHandler;
+  final AccessibilityHostApi _accessibilityApi;
   bool get isAndroid => _isAndroid;
 
-  AndroidBridge({bool? isAndroid})
-      : _isAndroid = isAndroid ?? Platform.isAndroid {
+  AndroidBridge({
+    bool? isAndroid,
+    Future<dynamic> Function(String method, Map<String, dynamic>? args)?
+        mockMethodHandler,
+    AccessibilityHostApi? accessibilityApi,
+    DeviceOperationsHostApi? deviceOpsApi,
+  })  : _isAndroid = isAndroid ?? Platform.isAndroid,
+        _mockMethodHandler = mockMethodHandler,
+        _accessibilityApi = accessibilityApi ?? AccessibilityHostApi() {
     _initHandler();
-    if (_isAndroid) {
+    if (_isAndroid && _mockMethodHandler == null) {
       _telephonyService = TelephonyService.instance;
+      _deviceOpsService = deviceOpsApi != null
+          ? DeviceOperationsPigeonService.custom(hostApi: deviceOpsApi)
+          : DeviceOperationsPigeonService.instance;
     }
+  }
+
+  Future<T?> _invoke<T>(String method, [Map<String, dynamic>? args]) async {
+    if (_mockMethodHandler != null) {
+      final res = await _mockMethodHandler(method, args);
+      return res as T?;
+    }
+    return _channel.invokeMethod<T>(method, args);
   }
 
   void _initHandler() {
     if (_handlerInitialized || !_isAndroid) return;
     _handlerInitialized = true;
+
+    DeviceEventsFlutterApi.setUp(_AndroidBridgeEventsHandler());
 
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onActivePackageChanged') {
@@ -82,8 +112,26 @@ class AndroidBridge {
         if (rms != null) {
           _audioRmsController.add(rms.toDouble());
         }
+      } else if (call.method == 'onNotificationPosted') {
+        final args = call.arguments as Map<dynamic, dynamic>?;
+        if (args != null) {
+          _notificationPostedController.add(Map<String, dynamic>.from(args));
+        }
       }
     });
+  }
+
+  /// Emits a synthetic active-package transition for automated security tests.
+  void emitTestActivePackage(String packageName, {bool isProtected = false}) {
+    _activePackageController.add(packageName);
+    if (isProtected) {
+      _shieldAlertController.add(packageName);
+    }
+  }
+
+  /// Emits a synthetic posted notification for automated workflow tests.
+  void emitTestNotificationPosted(Map<String, dynamic> notification) {
+    _notificationPostedController.add(notification);
   }
 
   /// Stream of active foreground package names reported by AccessibilityService
@@ -112,12 +160,16 @@ class AndroidBridge {
   /// Stream of raw audio input volume (RMS dB) for reactive voice UI
   Stream<double> get audioRmsStream => _audioRmsController.stream;
 
+  /// Stream of scrubbed incoming notifications from AssistantNotificationListenerService
+  Stream<Map<String, dynamic>> get notificationPostedStream =>
+      _notificationPostedController.stream;
+
   /// Retrieves list of installed launcher applications (appName, packageName)
   Future<List<Map<String, String>>> getInstalledApps() async {
     if (!_isAndroid) return [];
     try {
       final List<dynamic>? raw =
-          await _channel.invokeMethod<List<dynamic>>('getInstalledApps');
+          await _invoke<List<dynamic>>('getInstalledApps');
       if (raw == null) return [];
       return raw.map((item) => Map<String, String>.from(item as Map)).toList();
     } catch (_) {
@@ -131,7 +183,7 @@ class AndroidBridge {
     if (!_isAndroid) return true;
     try {
       final bool? granted =
-          await _channel.invokeMethod<bool>('isUsageAccessGranted');
+          await _invoke<bool>('isUsageAccessGranted');
       return granted ?? false;
     } catch (_) {
       return false;
@@ -149,46 +201,98 @@ class AndroidBridge {
   /// Checks if the AssistantAccessibilityService has been enabled by the user in Android Settings
   Future<bool> isAccessibilityEnabled() async {
     if (!_isAndroid) return false;
-    try {
-      final bool? enabled =
-          await _channel.invokeMethod<bool>('isAccessibilityEnabled');
+    if (_mockMethodHandler != null) {
+      final bool? enabled = await _invoke<bool>('isAccessibilityEnabled');
       return enabled ?? false;
+    }
+    try {
+      return await _accessibilityApi.isAccessibilityEnabled();
     } catch (_) {
-      return false;
+      try {
+        final bool? enabled = await _invoke<bool>('isAccessibilityEnabled');
+        return enabled ?? false;
+      } catch (_) {
+        return false;
+      }
     }
   }
 
   /// Opens the system Accessibility Settings page
   Future<void> openAccessibilitySettings() async {
     if (!_isAndroid) return;
-    await _channel.invokeMethod('openAccessibilitySettings');
+    if (_mockMethodHandler != null) {
+      await _channel.invokeMethod('openAccessibilitySettings');
+      return;
+    }
+    try {
+      await _accessibilityApi.openAccessibilitySettings();
+    } catch (_) {
+      try {
+        await _channel.invokeMethod('openAccessibilitySettings');
+      } catch (_) {}
+    }
   }
 
   /// Clicks a UI node matching the given visible text or viewId
   Future<bool> clickByText(String text, {String? viewId}) async {
     if (!_isAndroid) return false;
-    final bool? result = await _channel.invokeMethod<bool>('clickByText', {
-      'text': text,
-      'viewId': viewId,
-    });
-    return result ?? false;
+    if (_mockMethodHandler != null) {
+      final bool? result = await _invoke<bool>('clickByText', {
+        'text': text,
+        'viewId': viewId,
+      });
+      return result ?? false;
+    }
+    try {
+      return await _accessibilityApi.clickByText(text, viewId);
+    } catch (_) {
+      try {
+        final bool? result = await _invoke<bool>('clickByText', {
+          'text': text,
+          'viewId': viewId,
+        });
+        return result ?? false;
+      } catch (_) {
+        return false;
+      }
+    }
   }
 
   /// Synchronizes custom blacklisted packages to the native AssistantAccessibilityService
   Future<void> updateProtectedPackages(List<String> packages) async {
     if (!_isAndroid) return;
+    if (_mockMethodHandler != null) {
+      try {
+        await _invoke<dynamic>('updateProtectedPackages', {'packages': packages});
+      } catch (_) {}
+      return;
+    }
     try {
-      await _channel
-          .invokeMethod('updateProtectedPackages', {'packages': packages});
-    } catch (_) {}
+      await _accessibilityApi.updateProtectedPackages(packages);
+    } catch (_) {
+      try {
+        await _invoke<dynamic>('updateProtectedPackages', {'packages': packages});
+      } catch (_) {}
+    }
   }
 
   /// Injects a touch tap at screen coordinates (x, y)
   Future<bool> injectTap(double x, double y) async {
     if (!_isAndroid) return false;
-    final bool? result =
-        await _channel.invokeMethod<bool>('injectTap', {'x': x, 'y': y});
-    return result ?? false;
+    if (_mockMethodHandler != null) {
+      final bool? result = await _invoke<bool>('injectTap', {'x': x, 'y': y});
+      return result ?? false;
+    }
+    try {
+      return await _accessibilityApi.injectTap(TapRequest(x: x, y: y));
+    } catch (_) {
+      try {
+        final bool? result = await _invoke<bool>('injectTap', {'x': x, 'y': y});
+        return result ?? false;
+      } catch (_) {
+        return false;
+      }
+    }
   }
 
   /// Injects a touch swipe gesture from (startX, startY) to (endX, endY)
@@ -200,23 +304,60 @@ class AndroidBridge {
     int durationMs = 300,
   }) async {
     if (!_isAndroid) return false;
-    final bool? result = await _channel.invokeMethod<bool>('injectSwipe', {
-      'startX': startX,
-      'startY': startY,
-      'endX': endX,
-      'endY': endY,
-      'durationMs': durationMs,
-    });
-    return result ?? false;
+    if (_mockMethodHandler != null) {
+      final bool? result = await _invoke<bool>('injectSwipe', {
+        'startX': startX,
+        'startY': startY,
+        'endX': endX,
+        'endY': endY,
+        'durationMs': durationMs,
+      });
+      return result ?? false;
+    }
+    try {
+      return await _accessibilityApi.injectSwipe(SwipeRequest(
+        startX: startX,
+        startY: startY,
+        endX: endX,
+        endY: endY,
+        durationMs: durationMs,
+      ));
+    } catch (_) {
+      try {
+        final bool? result = await _invoke<bool>('injectSwipe', {
+          'startX': startX,
+          'startY': startY,
+          'endX': endX,
+          'endY': endY,
+          'durationMs': durationMs,
+        });
+        return result ?? false;
+      } catch (_) {
+        return false;
+      }
+    }
   }
 
   /// Performs global system navigation
   /// Actions: 1 = BACK, 2 = HOME, 3 = RECENTS, 4 = NOTIFICATIONS
   Future<bool> performNavigation(int action) async {
     if (!_isAndroid) return false;
-    final bool? result = await _channel
-        .invokeMethod<bool>('performNavigation', {'action': action});
-    return result ?? false;
+    if (_mockMethodHandler != null) {
+      final bool? result =
+          await _invoke<bool>('performNavigation', {'action': action});
+      return result ?? false;
+    }
+    try {
+      return await _accessibilityApi.performNavigation(action);
+    } catch (_) {
+      try {
+        final bool? result =
+            await _invoke<bool>('performNavigation', {'action': action});
+        return result ?? false;
+      } catch (_) {
+        return false;
+      }
+    }
   }
 
   /// Dumps non-sensitive semantic view hierarchy of the active window
@@ -224,7 +365,7 @@ class AndroidBridge {
     if (!_isAndroid) return [];
     try {
       final List<dynamic>? raw =
-          await _channel.invokeMethod<List<dynamic>>('dumpWindowHierarchy');
+          await _invoke<List<dynamic>>('dumpWindowHierarchy');
       if (raw == null) return [];
       return raw.map((item) => Map<String, dynamic>.from(item as Map)).toList();
     } catch (_) {
@@ -235,7 +376,7 @@ class AndroidBridge {
   /// Retrieves the currently active foreground package name
   Future<String?> getActivePackageName() async {
     if (!_isAndroid) return null;
-    return await _channel.invokeMethod<String?>('getActivePackageName');
+    return await _invoke<String?>('getActivePackageName');
   }
 
   /// Starts the persistent background foreground service with ongoing notification
@@ -255,7 +396,7 @@ class AndroidBridge {
     if (!_isAndroid) return true;
     try {
       final bool? isIgnored =
-          await _channel.invokeMethod<bool>('isBatteryOptimizationIgnored');
+          await _invoke<bool>('isBatteryOptimizationIgnored');
       return isIgnored ?? false;
     } catch (_) {
       return false;
@@ -283,7 +424,7 @@ class AndroidBridge {
     if (!_isAndroid) return true;
     try {
       final bool? granted =
-          await _channel.invokeMethod<bool>('isNotificationPermissionGranted');
+          await _invoke<bool>('isNotificationPermissionGranted');
       return granted ?? true;
     } catch (_) {
       return true;
@@ -303,7 +444,7 @@ class AndroidBridge {
     if (!_isAndroid) return true;
     try {
       final bool? granted =
-          await _channel.invokeMethod<bool>('isMicrophonePermissionGranted');
+          await _invoke<bool>('isMicrophonePermissionGranted');
       return granted ?? true;
     } catch (_) {
       return true;
@@ -322,9 +463,7 @@ class AndroidBridge {
   Future<bool> launchApp(String packageName) async {
     if (!_isAndroid) return false;
     try {
-      final bool? success = await _channel
-          .invokeMethod<bool>('launchApp', {'packageName': packageName});
-      return success ?? false;
+      return await _deviceOpsService?.launchApp(packageName) ?? false;
     } catch (_) {
       return false;
     }
@@ -362,43 +501,289 @@ class AndroidBridge {
   /// Returns null if the foreground application is protected by SensitiveAppGuard.
   Future<Uint8List?> takeScreenCapture() async {
     if (!_isAndroid) return null;
-    try {
-      final dynamic raw =
-          await _channel.invokeMethod<dynamic>('takeScreenCapture');
+    if (_mockMethodHandler != null) {
+      final dynamic raw = await _invoke<dynamic>('takeScreenCapture');
       if (raw is Uint8List) {
         return raw;
       } else if (raw is List) {
         return Uint8List.fromList(raw.cast<int>());
       }
       return null;
+    }
+    try {
+      return await _accessibilityApi.takeScreenCapture();
     } catch (_) {
-      return null;
+      try {
+        final dynamic raw = await _invoke<dynamic>('takeScreenCapture');
+        if (raw is Uint8List) {
+          return raw;
+        } else if (raw is List) {
+          return Uint8List.fromList(raw.cast<int>());
+        }
+        return null;
+      } catch (_) {
+        return null;
+      }
+    }
+  }
+
+  /// Captures a screenshot fused with `FLAG_RETRIEVE_INTERACTIVE_WINDOWS`
+  /// bounds and numbered Set-of-Mark (`#1..#N`) overlays for unlabeled/canvas UI.
+  Future<Map<String, dynamic>> captureScreenWithSom({
+    bool annotateAllInteractive = false,
+  }) async {
+    if (!_isAndroid) {
+      return const {
+        'status': 'unsupported',
+        'redacted': false,
+        'som_marks': <Map<String, dynamic>>[],
+      };
+    }
+    if (_mockMethodHandler != null) {
+      try {
+        final raw = await _invoke<Map<dynamic, dynamic>>(
+          'captureScreenWithSom',
+          {'annotateAllInteractive': annotateAllInteractive},
+        );
+        if (raw == null) {
+          return const {
+            'status': 'error',
+            'redacted': false,
+            'som_marks': <Map<String, dynamic>>[],
+          };
+        }
+        final map = Map<String, dynamic>.from(raw);
+        final rawMarks = map['som_marks'];
+        if (rawMarks is List) {
+          map['som_marks'] = rawMarks
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+        }
+        return map;
+      } catch (e) {
+        return {
+          'status': 'error',
+          'error': e.toString(),
+          'som_marks': <Map<String, dynamic>>[],
+        };
+      }
+    }
+
+    try {
+      final dto = await _accessibilityApi.captureScreenWithSom(annotateAllInteractive);
+      final rawMarks = dto.somMarks;
+      return {
+        'status': dto.status,
+        'redacted': dto.redacted,
+        if (dto.screenshotJpeg != null) 'jpeg_bytes': dto.screenshotJpeg,
+        'som_marks': rawMarks
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList(),
+        if (dto.error != null) 'error': dto.error,
+      };
+    } catch (e) {
+      try {
+        final raw = await _invoke<Map<dynamic, dynamic>>(
+          'captureScreenWithSom',
+          {'annotateAllInteractive': annotateAllInteractive},
+        );
+        if (raw != null) {
+          final map = Map<String, dynamic>.from(raw);
+          final rawMarks = map['som_marks'];
+          if (rawMarks is List) {
+            map['som_marks'] = rawMarks
+                .whereType<Map>()
+                .map((m) => Map<String, dynamic>.from(m))
+                .toList();
+          }
+          return map;
+        }
+      } catch (_) {}
+
+      return {
+        'status': 'error',
+        'error': e.toString(),
+        'som_marks': <Map<String, dynamic>>[],
+      };
+    }
+  }
+
+  /// Waits for `TYPE_WINDOW_CONTENT_CHANGED` events to settle (`quietWindowMs`
+  /// quiet window, default 200ms) and returns the post-action UI tree hash.
+  Future<Map<String, dynamic>> waitForUiSettled({
+    int quietWindowMs = 200,
+    int maxWaitMs = 1500,
+  }) async {
+    if (!_isAndroid) {
+      return const {'settled': true, 'waited_ms': 0, 'ui_tree_hash': 'desktop'};
+    }
+    if (_mockMethodHandler != null) {
+      try {
+        final raw = await _invoke<Map<dynamic, dynamic>>(
+          'waitForUiSettled',
+          {
+            'quietWindowMs': quietWindowMs,
+            'maxWaitMs': maxWaitMs,
+          },
+        );
+        return raw != null
+            ? Map<String, dynamic>.from(raw)
+            : const {'settled': true, 'waited_ms': 0};
+      } catch (_) {
+        return const {'settled': true, 'waited_ms': 0};
+      }
+    }
+
+    try {
+      final dto = await _accessibilityApi.waitForUiSettled(quietWindowMs, maxWaitMs);
+      return {
+        'settled': dto.settled,
+        'waited_ms': dto.waitedMs,
+        if (dto.uiTreeHash != null) 'ui_tree_hash': dto.uiTreeHash,
+      };
+    } catch (_) {
+      try {
+        final raw = await _invoke<Map<dynamic, dynamic>>(
+          'waitForUiSettled',
+          {
+            'quietWindowMs': quietWindowMs,
+            'maxWaitMs': maxWaitMs,
+          },
+        );
+        return raw != null
+            ? Map<String, dynamic>.from(raw)
+            : const {'settled': true, 'waited_ms': 0};
+      } catch (_) {
+        return const {'settled': true, 'waited_ms': 0};
+      }
+    }
+  }
+
+  /// Queries system modal interrupts (`PermissionController`, low-battery
+  /// dialog, or incoming phone call).
+  Future<Map<String, dynamic>> getSystemInterruptState() async {
+    if (!_isAndroid) {
+      return const {'interrupted': false, 'interrupt_type': 'none'};
+    }
+    if (_mockMethodHandler != null) {
+      try {
+        final raw =
+            await _invoke<Map<dynamic, dynamic>>('getSystemInterruptState');
+        return raw != null
+            ? Map<String, dynamic>.from(raw)
+            : const {'interrupted': false, 'interrupt_type': 'none'};
+      } catch (_) {
+        return const {'interrupted': false, 'interrupt_type': 'none'};
+      }
+    }
+
+    try {
+      final dto = await _accessibilityApi.getSystemInterruptState();
+      return {
+        'interrupted': dto.interrupted,
+        'interrupt_type': dto.interruptType,
+        'call_state': dto.callState,
+        'is_permission_dialog': dto.isPermissionDialog,
+        'is_low_battery_dialog': dto.isLowBatteryDialog,
+      };
+    } catch (_) {
+      try {
+        final raw =
+            await _invoke<Map<dynamic, dynamic>>('getSystemInterruptState');
+        return raw != null
+            ? Map<String, dynamic>.from(raw)
+            : const {'interrupted': false, 'interrupt_type': 'none'};
+      } catch (_) {
+        return const {'interrupted': false, 'interrupt_type': 'none'};
+      }
+    }
+  }
+
+  /// Auto-resolves an Android runtime permission dialog when pre-approved.
+  Future<bool> resolvePermissionModal({required bool allow}) async {
+    if (!_isAndroid) return false;
+    if (_mockMethodHandler != null) {
+      try {
+        final ok = await _invoke<bool>(
+          'resolvePermissionModal',
+          {'allow': allow},
+        );
+        return ok ?? false;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    try {
+      return await _accessibilityApi.resolvePermissionModal(allow);
+    } catch (_) {
+      try {
+        final ok = await _invoke<bool>(
+          'resolvePermissionModal',
+          {'allow': allow},
+        );
+        return ok ?? false;
+      } catch (_) {
+        return false;
+      }
     }
   }
 
   /// Injects text into an editable input field
   Future<bool> inputText(String text, {String? viewId}) async {
     if (!_isAndroid) return false;
+    if (_mockMethodHandler != null) {
+      try {
+        final bool? success = await _invoke<bool>('inputText', {
+          'text': text,
+          'viewId': viewId,
+        });
+        return success ?? false;
+      } catch (_) {
+        return false;
+      }
+    }
+
     try {
-      final bool? success = await _channel.invokeMethod<bool>('inputText', {
-        'text': text,
-        'viewId': viewId,
-      });
-      return success ?? false;
+      return await _accessibilityApi.inputText(text, viewId);
     } catch (_) {
-      return false;
+      try {
+        final bool? success = await _invoke<bool>('inputText', {
+          'text': text,
+          'viewId': viewId,
+        });
+        return success ?? false;
+      } catch (_) {
+        return false;
+      }
     }
   }
 
   /// Performs a scroll action (forward = down, backward = up)
   Future<bool> scroll({bool forward = true}) async {
     if (!_isAndroid) return false;
+    if (_mockMethodHandler != null) {
+      try {
+        final bool? success =
+            await _invoke<bool>('scroll', {'forward': forward});
+        return success ?? false;
+      } catch (_) {
+        return false;
+      }
+    }
+
     try {
-      final bool? success =
-          await _channel.invokeMethod<bool>('scroll', {'forward': forward});
-      return success ?? false;
+      return await _accessibilityApi.scroll(forward);
     } catch (_) {
-      return false;
+      try {
+        final bool? success =
+            await _invoke<bool>('scroll', {'forward': forward});
+        return success ?? false;
+      } catch (_) {
+        return false;
+      }
     }
   }
 
@@ -412,7 +797,7 @@ class AndroidBridge {
         await requestMicrophonePermission();
       }
       final bool? result =
-          await _channel.invokeMethod<bool>('startHotwordListening', {
+          await _invoke<bool>('startHotwordListening', {
         if (hotwords != null) 'hotwords': hotwords,
       });
       return result ?? false;
@@ -434,7 +819,7 @@ class AndroidBridge {
     if (!_isAndroid) return false;
     try {
       final bool? result =
-          await _channel.invokeMethod<bool>('isHotwordListening');
+          await _invoke<bool>('isHotwordListening');
       return result ?? false;
     } catch (_) {
       return false;
@@ -446,7 +831,7 @@ class AndroidBridge {
     if (!_isAndroid) return false;
     try {
       final bool? ok =
-          await _channel.invokeMethod<bool>('speakText', {'text': text});
+          await _invoke<bool>('speakText', {'text': text});
       return ok ?? false;
     } catch (_) {
       return false;
@@ -509,7 +894,7 @@ class AndroidBridge {
   }) async {
     if (!_isAndroid) return false;
     try {
-      final bool? ok = await _channel.invokeMethod<bool>('launchSystemIntent', {
+      final bool? ok = await _invoke<bool>('launchSystemIntent', {
         'action': action,
         if (uri != null) 'uri': uri,
         if (extras != null) 'extras': extras,
@@ -603,7 +988,7 @@ class AndroidBridge {
   Future<List<Map<String, String>>> getContacts({String? query}) async {
     if (!_isAndroid) return [];
     try {
-      final List<dynamic>? raw = await _channel.invokeMethod<List<dynamic>>(
+      final List<dynamic>? raw = await _invoke<List<dynamic>>(
         'getContacts',
         {'query': query},
       );
@@ -619,8 +1004,32 @@ class AndroidBridge {
     if (!_isAndroid) return false;
     try {
       final bool? active =
-          await _channel.invokeMethod<bool>('isDeviceAdminActive');
+          await _invoke<bool>('isDeviceAdminActive');
       return active ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Queries rich Device Admin, Keyguard lock, biometric, encryption, and
+  /// brute-force intrusion freeze posture on Android.
+  Future<Map<String, dynamic>> getDeviceAdminStatus() async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      return await _deviceOpsService?.getDeviceAdminStatus() ??
+          const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Checks whether the Android Keyguard / screen lock is currently engaged.
+  Future<bool> isDeviceLocked() async {
+    if (!_isAndroid) return false;
+    try {
+      return await _deviceOpsService?.isDeviceLocked() ?? false;
     } catch (_) {
       return false;
     }
@@ -630,18 +1039,93 @@ class AndroidBridge {
   Future<void> requestDeviceAdmin() async {
     if (!_isAndroid) return;
     try {
-      await _channel.invokeMethod('requestDeviceAdmin');
+      await _deviceOpsService?.requestDeviceAdmin();
     } catch (_) {}
+  }
+
+  /// Revokes Device Administrator privileges after verifying owner identity
+  /// via OS BiometricPrompt / Device Credential.
+  Future<Map<String, dynamic>> revokeDeviceAdmin() async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      final raw = await _invoke<Map<dynamic, dynamic>>(
+        'revokeDeviceAdmin',
+      );
+      return raw != null
+          ? Map<String, dynamic>.from(raw)
+          : const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Updates the native assistant unlock policy after verifying owner identity
+  /// via OS BiometricPrompt / Device Credential.
+  Future<Map<String, dynamic>> setAssistantUnlockEnabled(bool enabled) async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      final raw = await _invoke<Map<dynamic, dynamic>>(
+        'setAssistantUnlockEnabled',
+        {'enabled': enabled},
+      );
+      return raw != null
+          ? Map<String, dynamic>.from(raw)
+          : const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Prompts the owner for Biometric / Device Credential confirmation.
+  Future<Map<String, dynamic>> verifyOwnerCredential({String? reason}) async {
+    if (!_isAndroid) {
+      return const {'status': 'verified', 'verified': true};
+    }
+    try {
+      final raw = await _invoke<Map<dynamic, dynamic>>(
+        'verifyOwnerCredential',
+        {if (reason != null) 'reason': reason},
+      );
+      return raw != null
+          ? Map<String, dynamic>.from(raw)
+          : const {'status': 'cancelled', 'verified': false};
+    } catch (e) {
+      return {'status': 'error', 'verified': false, 'error': e.toString()};
+    }
   }
 
   /// Immediately locks the device screen using Device Policy Manager
   Future<bool> lockDeviceNow() async {
     if (!_isAndroid) return false;
     try {
-      final bool? ok = await _channel.invokeMethod<bool>('lockDeviceNow');
+      final bool? ok = await _invoke<bool>('lockDeviceNow');
       return ok ?? false;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Wakes the display and invokes Android `KeyguardManager.requestDismissKeyguard`
+  /// (hands-free with Face Unlock / Extend Unlock / Trusted Watch, or native
+  /// Biometric prompt — never stores or types PINs; refuses insecure swipe
+  /// lockscreens and freezes after failed attempts).
+  Future<Map<String, dynamic>> unlockDevice() async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      final raw = await _invoke<Map<dynamic, dynamic>>(
+        'unlockDevice',
+      );
+      return raw != null
+          ? Map<String, dynamic>.from(raw)
+          : const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
     }
   }
 
@@ -658,7 +1142,7 @@ class AndroidBridge {
     if (!_isAndroid) return false;
     try {
       final bool? enabled =
-          await _channel.invokeMethod<bool>('isNotificationListenerEnabled');
+          await _invoke<bool>('isNotificationListenerEnabled');
       return enabled ?? false;
     } catch (_) {
       return false;
@@ -678,7 +1162,7 @@ class AndroidBridge {
     if (!_isAndroid) return [];
     try {
       final List<dynamic>? raw =
-          await _channel.invokeMethod<List<dynamic>>('getActiveNotifications');
+          await _invoke<List<dynamic>>('getActiveNotifications');
       if (raw == null) return [];
       return raw.map((item) => Map<String, dynamic>.from(item as Map)).toList();
     } catch (_) {
@@ -690,7 +1174,7 @@ class AndroidBridge {
   Future<bool> replyToNotification(String key, String replyText) async {
     if (!_isAndroid) return false;
     try {
-      final bool? replied = await _channel.invokeMethod<bool>(
+      final bool? replied = await _invoke<bool>(
         'replyToNotification',
         {
           'key': key,
@@ -701,5 +1185,542 @@ class AndroidBridge {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Dismisses a posted notification by its StatusBarNotification key
+  Future<bool> dismissNotification(String key) async {
+    if (!_isAndroid) return false;
+    try {
+      final bool? dismissed =
+          await _invoke<bool>('dismissNotification', {'key': key});
+      return dismissed ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Whether the double-tap Volume Down voice shortcut is enabled
+  /// (requires the accessibility service for key-event interception).
+  Future<bool> isVolumeShortcutEnabled() async {
+    if (!_isAndroid) return false;
+    try {
+      final bool? enabled =
+          await _invoke<bool>('isVolumeShortcutEnabled');
+      return enabled ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Enables or disables the double-tap Volume Down voice shortcut
+  Future<void> setVolumeShortcutEnabled(bool enabled) async {
+    if (!_isAndroid) return;
+    try {
+      await _invoke<bool>('setVolumeShortcutEnabled', {'enabled': enabled});
+    } catch (_) {}
+  }
+
+  /// Queries Android AICore for on-device Gemini Nano availability & metadata.
+  Future<Map<String, dynamic>> getGeminiNanoStatus() async {
+    if (!_isAndroid) {
+      return const {
+        'available': false,
+        'aicore_installed': false,
+        'reason': 'Non-Android platform',
+      };
+    }
+    try {
+      final raw = await _invoke<Map<dynamic, dynamic>>(
+        'getGeminiNanoStatus',
+      );
+      if (raw == null) {
+        return const {'available': false, 'aicore_installed': false};
+      }
+      return Map<String, dynamic>.from(raw);
+    } catch (_) {
+      return const {'available': false, 'aicore_installed': false};
+    }
+  }
+
+  /// Returns true when on-device Gemini Nano (Android AICore) is ready.
+  Future<bool> isGeminiNanoAvailable() async {
+    final status = await getGeminiNanoStatus();
+    return status['available'] == true;
+  }
+
+  /// Executes a prompt locally on-device using Gemini Nano via Android AICore.
+  /// Returns null if Gemini Nano is unavailable or declines the prompt,
+  /// allowing hybrid inference to fall back seamlessly to Gemini 3.8 Flash.
+  Future<String?> generateWithGeminiNano({
+    required String prompt,
+    String? systemInstruction,
+    double temperature = 0.2,
+  }) async {
+    if (!_isAndroid) return null;
+    try {
+      final output = await _invoke<String>(
+        'generateWithGeminiNano',
+        {
+          'prompt': prompt,
+          'systemInstruction': systemInstruction,
+          'temperature': temperature,
+        },
+      );
+      if (output == null || output.trim().isEmpty) {
+        return null;
+      }
+      return output.trim();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // --- HARDWARE & SYSTEM DEVICE OPERATIONS ---
+
+  /// Queries battery charge percentage, charging state, power source, and temp.
+  Future<Map<String, dynamic>> getBatteryStatus() async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      return await _deviceOpsService?.getBatteryStatus() ??
+          const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Queries internal storage usage and system RAM metrics.
+  Future<Map<String, dynamic>> getStorageInfo() async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      return await _deviceOpsService?.getStorageInfo() ??
+          const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Queries current volume percentage and ringer mode for [stream].
+  Future<Map<String, dynamic>> getVolume({String stream = 'media'}) async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      return await _deviceOpsService?.getVolume(stream: stream) ??
+          const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Sets or adjusts audio volume for [stream] (`media`, `ring`, `alarm`, etc).
+  Future<Map<String, dynamic>> setVolume({
+    String stream = 'media',
+    int? level,
+    String? action,
+  }) async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      return await _deviceOpsService?.setVolume(
+        stream: stream,
+        level: level,
+        action: action,
+      ) ??
+          const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Updates Android ringer / Do Not Disturb mode (`normal`, `vibrate`, `silent`).
+  Future<Map<String, dynamic>> setRingerMode(String mode) async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      return await _deviceOpsService?.setRingerMode(mode) ??
+          const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Dispatches media playback control (`play`, `pause`, `play_pause`, `next`, `previous`, `stop`).
+  Future<Map<String, dynamic>> controlMedia(String command) async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      return await _deviceOpsService?.controlMedia(command) ??
+          const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Adjusts display brightness (`0-100`) or toggles adaptive auto-brightness.
+  Future<Map<String, dynamic>> setBrightness({int? level, bool? auto}) async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      return await _deviceOpsService?.setBrightness(level: level, auto: auto) ??
+          const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Toggles the rear camera LED torch / flashlight on or off.
+  Future<Map<String, dynamic>> toggleFlashlight({required bool enabled}) async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      return await _deviceOpsService?.toggleFlashlight(enabled: enabled) ??
+          const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Schedules a clock alarm via `AlarmClock.ACTION_SET_ALARM`.
+  Future<Map<String, dynamic>> setAlarm({
+    required int hour,
+    required int minutes,
+    String? message,
+    bool skipUi = true,
+  }) async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      final raw = await _invoke<Map<dynamic, dynamic>>(
+        'setAlarm',
+        {
+          'hour': hour,
+          'minutes': minutes,
+          if (message != null) 'message': message,
+          'skipUi': skipUi,
+        },
+      );
+      return raw != null
+          ? Map<String, dynamic>.from(raw)
+          : const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Starts a countdown timer via `AlarmClock.ACTION_SET_TIMER`.
+  Future<Map<String, dynamic>> setTimer({
+    required int seconds,
+    String? message,
+    bool skipUi = true,
+  }) async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      final raw = await _invoke<Map<dynamic, dynamic>>(
+        'setTimer',
+        {
+          'seconds': seconds,
+          if (message != null) 'message': message,
+          'skipUi': skipUi,
+        },
+      );
+      return raw != null
+          ? Map<String, dynamic>.from(raw)
+          : const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Creates a calendar event via `CalendarContract.Events.CONTENT_URI`.
+  Future<Map<String, dynamic>> createCalendarEvent({
+    required String title,
+    String? description,
+    String? location,
+    int? beginMs,
+    int? endMs,
+    bool allDay = false,
+  }) async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      final raw = await _invoke<Map<dynamic, dynamic>>(
+        'createCalendarEvent',
+        {
+          'title': title,
+          if (description != null) 'description': description,
+          if (location != null) 'location': location,
+          if (beginMs != null) 'beginMs': beginMs,
+          if (endMs != null) 'endMs': endMs,
+          'allDay': allDay,
+        },
+      );
+      return raw != null
+          ? Map<String, dynamic>.from(raw)
+          : const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Shares plain text or a URL via the native Android Sharesheet.
+  Future<Map<String, dynamic>> shareContent({
+    required String text,
+    String? subject,
+  }) async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      final raw = await _invoke<Map<dynamic, dynamic>>(
+        'shareContent',
+        {
+          'text': text,
+          if (subject != null) 'subject': subject,
+        },
+      );
+      return raw != null
+          ? Map<String, dynamic>.from(raw)
+          : const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Opens a targeted Android system settings panel (e.g. `wifi`, `bluetooth`).
+  Future<bool> openSystemSettings({String? panel}) async {
+    if (!_isAndroid) return false;
+    try {
+      return await _deviceOpsService?.openSystemSettings(panel: panel) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Queries `LauncherApps` pinned/dynamic/manifest shortcuts for `<50ms`
+  /// Tier-1 fast-path execution.
+  Future<List<Map<String, dynamic>>> getAppShortcuts({
+    String? packageName,
+  }) async {
+    if (!_isAndroid) return [];
+    try {
+      final raw = await _invoke<List<dynamic>>(
+        'getAppShortcuts',
+        {if (packageName != null) 'packageName': packageName},
+      );
+      if (raw == null) return [];
+      return raw
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Launches a `LauncherApps` shortcut directly (`<50ms` Tier-1 fast path).
+  Future<Map<String, dynamic>> launchAppShortcut({
+    required String packageName,
+    required String shortcutId,
+  }) async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      final raw = await _invoke<Map<dynamic, dynamic>>(
+        'launchAppShortcut',
+        {
+          'packageName': packageName,
+          'shortcutId': shortcutId,
+        },
+      );
+      return raw != null
+          ? Map<String, dynamic>.from(raw)
+          : const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Queries Shizuku UserService / ADB binder availability and permission.
+  Future<Map<String, dynamic>> getShizukuStatus() async {
+    if (!_isAndroid) {
+      return const {
+        'status': 'unsupported',
+        'installed': false,
+        'binder_alive': false,
+        'authorized': false,
+      };
+    }
+    try {
+      final raw = await _invoke<Map<dynamic, dynamic>>('getShizukuStatus');
+      return raw != null
+          ? Map<String, dynamic>.from(raw)
+          : const {
+              'status': 'unavailable',
+              'installed': false,
+              'binder_alive': false,
+              'authorized': false,
+            };
+    } catch (e) {
+      return {
+        'status': 'error',
+        'installed': false,
+        'binder_alive': false,
+        'authorized': false,
+        'error': e.toString(),
+      };
+    }
+  }
+
+  /// Requests Shizuku binder runtime authorization from the Shizuku Manager app.
+  Future<bool> requestShizukuPermission() async {
+    if (!_isAndroid) return false;
+    try {
+      final ok = await _invoke<bool>('requestShizukuPermission');
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Executes a policy-checked ADB-level command via Shizuku (Tier 2).
+  Future<Map<String, dynamic>> executeShizukuCommand(
+    String command, {
+    int timeoutSec = 10,
+  }) async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      final raw = await _invoke<Map<dynamic, dynamic>>(
+        'executeShizukuCommand',
+        {'command': command, 'timeoutSec': timeoutSec},
+      );
+      return raw != null
+          ? Map<String, dynamic>.from(raw)
+          : const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Toggles a privileged Android setting (`wifi`, `mobile_data`, `bluetooth`,
+  /// `nfc`, `airplane_mode`, `statusbar`) via Shizuku (Tier 2).
+  Future<Map<String, dynamic>> toggleShizukuSetting({
+    required String setting,
+    required bool enabled,
+  }) async {
+    if (!_isAndroid) {
+      return const {'status': 'error', 'error': 'Android only'};
+    }
+    try {
+      final raw = await _invoke<Map<dynamic, dynamic>>(
+        'toggleShizukuSetting',
+        {'setting': setting, 'enabled': enabled},
+      );
+      return raw != null
+          ? Map<String, dynamic>.from(raw)
+          : const {'status': 'error', 'error': 'Unavailable'};
+    } catch (e) {
+      return {'status': 'error', 'error': e.toString()};
+    }
+  }
+
+  /// Scans installed packages for `AutofillService`, `SMS_RETRIEVED`, and
+  /// biometric financial capabilities to augment `SensitiveAppGuard`.
+  Future<List<String>> scanDynamicSensitivePackages() async {
+    if (!_isAndroid) return const [];
+    try {
+      final raw = await _invoke<List<dynamic>>('scanDynamicSensitivePackages');
+      if (raw == null) return const [];
+      return raw.map((e) => e.toString()).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Opens Zen's App Info screen so Android 13/14+ users can tap
+  /// `⋮ → Allow restricted settings` before enabling Accessibility/Notification.
+  Future<bool> openRestrictedSettingsAppInfo() async {
+    if (!_isAndroid) return false;
+    try {
+      final ok = await _invoke<bool>('openRestrictedSettingsAppInfo');
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
+class _AndroidBridgeEventsHandler implements DeviceEventsFlutterApi {
+  @override
+  void onActivePackageChanged(PackageChangedEventDto event) {
+    AndroidBridge._activePackageController.add(event.packageName);
+    if (event.isProtected) {
+      AndroidBridge._shieldAlertController.add(event.packageName);
+    }
+  }
+
+  @override
+  void onHotwordDetected(HotwordEventDto event) {
+    AndroidBridge._hotwordController.add({
+      'hotword': event.hotword,
+      'command': event.command,
+    });
+  }
+
+  @override
+  void onAudioRmsChanged(double rms) {
+    AndroidBridge._audioRmsController.add(rms);
+  }
+
+  @override
+  void onPartialTranscript(String text) {
+    if (text.isNotEmpty) {
+      AndroidBridge._partialTranscriptController.add(text);
+    }
+  }
+
+  @override
+  void onTtsStateChanged(bool isSpeaking) {
+    AndroidBridge._ttsStateController.add(isSpeaking);
+  }
+
+  @override
+  void onNotificationPosted(NotificationPostedDto event) {
+    AndroidBridge._notificationPostedController.add({
+      'key': event.key,
+      'id': event.id,
+      'packageName': event.packageName,
+      'title': event.title,
+      'text': event.text,
+      'subText': event.subText,
+      'timestamp': event.timestamp,
+      'canReply': event.canReply,
+      'otpRedacted': event.otpRedacted,
+    });
+  }
+
+  @override
+  void onTrayAction(String action) {
+    AndroidBridge._trayActionController.add(action);
+  }
+
+  @override
+  void onMicrophonePermissionGranted() {
+    AndroidBridge._micPermissionController.add(true);
   }
 }

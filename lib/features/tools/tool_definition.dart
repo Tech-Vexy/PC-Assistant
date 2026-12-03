@@ -204,7 +204,7 @@ class ToolDefinitions {
       {
         'name': 'plan_task',
         'description':
-            'Decomposes a complex multi-step user task into an executable plan using Nemotron',
+            'Decomposes a complex multi-step user task into an executable plan using Gemini 4 Hydrogen',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -537,6 +537,224 @@ class ToolDefinitions {
           },
         },
       },
+      {
+        'name': 'reason_and_act',
+        'description':
+            'Delegates complex multi-step reasoning or GUI Computer Use tasks to streaming Gemini 4 Hydrogen / Gemini 3.8 Flash while keeping the Live conversation active',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'goal': {
+              'type': 'string',
+              'description':
+                  'Detailed reasoning problem or Computer Use goal to execute',
+            },
+            'prefer_fast_flash': {
+              'type': 'boolean',
+              'description':
+                  'Use gemini-3.8-flash for fast low-latency reasoning instead of gemini-4-hydrogen',
+            },
+          },
+          'required': ['goal'],
+        },
+      },
+      {
+        'name': 'get_clipboard',
+        'description':
+            'Reads plain text from the device clipboard (protected by Privacy Shield when sensitive apps are open)',
+        'parameters': {
+          'type': 'object',
+          'properties': {},
+        },
+      },
+      {
+        'name': 'set_clipboard',
+        'description':
+            'Copies text to the system clipboard (undoable via undo_last)',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'text': {
+              'type': 'string',
+              'description': 'Text content to copy to the clipboard',
+            },
+          },
+          'required': ['text'],
+        },
+      },
+      {
+        'name': 'get_battery_status',
+        'description':
+            'Retrieves battery percentage, charging state, power source, temperature, and power-saver status',
+        'parameters': {
+          'type': 'object',
+          'properties': {},
+        },
+      },
+      {
+        'name': 'get_storage_info',
+        'description':
+            'Retrieves internal disk storage capacity, available free space, and RAM usage',
+        'parameters': {
+          'type': 'object',
+          'properties': {},
+        },
+      },
+      {
+        'name': 'get_volume',
+        'description':
+            'Gets the current audio volume percentage and mute/ringer state',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'stream': {
+              'type': 'string',
+              'description':
+                  'Audio stream: "media" (default), "ring", "alarm", "notification", or "call"',
+            },
+          },
+        },
+      },
+      {
+        'name': 'set_volume',
+        'description':
+            'Sets audio volume to a percentage (0-100) or adjusts it ("up", "down", "mute", "unmute")',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'level': {
+              'type': 'integer',
+              'description': 'Target volume percentage from 0 to 100',
+            },
+            'action': {
+              'type': 'string',
+              'description':
+                  'Relative volume action: "up", "down", "mute", or "unmute"',
+            },
+            'stream': {
+              'type': 'string',
+              'description':
+                  'Audio stream: "media" (default), "ring", "alarm", "notification", or "call"',
+            },
+          },
+        },
+      },
+      {
+        'name': 'control_media',
+        'description':
+            'Controls active music or video playback across the OS without switching apps',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'command': {
+              'type': 'string',
+              'description':
+                  'Playback command: "play", "pause", "play_pause", "toggle", '
+                      '"next", "previous", "stop", or "info" (returns the '
+                      'now-playing title, artist, and playback state via the '
+                      'active media session)',
+            },
+          },
+          'required': ['command'],
+        },
+      },
+      {
+        'name': 'set_brightness',
+        'description':
+            'Adjusts display screen brightness (1-100) or toggles automatic adaptive brightness',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'level': {
+              'type': 'integer',
+              'description': 'Target display brightness percentage (1-100)',
+            },
+            'auto': {
+              'type': 'boolean',
+              'description':
+                  'Enable or disable automatic adaptive screen brightness',
+            },
+          },
+        },
+      },
+      {
+        'name': 'open_url',
+        'description':
+            'Opens a web URL, deep link, mailto:, or geo: URI in the default browser or handler app',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'url': {
+              'type': 'string',
+              'description':
+                  'URL or URI to open (e.g. "https://flutter.dev", "mailto:team@example.com")',
+            },
+          },
+          'required': ['url'],
+        },
+      },
+      {
+        'name': 'open_system_settings',
+        'description':
+            'Opens a specific system settings panel (Wi-Fi, Bluetooth, Sound, Display, Battery, Storage, DND, etc.)',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'panel': {
+              'type': 'string',
+              'description':
+                  'Settings panel: "wifi", "internet", "bluetooth", "airplane", "location", "sound", "display", "battery", "storage", "security", "dnd", "apps", or "accessibility"',
+            },
+          },
+        },
+      },
+      {
+        'name': 'get_network_info',
+        'description':
+            'Retrieves current network connectivity, carrier or interface addresses, and hostname',
+        'parameters': {
+          'type': 'object',
+          'properties': {},
+        },
+      },
+      {
+        'name': 'lock_device',
+        'description':
+            'Immediately locks the phone or desktop workstation screen',
+        'parameters': {
+          'type': 'object',
+          'properties': {},
+        },
+      },
+      {
+        'name': 'get_device_admin_status',
+        'description':
+            'Queries Device Admin privilege status, OS screen lock security, '
+                'biometric readiness, storage encryption, and intrusion-freeze '
+                'posture',
+        'parameters': {
+          'type': 'object',
+          'properties': {},
+        },
+      },
+      {
+        'name': 'unlock_device',
+        'description':
+            'Wakes the screen and triggers secure OS Keyguard unlock '
+                '(hands-free with Face Unlock / Extend Unlock / Trusted Watch, '
+                'or native Biometric prompt — never stores PINs and refuses '
+                'unsecured lockscreens)',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'reason': {
+              'type': 'string',
+              'description':
+                  'Brief reason why unlock is needed (e.g. "Open Messages")',
+            },
+          },
+        },
+      },
       if (!isAndroid) ...[
         {
           'name': 'run_shell_command',
@@ -551,6 +769,214 @@ class ToolDefinitions {
               },
             },
             'required': ['command'],
+          },
+        },
+        {
+          'name': 'cua_list_windows',
+          'description':
+              'Lists all open desktop windows across Linux/Windows with their pid, window_id, title, app_name, and bounds via CUA Driver without disturbing user focus.',
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'filter': {
+                'type': 'string',
+                'description':
+                    'Optional case-insensitive filter matching app_name or window title',
+              },
+            },
+          },
+        },
+        {
+          'name': 'cua_get_window_state',
+          'description':
+              'Snapshots a specific desktop window via CUA Driver, returning its native accessibility tree (Windows UIA / Linux AT-SPI) with element_token handles and an optional visual screenshot without stealing focus.',
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'pid': {
+                'type': 'integer',
+                'description':
+                    'Target process ID obtained from cua_list_windows',
+              },
+              'window_id': {
+                'type': 'string',
+                'description': 'Optional target window identifier',
+              },
+              'include_screenshot': {
+                'type': 'boolean',
+                'description':
+                    'Whether to capture a visual screenshot alongside the accessibility tree (default: false to save tokens)',
+              },
+            },
+            'required': ['pid'],
+          },
+        },
+        {
+          'name': 'cua_act',
+          'description':
+              'Executes background computer-use actions on Linux/Windows via CUA Driver without hijacking the user hardware mouse or window focus. Prefer element_token from cua_get_window_state over raw (x, y) coordinates.',
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'action': {
+                'type': 'string',
+                'description':
+                    'Action to perform: "click", "double_click", "right_click", "type_text", "set_value", "press_key", "hotkey", "scroll", "drag", "move", or "kill_app"',
+              },
+              'element_token': {
+                'type': 'string',
+                'description':
+                    'Accessibility node handle from cua_get_window_state (recommended; works on background/occluded windows)',
+              },
+              'pid': {
+                'type': 'integer',
+                'description': 'Optional target window process ID',
+              },
+              'window_id': {
+                'type': 'string',
+                'description': 'Optional target window ID',
+              },
+              'text': {
+                'type': 'string',
+                'description':
+                    'Text to type (for type_text) or visible element label fallback (for click)',
+              },
+              'value': {
+                'type': 'string',
+                'description':
+                    'Value to assign directly via accessibility hooks (for set_value)',
+              },
+              'key': {
+                'type': 'string',
+                'description':
+                    'Key name for press_key (e.g. "Return", "Tab", "Escape")',
+              },
+              'keys': {
+                'type': 'string',
+                'description':
+                    'Modifier combination for hotkey (e.g. "ctrl+c", "alt+tab", "ctrl+shift+p")',
+              },
+              'modifier': {
+                'type': 'string',
+                'description':
+                    'Optional modifier for click/press_key ("ctrl", "shift", "alt", "cmd")',
+              },
+              'x': {
+                'type': 'integer',
+                'description':
+                    'Window/screen X coordinate fallback for custom canvases',
+              },
+              'y': {
+                'type': 'integer',
+                'description':
+                    'Window/screen Y coordinate fallback for custom canvases',
+              },
+              'end_x': {
+                'type': 'integer',
+                'description': 'Destination X coordinate for drag',
+              },
+              'end_y': {
+                'type': 'integer',
+                'description': 'Destination Y coordinate for drag',
+              },
+              'delta_x': {
+                'type': 'integer',
+                'description': 'Horizontal scroll delta',
+              },
+              'delta_y': {
+                'type': 'integer',
+                'description': 'Vertical scroll delta',
+              },
+            },
+            'required': ['action'],
+          },
+        },
+        {
+          'name': 'operate_device',
+          'description':
+              'Operates a desktop application using CUA Driver accessibility trees and screenshots to synthesize, execute, and cache reusable workflows.',
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'app_name': {
+                'type': 'string',
+                'description':
+                    'Target desktop application name or command (e.g. "firefox", "code", "notepad")',
+              },
+              'goal': {
+                'type': 'string',
+                'description': 'Specific user goal to accomplish in the app',
+              },
+              'parameters': {
+                'type': 'object',
+                'description': 'Optional dynamic key-value parameters',
+              },
+            },
+            'required': ['app_name', 'goal'],
+          },
+        },
+        {
+          'name': 'capture_screen',
+          'description':
+              'Captures a real-time visual frame of the desktop or target window via CUA Driver under privacy shield policy',
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'pid': {
+                'type': 'integer',
+                'description':
+                    'Optional window PID to capture instead of full display',
+              },
+            },
+          },
+        },
+        {
+          'name': 'open_path',
+          'description':
+              'Opens a local folder or file in the native desktop file manager or default application',
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'path': {
+                'type': 'string',
+                'description':
+                    'Local file or directory path (supports "~/Downloads", "~/Documents", etc.)',
+              },
+            },
+            'required': ['path'],
+          },
+        },
+        {
+          'name': 'list_running_apps',
+          'description':
+              'Lists currently running desktop applications and process identifiers',
+          'parameters': {
+            'type': 'object',
+            'properties': {},
+          },
+        },
+        {
+          'name': 'close_app',
+          'description':
+              'Closes a running desktop application by name or process ID',
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'identifier': {
+                'type': 'string',
+                'description': 'Application name or numeric PID to close',
+              },
+            },
+            'required': ['identifier'],
+          },
+        },
+        {
+          'name': 'get_screen_size',
+          'description':
+              'Returns the primary desktop screen width and height in pixels',
+          'parameters': {
+            'type': 'object',
+            'properties': {},
           },
         },
       ] else ...[
@@ -656,18 +1082,175 @@ class ToolDefinitions {
           },
         },
         {
-          'name': 'lock_device',
+          'name': 'toggle_flashlight',
           'description':
-              'Immediately locks the device screen using Device Administrator privileges.',
+              'Turns the phone rear camera LED flashlight (torch) on or off.',
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'enabled': {
+                'type': 'boolean',
+                'description':
+                    'True to turn the flashlight on, false to turn it off',
+              },
+            },
+            'required': ['enabled'],
+          },
+        },
+        {
+          'name': 'set_ringer_mode',
+          'description':
+              'Sets the phone ringer / Do Not Disturb mode ("normal", "vibrate", or "silent").',
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'mode': {
+                'type': 'string',
+                'description':
+                    'Target ringer mode: "normal", "vibrate", or "silent"',
+              },
+            },
+            'required': ['mode'],
+          },
+        },
+        {
+          'name': 'set_alarm',
+          'description':
+              'Schedules a clock alarm on the device for a specific 24-hour time.',
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'hour': {
+                'type': 'integer',
+                'description': 'Hour in 24-hour format (0-23)',
+              },
+              'minutes': {
+                'type': 'integer',
+                'description': 'Minutes (0-59)',
+              },
+              'message': {
+                'type': 'string',
+                'description': 'Optional alarm label',
+              },
+              'skip_ui': {
+                'type': 'boolean',
+                'description':
+                    'Set alarm silently without opening the Clock UI (default true)',
+              },
+            },
+            'required': ['hour', 'minutes'],
+          },
+        },
+        {
+          'name': 'set_timer',
+          'description':
+              'Starts a countdown timer on the device for a given duration in seconds.',
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'duration_seconds': {
+                'type': 'integer',
+                'description':
+                    'Countdown duration in seconds (e.g. 300 for 5 minutes)',
+              },
+              'message': {
+                'type': 'string',
+                'description': 'Optional timer label (e.g. "Pasta", "Tea")',
+              },
+              'skip_ui': {
+                'type': 'boolean',
+                'description':
+                    'Start timer directly without confirmation prompt (default true)',
+              },
+            },
+            'required': ['duration_seconds'],
+          },
+        },
+        {
+          'name': 'create_calendar_event',
+          'description':
+              'Creates a new calendar event on the device with title, time, and optional location.',
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'title': {
+                'type': 'string',
+                'description': 'Event title',
+              },
+              'description': {
+                'type': 'string',
+                'description': 'Optional event notes or agenda',
+              },
+              'location': {
+                'type': 'string',
+                'description': 'Optional physical location or meeting link',
+              },
+              'start_time_iso': {
+                'type': 'string',
+                'description':
+                    'ISO-8601 start timestamp (e.g. "2026-11-15T14:00:00")',
+              },
+              'duration_minutes': {
+                'type': 'integer',
+                'description': 'Event duration in minutes (default 60)',
+              },
+              'all_day': {
+                'type': 'boolean',
+                'description': 'Whether this is an all-day event',
+              },
+            },
+            'required': ['title'],
+          },
+        },
+        {
+          'name': 'share_content',
+          'description':
+              'Opens the native Android Share sheet to share text or a link with any app.',
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'text': {
+                'type': 'string',
+                'description': 'Text or URL to share',
+              },
+              'subject': {
+                'type': 'string',
+                'description': 'Optional share title/subject',
+              },
+            },
+            'required': ['text'],
+          },
+        },
+        {
+          'name': 'get_sms_messages',
+          'description':
+              'Reads recent SMS inbox messages on the device with sender and timestamp.',
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'limit': {
+                'type': 'integer',
+                'description': 'Maximum SMS messages to retrieve (default 20)',
+              },
+            },
+          },
+        },
+        {
+          'name': 'request_device_admin',
+          'description':
+              'Prompts the user to grant least-privilege Device Administrator '
+                  '(screen lock, failed-passcode intrusion freeze, and '
+                  'encryption check — never wipe-data or reset-password).',
           'parameters': {
             'type': 'object',
             'properties': {},
           },
         },
         {
-          'name': 'request_device_admin',
+          'name': 'revoke_device_admin',
           'description':
-              'Prompts the user to grant Device Administrator elevation to Device Assistant.',
+              'Deactivates Zen Device Administrator privileges on Android '
+                  'after verifying the owner via Biometric / Device Credential.',
           'parameters': {
             'type': 'object',
             'properties': {},
@@ -738,6 +1321,23 @@ class ToolDefinitions {
               },
             },
             'required': ['notification_key', 'reply_text'],
+          },
+        },
+        {
+          'name': 'dismiss_notification',
+          'description':
+              'Dismisses (clears) an active notification by its key without opening the app. '
+              'Use after triage when a notification no longer needs attention.',
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'notification_key': {
+                'type': 'string',
+                'description':
+                    'The unique key of the target notification (from list_notifications or triage_notifications)',
+              },
+            },
+            'required': ['notification_key'],
           },
         },
         {
@@ -946,6 +1546,16 @@ class ToolDefinitions {
               'type': 'string',
               'description': 'Scroll direction: "down" or "up"',
             },
+            'element_token': {
+              'type': 'string',
+              'description':
+                  'Optional CUA Driver accessibility element_token for background desktop interaction',
+            },
+            'pid': {
+              'type': 'integer',
+              'description':
+                  'Optional target desktop window PID for CUA Driver background routing',
+            },
           },
           'required': ['action'],
         },
@@ -973,30 +1583,51 @@ class ToolDefinitions {
       {
         'name': 'spawn_agent',
         'description':
-            'Dynamically spawns a specialized sub-agent with a dedicated role, scoped allowed tools, and autonomous loop',
+            'Spawns a specialized role-scoped sub-agent backed by its own '
+            'Firebase AI Logic Agent instance (gemini-4-hydrogen or '
+            'gemini-3.8-flash). Each sub-agent runs the full Dartantic '
+            'agentic loop autonomously with ONLY its declared allowed_tools '
+            'registered — inference and tool execution are completely isolated '
+            'from other agents. Use this to delegate domain-specific work: '
+            'e.g. spawn a "Calendar Assistant" with calendar tools and a '
+            '"Mail Assistant" with messaging tools, both running in parallel.',
         'parameters': {
           'type': 'object',
           'properties': {
             'role': {
               'type': 'string',
               'description':
-                  'Sub-agent role title (e.g. "Research Assistant", "Device Automator")',
+                  'Role title for the sub-agent (e.g. "Calendar Assistant", '
+                  '"Mail Assistant", "Research Agent", "Device Automator")',
             },
             'instructions': {
               'type': 'string',
               'description':
-                  'Clear, actionable instructions and goals for the sub-agent to accomplish',
+                  'Clear, actionable goal and instructions for the sub-agent',
             },
             'allowed_tools': {
               'type': 'array',
               'items': {'type': 'string'},
               'description':
-                  'Explicit allowlist of tool names permitted for this sub-agent (deny-by-default)',
+                  'Explicit allowlist of tool names the sub-agent can use '
+                  '(deny-by-default). These are the only tools registered in '
+                  'the sub-agent\'s Firebase AI Logic Agent instance.',
+            },
+            'mcp_servers': {
+              'type': 'array',
+              'items': {'type': 'string'},
+              'description':
+                  'Names of registered MCP servers whose tools the sub-agent '
+                  'may access (must first be registered via '
+                  'register_mcp_server). MCP tool names must also appear in '
+                  'allowed_tools to be granted.',
             },
             'max_steps': {
               'type': 'integer',
               'description':
-                  'Maximum reasoning/action steps before concluding (default 10)',
+                  'Maximum agentic loop steps before concluding (default 10). '
+                  'Steps <= 2 auto-route to gemini-3.8-flash; > 2 uses '
+                  'gemini-4-hydrogen.',
             },
             'timeout_ms': {
               'type': 'integer',
@@ -1067,6 +1698,266 @@ class ToolDefinitions {
             },
           },
           'required': ['agent_id', 'message'],
+        },
+      },
+
+      // ── MCP (Model Context Protocol) server management ───────────────
+
+      {
+        'name': 'register_mcp_server',
+        'description':
+            'Registers a named MCP (Model Context Protocol) server so its '
+            'tools can be granted to sub-agents via spawn_agent. Supports '
+            'both remote HTTP servers (SSE transport) and local stdio '
+            'servers (subprocess transport). Once registered, pass the '
+            'server name in the mcp_servers field of spawn_agent.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'name': {
+              'type': 'string',
+              'description':
+                  'Unique name for this MCP server (used in mcp_servers '
+                  'field of spawn_agent)',
+            },
+            'url': {
+              'type': 'string',
+              'description':
+                  'HTTP URL for a remote MCP server (e.g. '
+                  '"http://localhost:3000/sse"). Required for remote servers.',
+            },
+            'command': {
+              'type': 'string',
+              'description':
+                  'Executable command for a local stdio MCP server (e.g. '
+                  '"npx", "python"). Required for local servers.',
+            },
+            'args': {
+              'type': 'array',
+              'items': {'type': 'string'},
+              'description': 'Arguments for the local server command',
+            },
+            'env': {
+              'type': 'object',
+              'description':
+                  'Environment variables for the local server process',
+              'properties': {},
+            },
+          },
+          'required': ['name'],
+        },
+      },
+      {
+        'name': 'unregister_mcp_server',
+        'description':
+            'Removes and disconnects a previously registered MCP server by '
+            'name. Sub-agents spawned after this call will no longer have '
+            'access to that server\'s tools.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'name': {
+              'type': 'string',
+              'description': 'Name of the MCP server to remove',
+            },
+          },
+          'required': ['name'],
+        },
+      },
+      {
+        'name': 'list_mcp_servers',
+        'description':
+            'Lists all currently registered MCP servers by name.',
+        'parameters': {
+          'type': 'object',
+          'properties': {},
+        },
+      },
+      {
+        'name': 'capture_screen_som',
+        'description':
+            'Captures the active Android screen fused with interactive window '
+                'bounds and renders numbered Set-of-Mark (#1..#N) overlays on '
+                'unlabeled canvas, Flutter, WebView, or icon controls.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'annotate_all_interactive': {
+              'type': 'boolean',
+              'description':
+                  'If true, numbers all interactive elements instead of only '
+                      'unlabeled controls (default false).',
+            },
+          },
+        },
+      },
+      {
+        'name': 'tap_som_mark',
+        'description':
+            'Taps a numbered Set-of-Mark badge (#mark_id) from the latest '
+                'capture_screen_som snapshot, waits for UI settling, and '
+                'verifies post-action screen state.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'mark_id': {
+              'type': 'integer',
+              'description': 'Numeric Set-of-Mark badge ID (e.g. 1 for #1)',
+            },
+          },
+          'required': ['mark_id'],
+        },
+      },
+      {
+        'name': 'launch_shortcut',
+        'description':
+            'Tier-1 (<50ms) fast-path execution of an Android LauncherApps '
+                'pinned, dynamic, or manifest shortcut without UI navigation.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'package_name': {
+              'type': 'string',
+              'description': 'Target Android package name',
+            },
+            'shortcut_id': {
+              'type': 'string',
+              'description':
+                  'Shortcut ID (omit to list available shortcuts for the app)',
+            },
+          },
+          'required': ['package_name'],
+        },
+      },
+      {
+        'name': 'shizuku_execute',
+        'description':
+            'Tier-2 root-free privileged execution via Shizuku UserService '
+                'for system toggles (wifi, mobile_data, bluetooth, nfc, '
+                'airplane_mode, statusbar) or policy-checked ADB commands.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'setting': {
+              'type': 'string',
+              'description':
+                  'Optional system toggle: "wifi", "mobile_data", "bluetooth", '
+                      '"nfc", "airplane_mode", "statusbar", "quick_settings"',
+            },
+            'enabled': {
+              'type': 'boolean',
+              'description': 'True to enable, false to disable setting',
+            },
+            'command': {
+              'type': 'string',
+              'description':
+                  'Optional policy-checked ADB shell command when Shizuku is '
+                      'authorized',
+            },
+          },
+        },
+      },
+      {
+        'name': 'execute_action_waterfall',
+        'description':
+            'Executes an Android action via the 3-Tier Waterfall: (1) Typed '
+                'Intent / LauncherApps shortcut (<50ms), (2) Shizuku ADB '
+                'UserService toggle/shell, and (3) Accessibility semantic '
+                'click or Set-of-Mark coordinate tap.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'intent_action': {
+              'type': 'string',
+              'description':
+                  'Optional Tier-1 intent action (e.g. "settings", "browse", '
+                      '"share", "dial")',
+            },
+            'intent_uri': {
+              'type': 'string',
+              'description': 'Optional URI for Tier-1 intent',
+            },
+            'package_name': {
+              'type': 'string',
+              'description': 'Optional target package name',
+            },
+            'shortcut_id': {
+              'type': 'string',
+              'description': 'Optional Tier-1 LauncherApps shortcut ID',
+            },
+            'shizuku_setting': {
+              'type': 'string',
+              'description': 'Optional Tier-2 Shizuku system toggle name',
+            },
+            'shizuku_enabled': {
+              'type': 'boolean',
+              'description': 'Desired state for Tier-2 Shizuku toggle',
+            },
+            'ui_text': {
+              'type': 'string',
+              'description': 'Optional Tier-3 semantic UI label to click',
+            },
+            'som_mark_id': {
+              'type': 'integer',
+              'description': 'Optional Tier-3 Set-of-Mark ID to tap',
+            },
+          },
+        },
+      },
+
+      // ── Device Context Engine tools ──────────────────────────────────
+
+      {
+        'name': 'get_device_context',
+        'description':
+            'Returns the current live device state including foreground app, '
+                'battery level, network type, and screen state with freshness '
+                'metadata. Use this to understand what the device is doing right '
+                'now before taking action.',
+        'parameters': {
+          'type': 'object',
+          'properties': {},
+        },
+      },
+      {
+        'name': 'list_capabilities',
+        'description':
+            'Returns all operations the assistant can perform on this device, '
+                'including their executor type, security classification, and '
+                'availability. Optionally filter by query string.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'query': {
+              'type': 'string',
+              'description':
+                  'Optional search term to filter capabilities by ID or '
+                      'description',
+            },
+            'available_only': {
+              'type': 'boolean',
+              'description':
+                  'If true, return only currently available capabilities',
+            },
+          },
+        },
+      },
+      {
+        'name': 'query_inventory',
+        'description':
+            'Searches the installed application inventory by name or package. '
+                'Returns matching apps with labels, versions, and confidence '
+                'scores. Use this to find apps before launching them.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'query': {
+              'type': 'string',
+              'description':
+                  'Search term to match against app labels and package names. '
+                      'Omit to return all installed apps.',
+            },
+          },
         },
       },
     ];

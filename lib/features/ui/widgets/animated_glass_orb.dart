@@ -1,10 +1,14 @@
 import 'dart:math' as math;
 import 'dart:ui';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../theme/zen_theme.dart';
 import 'glass_container.dart';
 
 /// Interactive multi-layer glassmorphic orb with expanding sound ripples,
-/// specular reflections, and animated voice visualizers.
+/// specular reflections, adaptive Cupertino/Material iconography, and Light/Dark
+/// system theme support.
 class AnimatedGlassOrb extends StatefulWidget {
   final bool isConnected;
   final bool isListening;
@@ -64,8 +68,32 @@ class _AnimatedGlassOrbState extends State<AnimatedGlassOrb>
       widget.isConnecting;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimations();
+  }
+
+  @override
   void didUpdateWidget(covariant AnimatedGlassOrb oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _syncAnimations();
+  }
+
+  void _syncAnimations() {
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    if (disableAnimations) {
+      if (_pulseController.isAnimating) _pulseController.stop();
+      if (_rotationController.isAnimating) _rotationController.stop();
+      if (_rippleController.isAnimating) _rippleController.stop();
+      return;
+    }
+
+    if (!_pulseController.isAnimating) {
+      _pulseController.repeat(reverse: true);
+    }
+    if (!_rotationController.isAnimating) {
+      _rotationController.repeat();
+    }
     if (_isVoiceActive && !_rippleController.isAnimating) {
       _rippleController.repeat();
     } else if (!_isVoiceActive && _rippleController.isAnimating) {
@@ -82,17 +110,22 @@ class _AnimatedGlassOrbState extends State<AnimatedGlassOrb>
     super.dispose();
   }
 
+  String get _semanticsLabel {
+    if (widget.isConnecting) return 'Connecting to Zen Live';
+    if (widget.isThinking) return 'Zen is thinking';
+    if (widget.isSpeaking) return 'Zen is speaking. Tap to stop';
+    if (widget.isListening || widget.isConnected) {
+      return 'Zen is listening. Tap to disconnect';
+    }
+    return 'Activate Zen voice assistant';
+  }
+
   @override
   Widget build(BuildContext context) {
     final active = _isVoiceActive;
+    final isDark = ZenAdaptive.isDark(context);
+    final isCupertino = ZenAdaptive.isCupertino(context);
 
-    // Dynamic color theme based on assistant mode:
-    // Connecting -> Electric Cyan / Indigo pulsing
-    // Speaking -> Amber Gold / Sunset Orange
-    // Thinking -> Violet / Neon Purple
-    // Listening (user speech) -> Vibrant Teal / Bright Emerald
-    // Connected (live standby) -> Azure Ocean / Cyan
-    // Idle -> Composed Slate Glass
     final orbColors = widget.isConnecting
         ? [
             const Color(0xFF4CC9F0),
@@ -123,11 +156,17 @@ class _AnimatedGlassOrbState extends State<AnimatedGlassOrb>
                             const Color(0xFF0077B6),
                             const Color(0xFF4361EE),
                           ]
-                        : [
-                            const Color(0xFF6C757D),
-                            const Color(0xFF495057),
-                            const Color(0xFF212529),
-                          ];
+                        : isDark
+                            ? [
+                                const Color(0xFF6366F1),
+                                const Color(0xFF3730A3),
+                                const Color(0xFF1E1B4B),
+                              ]
+                            : [
+                                const Color(0xFF818CF8),
+                                const Color(0xFF4F46E5),
+                                const Color(0xFF312E81),
+                              ];
 
     final glowColor = widget.isConnecting
         ? const Color(0xFF4895EF)
@@ -139,221 +178,251 @@ class _AnimatedGlassOrbState extends State<AnimatedGlassOrb>
                     ? const Color(0xFF00F5D4)
                     : widget.isConnected
                         ? const Color(0xFF00B4D8)
-                        : Colors.white24;
+                        : const Color(0xFF6366F1);
 
     final orbSize = widget.size;
-    final containerSize = orbSize + 90.0;
+    final containerSize = orbSize + 76.0;
 
-    return Center(
-      child: SizedBox(
-        width: containerSize,
-        height: containerSize,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            // Outward expanding ripple waves when active
-            if (active) ...[
-              _buildRippleRing(0.0, glowColor, orbSize),
-              _buildRippleRing(0.33, glowColor, orbSize),
-              _buildRippleRing(0.66, glowColor, orbSize),
-            ],
-
-            // Ambient background glow halo
-            AnimatedBuilder(
-              animation: _pulseController,
-              builder: (context, _) {
-                final pulse = 0.85 + (_pulseController.value * 0.3);
-                return Container(
-                  width: orbSize * pulse,
-                  height: orbSize * pulse,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color:
-                            glowColor.withValues(alpha: active ? 0.45 : 0.12),
-                        blurRadius: active ? 48 : 20,
-                        spreadRadius: active ? 12 : 2,
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-
-            // Glassmorphic Orb Body
-            GestureDetector(
-              onTap: widget.onTap,
-              child: AnimatedBuilder(
+    return Semantics(
+      button: true,
+      liveRegion: true,
+      label: _semanticsLabel,
+      child: Center(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutBack,
+          width: containerSize,
+          height: containerSize,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (active) ...[
+                _buildRippleRing(0.0, glowColor, orbSize),
+                _buildRippleRing(0.33, glowColor, orbSize),
+                _buildRippleRing(0.66, glowColor, orbSize),
+              ],
+              AnimatedBuilder(
                 animation: _pulseController,
                 builder: (context, _) {
-                  final scale =
-                      active ? 1.0 + (_pulseController.value * 0.06) : 1.0;
-                  return Transform.scale(
-                    scale: scale,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(orbSize / 2),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 350),
-                          curve: Curves.easeInOut,
-                          width: orbSize,
-                          height: orbSize,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: RadialGradient(
-                              center: const Alignment(-0.35, -0.45),
-                              radius: 0.95,
-                              colors: [
-                                Colors.white.withValues(
-                                    alpha: 0.45), // Specular light highlight
-                                ...orbColors
-                                    .map((c) => c.withValues(alpha: 0.7)),
-                                const Color(0xFF0A0C12).withValues(alpha: 0.85),
-                              ],
-                              stops: const [0.0, 0.2, 0.5, 0.8, 1.0],
-                            ),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.35),
-                              width: 1.8,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.4),
-                                blurRadius: 20,
-                                offset: const Offset(0, 10),
-                              ),
-                            ],
+                  final pulse = 0.86 + (_pulseController.value * 0.26);
+                  return Container(
+                    width: orbSize * pulse,
+                    height: orbSize * pulse,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: glowColor.withValues(
+                            alpha: active ? 0.42 : (isDark ? 0.22 : 0.28),
                           ),
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              // Internal orbiting shimmer highlight
-                              AnimatedBuilder(
-                                animation: _rotationController,
-                                builder: (context, _) {
-                                  return Transform.rotate(
-                                    angle:
-                                        _rotationController.value * 2 * math.pi,
-                                    child: Align(
-                                      alignment: Alignment.topRight,
-                                      child: Container(
-                                        width: orbSize * 0.3,
-                                        height: orbSize * 0.3,
-                                        margin: EdgeInsets.all(orbSize * 0.1),
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          gradient: RadialGradient(
-                                            colors: [
-                                              Colors.white
-                                                  .withValues(alpha: 0.5),
-                                              Colors.white
-                                                  .withValues(alpha: 0.0),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-
-                              // Central status icon or spinner
-                              if (widget.isConnecting)
-                                SizedBox(
-                                  width: orbSize * 0.28,
-                                  height: orbSize * 0.28,
-                                  child: const CircularProgressIndicator(
-                                    color: Colors.white,
-                                    strokeWidth: 3.0,
-                                  ),
-                                )
-                              else if (widget.isThinking)
-                                Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.auto_awesome,
-                                      size: orbSize * 0.26,
-                                      color: Colors.white,
-                                      shadows: [
-                                        Shadow(
-                                          color: glowColor,
-                                          blurRadius: 16,
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    AnimatedVoiceVisualizer(
-                                      isActive: true,
-                                      color: glowColor,
-                                      height: 12,
-                                    ),
-                                  ],
-                                )
-                              else if (widget.isSpeaking)
-                                Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.volume_up_rounded,
-                                      size: orbSize * 0.28,
-                                      color: Colors.white,
-                                      shadows: [
-                                        Shadow(
-                                          color: glowColor,
-                                          blurRadius: 16,
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    AnimatedVoiceVisualizer(
-                                      isActive: true,
-                                      color: glowColor,
-                                      height: 14,
-                                    ),
-                                  ],
-                                )
-                              else
-                                Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      active
-                                          ? Icons.graphic_eq
-                                          : Icons.mic_none,
-                                      size: orbSize * 0.28,
-                                      color: Colors.white,
-                                      shadows: [
-                                        Shadow(
-                                          color: glowColor,
-                                          blurRadius: 12,
-                                        ),
-                                      ],
-                                    ),
-                                    if (active) ...[
-                                      const SizedBox(height: 4),
-                                      AnimatedVoiceVisualizer(
-                                        isActive: active,
-                                        color: glowColor,
-                                        height: 12,
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                            ],
-                          ),
+                          blurRadius: active ? 44 : 26,
+                          spreadRadius: active ? 10 : 3,
                         ),
-                      ),
+                      ],
                     ),
                   );
                 },
               ),
-            ),
-          ],
+              MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  onTap: () {
+                    HapticFeedback.mediumImpact();
+                    widget.onTap();
+                  },
+                  child: AnimatedBuilder(
+                    animation: _pulseController,
+                    builder: (context, _) {
+                      final scale =
+                          active ? 1.0 + (_pulseController.value * 0.055) : 1.0;
+                      return Transform.scale(
+                        scale: scale,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(orbSize / 2),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 320),
+                              curve: Curves.easeOutCubic,
+                              width: orbSize,
+                              height: orbSize,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: RadialGradient(
+                                  center: const Alignment(-0.35, -0.45),
+                                  radius: 0.95,
+                                  colors: [
+                                    Colors.white.withValues(alpha: 0.52),
+                                    ...orbColors.map(
+                                      (c) => c.withValues(alpha: 0.78),
+                                    ),
+                                    (isDark
+                                            ? const Color(0xFF0A0C12)
+                                            : const Color(0xFF1E1B4B))
+                                        .withValues(alpha: 0.86),
+                                  ],
+                                  stops: const [0.0, 0.2, 0.5, 0.8, 1.0],
+                                ),
+                                border: Border.all(
+                                  color: Colors.white.withValues(
+                                    alpha: isDark ? 0.36 : 0.65,
+                                  ),
+                                  width: 1.8,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: (isDark
+                                            ? Colors.black
+                                            : const Color(0xFF312E81))
+                                        .withValues(
+                                      alpha: isDark ? 0.38 : 0.24,
+                                    ),
+                                    blurRadius: 20,
+                                    offset: const Offset(0, 10),
+                                  ),
+                                ],
+                              ),
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  AnimatedBuilder(
+                                    animation: _rotationController,
+                                    builder: (context, _) {
+                                      return Transform.rotate(
+                                        angle: _rotationController.value *
+                                            2 *
+                                            math.pi,
+                                        child: Align(
+                                          alignment: Alignment.topRight,
+                                          child: Container(
+                                            width: orbSize * 0.3,
+                                            height: orbSize * 0.3,
+                                            margin: EdgeInsets.all(
+                                              orbSize * 0.1,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              gradient: RadialGradient(
+                                                colors: [
+                                                  Colors.white
+                                                      .withValues(alpha: 0.5),
+                                                  Colors.white
+                                                      .withValues(alpha: 0.0),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  _buildOrbCenterIcon(
+                                    orbSize: orbSize,
+                                    active: active,
+                                    glowColor: glowColor,
+                                    isCupertino: isCupertino,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _buildOrbCenterIcon({
+    required double orbSize,
+    required bool active,
+    required Color glowColor,
+    required bool isCupertino,
+  }) {
+    if (widget.isConnecting) {
+      return SizedBox(
+        width: orbSize * 0.28,
+        height: orbSize * 0.28,
+        child: isCupertino
+            ? const CupertinoActivityIndicator(
+                color: Colors.white,
+                radius: 14,
+              )
+            : const CircularProgressIndicator(
+                color: Colors.white,
+                strokeWidth: 3.0,
+              ),
+      );
+    }
+
+    if (widget.isThinking) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isCupertino ? CupertinoIcons.sparkles : Icons.auto_awesome,
+            size: orbSize * 0.26,
+            color: Colors.white,
+            shadows: [Shadow(color: glowColor, blurRadius: 16)],
+          ),
+          const SizedBox(height: 4),
+          AnimatedVoiceVisualizer(
+            isActive: true,
+            color: glowColor,
+            height: 12,
+          ),
+        ],
+      );
+    }
+
+    if (widget.isSpeaking) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isCupertino
+                ? CupertinoIcons.speaker_2_fill
+                : Icons.volume_up_rounded,
+            size: orbSize * 0.28,
+            color: Colors.white,
+            shadows: [Shadow(color: glowColor, blurRadius: 16)],
+          ),
+          const SizedBox(height: 4),
+          AnimatedVoiceVisualizer(
+            isActive: true,
+            color: glowColor,
+            height: 14,
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          active
+              ? (isCupertino ? CupertinoIcons.waveform : Icons.graphic_eq)
+              : (isCupertino ? CupertinoIcons.mic : Icons.mic_none_rounded),
+          size: orbSize * 0.28,
+          color: Colors.white,
+          shadows: [Shadow(color: glowColor, blurRadius: 12)],
+        ),
+        if (active) ...[
+          const SizedBox(height: 4),
+          AnimatedVoiceVisualizer(
+            isActive: active,
+            color: glowColor,
+            height: 12,
+          ),
+        ],
+      ],
     );
   }
 
@@ -362,8 +431,8 @@ class _AnimatedGlassOrbState extends State<AnimatedGlassOrb>
       animation: _rippleController,
       builder: (context, _) {
         final progress = (_rippleController.value + delay) % 1.0;
-        final size = baseSize + (progress * 70.0);
-        final opacity = (1.0 - progress).clamp(0.0, 1.0) * 0.45;
+        final size = baseSize + (progress * 64.0);
+        final opacity = (1.0 - progress).clamp(0.0, 1.0) * 0.42;
 
         return Container(
           width: size,

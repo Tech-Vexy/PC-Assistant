@@ -6,6 +6,7 @@ import 'core/database/local_database.dart';
 import 'core/security/key_vault.dart';
 import 'core/security/sensitive_app_guard.dart';
 import 'features/ui/screens/home_screen.dart';
+import 'features/ui/theme/zen_theme.dart';
 import 'firebase_options.dart';
 
 void main() async {
@@ -72,20 +73,9 @@ class DeviceAssistantApp extends StatelessWidget {
     return MaterialApp(
       title: 'Zen',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        colorSchemeSeed: Colors.indigo,
-        scaffoldBackgroundColor: const Color(0xFF12141A),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF181B22),
-          elevation: 0,
-        ),
-        cardTheme: const CardThemeData(
-          color: Color(0xFF1E222B),
-          elevation: 1,
-        ),
-      ),
+      themeMode: ThemeMode.system,
+      theme: ZenTheme.light(),
+      darkTheme: ZenTheme.dark(),
       home: HomeScreen(
         keyVault: keyVault,
         database: database,

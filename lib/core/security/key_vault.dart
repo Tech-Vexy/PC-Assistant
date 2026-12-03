@@ -1,7 +1,7 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:crypto/crypto.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Secure hardware-backed vault for sensitive credentials and keys.
@@ -10,28 +10,30 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 class KeyVault {
   static const _geminiKey = 'KEY_GEMINI_API';
   static const _geminiModelKey = 'KEY_GEMINI_MODEL';
+  static const _geminiAgentModelKey = 'KEY_GEMINI_AGENT_MODEL';
+  static const _geminiFlashModelKey = 'KEY_GEMINI_FLASH_MODEL';
+  static const _hybridInferenceModeKey = 'KEY_HYBRID_INFERENCE_MODE';
   static const _geminiEndpointKey = 'KEY_GEMINI_ENDPOINT';
-  static const _gcpProjectIdKey = 'KEY_GCP_PROJECT_ID';
-  static const _gcpLocationKey = 'KEY_GCP_LOCATION';
-  static const _adcJsonKey = 'KEY_ADC_CREDENTIALS_JSON';
-  static const _authModeKey = 'KEY_AUTH_MODE';
   static const _activeProviderKey = 'KEY_ACTIVE_PROVIDER';
-  static const _nebiusKey = 'KEY_NEBIUS_API';
-  static const _nebiusEndpointKey = 'KEY_NEBIUS_ENDPOINT';
-  static const _nebiusSuperEndpointKey = 'KEY_NEBIUS_SUPER_ENDPOINT';
-  static const _nebiusNanoEndpointKey = 'KEY_NEBIUS_NANO_ENDPOINT';
-  static const _nebiusSuperModelKey = 'KEY_NEBIUS_SUPER_MODEL';
-  static const _nebiusNanoModelKey = 'KEY_NEBIUS_NANO_MODEL';
+  static const _openRouterKey = 'KEY_OPENROUTER_API';
+  static const _openRouterModelKey = 'KEY_OPENROUTER_MODEL';
+  static const _nvidiaNimKey = 'KEY_NVIDIA_NIM_API';
+  static const _nvidiaNimModelKey = 'KEY_NVIDIA_NIM_MODEL';
+  static const _firebaseVertexLocationKey = 'KEY_FIREBASE_VERTEX_LOCATION';
   static const _dbPassphraseKey = 'KEY_DB_PASSPHRASE';
   static const _pcServerUrlKey = 'KEY_PC_SERVER_URL';
+  static const _pcRelayUrlKey = 'KEY_PC_RELAY_URL';
+  static const _pcSigningSecretKey = 'KEY_PC_SIGNING_SECRET';
   static const _hotwordEnabledKey = 'KEY_HOTWORD_ENABLED';
   static const _hotwordPhraseKey = 'KEY_HOTWORD_PHRASE';
+  static const _voiceThoughtsEnabledKey = 'KEY_VOICE_THOUGHTS_ENABLED';
+  static const _assistantUnlockEnabledKey = 'KEY_ASSISTANT_UNLOCK_ENABLED';
 
   final FlutterSecureStorage _storage;
 
   /// When true, env-variable and --dart-define fallbacks are skipped.
-  /// Set this in unit tests to prevent ambient CI env vars (NEBIUS_API_KEY,
-  /// GEMINI_API_KEY, GCP_ADC_JSON) from leaking into hasRequiredKeys() assertions.
+  /// Set this in unit tests to prevent ambient CI env vars (`GEMINI_API_KEY`)
+  /// from leaking into `hasRequiredKeys()` assertions.
   final bool skipEnvFallback;
 
   KeyVault({FlutterSecureStorage? storage, this.skipEnvFallback = false})
@@ -49,6 +51,33 @@ class KeyVault {
       return custom;
     }
     return 'http://127.0.0.1:3000';
+  }
+
+  /// Saves an optional off-LAN WebSocket Relay URL (e.g. wss://relay.example/ws)
+  Future<void> setPcRelayUrl(String url) async {
+    await _storage.write(key: _pcRelayUrlKey, value: url.trim());
+  }
+
+  /// Retrieves the optional off-LAN WebSocket Relay URL
+  Future<String?> getPcRelayUrl() async {
+    final custom = await _storage.read(key: _pcRelayUrlKey);
+    if (custom != null && custom.trim().isNotEmpty) {
+      return custom.trim();
+    }
+    return null;
+  }
+
+  /// Retrieves or creates a 256-bit HMAC-SHA256 signing key for E2E-signed
+  /// off-LAN PC Bridge relay envelopes.
+  Future<String> getOrCreatePcBridgeSigningSecret() async {
+    var secret = await _storage.read(key: _pcSigningSecretKey);
+    if (secret == null || secret.isEmpty) {
+      final random = Random.secure();
+      final bytes = List<int>.generate(32, (_) => random.nextInt(256));
+      secret = sha256.convert(bytes).toString();
+      await _storage.write(key: _pcSigningSecretKey, value: secret);
+    }
+    return secret;
   }
 
   /// Saves the Google Gemini API Key
@@ -77,147 +106,218 @@ class KeyVault {
     return null;
   }
 
-  /// Saves the Gemini Model identifier (default: gemini-3.8-flash)
+  /// Saves the Gemini Live Model identifier (default: gemini-3.8-live)
   Future<void> setGeminiModel(String model) async {
     await _storage.write(key: _geminiModelKey, value: model.trim());
   }
 
-  /// Retrieves the Gemini Model identifier (default: gemini-3.8-live)
+  /// Retrieves the Gemini Live Model identifier (default: gemini-3.8-live)
   Future<String> getGeminiModel() async {
     final custom = await _storage.read(key: _geminiModelKey);
     if (custom != null && custom.isNotEmpty) {
+      final lower = custom.trim().toLowerCase();
+      if (lower.startsWith('gemini-1.') || lower.startsWith('gemini-2.')) {
+        return 'gemini-3.8-live';
+      }
       return custom;
     }
     return 'gemini-3.8-live';
   }
 
-  /// Saves the Google Cloud Serverless inference endpoint / host
+  /// Saves the primary Gemini 4 Agentic Model identifier
+  /// (default: gemini-4-hydrogen)
+  Future<void> setGeminiAgentModel(String model) async {
+    await _storage.write(key: _geminiAgentModelKey, value: model.trim());
+  }
+
+  /// Retrieves the primary Gemini 4 Agentic Model identifier
+  /// (default: gemini-4-hydrogen). Automatically upgrades deprecated 2.x IDs.
+  Future<String> getGeminiAgentModel() async {
+    final custom = await _storage.read(key: _geminiAgentModelKey);
+    if (custom != null && custom.isNotEmpty) {
+      final lower = custom.trim().toLowerCase();
+      if (lower.startsWith('gemini-1.') || lower.startsWith('gemini-2.')) {
+        return 'gemini-4-hydrogen';
+      }
+      return custom;
+    }
+    return 'gemini-4-hydrogen';
+  }
+
+  /// Saves the Gemini Flash Model identifier for fast Hybrid Inference
+  /// (default: gemini-3.8-flash)
+  Future<void> setGeminiFlashModel(String model) async {
+    await _storage.write(key: _geminiFlashModelKey, value: model.trim());
+  }
+
+  /// Retrieves the Gemini Flash Model identifier (default: gemini-3.8-flash).
+  /// Automatically upgrades deprecated 2.x IDs.
+  Future<String> getGeminiFlashModel() async {
+    final custom = await _storage.read(key: _geminiFlashModelKey);
+    if (custom != null && custom.isNotEmpty) {
+      final lower = custom.trim().toLowerCase();
+      if (lower.startsWith('gemini-1.') || lower.startsWith('gemini-2.')) {
+        return 'gemini-3.8-flash';
+      }
+      return custom;
+    }
+    return 'gemini-3.8-flash';
+  }
+
+  /// Saves the Hybrid Inference mode (`prefer_on_device`, `prefer_in_cloud`,
+  /// `only_on_device`, `only_in_cloud`).
+  Future<void> setHybridInferenceMode(String mode) async {
+    await _storage.write(key: _hybridInferenceModeKey, value: mode.trim());
+  }
+
+  /// Retrieves the Hybrid Inference mode (default: `prefer_on_device` so
+  /// Gemini Nano is preferred on-device when available).
+  Future<String> getHybridInferenceMode() async {
+    final custom = await _storage.read(key: _hybridInferenceModeKey);
+    if (custom != null && custom.isNotEmpty) {
+      return custom;
+    }
+    return 'prefer_on_device';
+  }
+
+  /// Saves the Gemini serverless inference endpoint / host
   Future<void> setGeminiEndpoint(String endpoint) async {
     await _storage.write(key: _geminiEndpointKey, value: endpoint.trim());
   }
 
-  /// Retrieves the Google Cloud Serverless inference endpoint / host
-  /// (defaults to Vertex AI if using ADC, otherwise generativelanguage.googleapis.com)
+  /// Retrieves the Gemini serverless inference endpoint / host
+  /// (defaults to generativelanguage.googleapis.com)
   Future<String> getGeminiEndpoint() async {
     final custom = await _storage.read(key: _geminiEndpointKey);
     if (custom != null && custom.isNotEmpty) {
       return custom;
     }
     try {
-      final env = Platform.environment['GEMINI_ENDPOINT'] ??
-          Platform.environment['GCP_ENDPOINT'];
+      final env = Platform.environment['GEMINI_ENDPOINT'];
       if (env != null && env.isNotEmpty) return env;
     } catch (_) {}
     const defineVal = String.fromEnvironment('GEMINI_ENDPOINT');
     if (defineVal.isNotEmpty) return defineVal;
-    const defineValGcp = String.fromEnvironment('GCP_ENDPOINT');
-    if (defineValGcp.isNotEmpty) return defineValGcp;
-
-    final isAdc = await isUsingAdc();
-    if (isAdc) {
-      final loc = await getGcpLocation();
-      return '$loc-aiplatform.googleapis.com';
-    }
     return 'generativelanguage.googleapis.com';
   }
 
-  /// Saves the Google Cloud Project ID for Vertex AI serverless inference
-  Future<void> setGcpProjectId(String id) async {
-    await _storage.write(key: _gcpProjectIdKey, value: id.trim());
+  /// Saves the OpenRouter BYOK API key
+  Future<void> setOpenRouterApiKey(String key) async {
+    await _storage.write(key: _openRouterKey, value: key.trim());
   }
 
-  /// Retrieves the Google Cloud Project ID (default: tafiti-ai-508523 or custom)
-  Future<String> getGcpProjectId() async {
-    final custom = await _storage.read(key: _gcpProjectIdKey);
-    if (custom != null && custom.isNotEmpty) {
-      return custom;
-    }
-    try {
-      final env = Platform.environment['GOOGLE_CLOUD_PROJECT'] ??
-          Platform.environment['GCLOUD_PROJECT'] ??
-          Platform.environment['GCP_PROJECT_ID'];
-      if (env != null && env.isNotEmpty) return env;
-    } catch (_) {}
-    const defineVal = String.fromEnvironment('GCP_PROJECT_ID');
-    if (defineVal.isNotEmpty) return defineVal;
-    const defineValGcloud = String.fromEnvironment('GOOGLE_CLOUD_PROJECT');
-    if (defineValGcloud.isNotEmpty) return defineValGcloud;
-    return 'tafiti-ai-508523';
-  }
-
-  /// Saves the Google Cloud Region / Location for Vertex AI (e.g. us-central1)
-  Future<void> setGcpLocation(String location) async {
-    await _storage.write(key: _gcpLocationKey, value: location.trim());
-  }
-
-  /// Retrieves the Google Cloud Region / Location (default: us-central1)
-  Future<String> getGcpLocation() async {
-    final custom = await _storage.read(key: _gcpLocationKey);
-    if (custom != null && custom.isNotEmpty) {
-      return custom;
-    }
-    try {
-      final env = Platform.environment['GCP_LOCATION'];
-      if (env != null && env.isNotEmpty) return env;
-    } catch (_) {}
-    const defineVal = String.fromEnvironment('GCP_LOCATION');
-    if (defineVal.isNotEmpty) return defineVal;
-    return 'us-central1';
-  }
-
-  /// Normalizes credentials JSON by trimming and decoding base64 if needed.
-  static String _normalizeJsonString(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.startsWith('{')) {
-      return trimmed;
-    }
-    try {
-      final decoded = utf8.decode(base64Decode(trimmed));
-      if (decoded.trim().startsWith('{')) {
-        return decoded.trim();
-      }
-    } catch (_) {}
-    return trimmed;
-  }
-
-  /// Saves imported ADC or Service Account JSON for Android hardware keystore
-  Future<void> setAdcCredentialsJson(String json) async {
-    await _storage.write(key: _adcJsonKey, value: json.trim());
-  }
-
-  /// Retrieves imported ADC or Service Account JSON
-  Future<String?> getAdcCredentialsJson() async {
-    final stored = await _storage.read(key: _adcJsonKey);
+  /// Retrieves the OpenRouter BYOK API key (env fallback: OPENROUTER_API_KEY)
+  Future<String?> getOpenRouterApiKey() async {
+    final stored = await _storage.read(key: _openRouterKey);
     if (stored != null && stored.isNotEmpty) {
-      return _normalizeJsonString(stored);
+      return stored;
     }
     if (!skipEnvFallback) {
       try {
-        final env = Platform.environment['GCP_ADC_JSON'] ??
-            Platform.environment['GCP_ADC_CREDENTIALS'] ??
-            Platform.environment['GOOGLE_APPLICATION_CREDENTIALS_JSON'];
+        final env = Platform.environment['OPENROUTER_API_KEY'];
         if (env != null && env.isNotEmpty) {
-          return _normalizeJsonString(env);
+          return env;
         }
       } catch (_) {}
-      const defineVal = String.fromEnvironment('GCP_ADC_JSON');
+      const defineVal = String.fromEnvironment('OPENROUTER_API_KEY');
       if (defineVal.isNotEmpty) {
-        return _normalizeJsonString(defineVal);
-      }
-      const defineCreds = String.fromEnvironment('GCP_ADC_CREDENTIALS');
-      if (defineCreds.isNotEmpty) {
-        return _normalizeJsonString(defineCreds);
+        return defineVal;
       }
     }
     return null;
   }
 
-  /// Saves the active AI model provider ('role_based', 'nebius', 'google', or 'auto')
+  /// Saves the selected OpenRouter model ID (e.g. 'deepseek/deepseek-chat')
+  Future<void> setOpenRouterModel(String model) async {
+    await _storage.write(key: _openRouterModelKey, value: model.trim());
+  }
+
+  /// Retrieves the selected OpenRouter model ID (null when unselected)
+  Future<String?> getOpenRouterModel() async {
+    final val = await _storage.read(key: _openRouterModelKey);
+    if (val != null && val.trim().isNotEmpty) return val.trim();
+    return null;
+  }
+
+  /// Saves the NVIDIA NIM BYOK API key
+  Future<void> setNvidiaNimApiKey(String key) async {
+    await _storage.write(key: _nvidiaNimKey, value: key.trim());
+  }
+
+  /// Retrieves the NVIDIA NIM BYOK API key
+  /// (env fallbacks: NVIDIA_API_KEY, NIM_API_KEY)
+  Future<String?> getNvidiaNimApiKey() async {
+    final stored = await _storage.read(key: _nvidiaNimKey);
+    if (stored != null && stored.isNotEmpty) {
+      return stored;
+    }
+    if (!skipEnvFallback) {
+      try {
+        final env = Platform.environment['NVIDIA_API_KEY'] ??
+            Platform.environment['NIM_API_KEY'];
+        if (env != null && env.isNotEmpty) {
+          return env;
+        }
+      } catch (_) {}
+      const defineVal = String.fromEnvironment('NVIDIA_API_KEY');
+      if (defineVal.isNotEmpty) {
+        return defineVal;
+      }
+      const defineAlt = String.fromEnvironment('NIM_API_KEY');
+      if (defineAlt.isNotEmpty) {
+        return defineAlt;
+      }
+    }
+    return null;
+  }
+
+  /// Saves the selected NVIDIA NIM model ID (e.g. 'meta/llama-3.1-70b-instruct')
+  Future<void> setNvidiaNimModel(String model) async {
+    await _storage.write(key: _nvidiaNimModelKey, value: model.trim());
+  }
+
+  /// Retrieves the selected NVIDIA NIM model ID (null when unselected)
+  Future<String?> getNvidiaNimModel() async {
+    final val = await _storage.read(key: _nvidiaNimModelKey);
+    if (val != null && val.trim().isNotEmpty) return val.trim();
+    return null;
+  }
+
+  /// Saves the Vertex AI location used for Firebase AI Logic Live/REST
+  /// calls (e.g. 'us-central1'). Empty string selects the default
+  /// Google AI backend instead of Vertex AI.
+  Future<void> setFirebaseVertexLocation(String location) async {
+    await _storage.write(
+      key: _firebaseVertexLocationKey,
+      value: location.trim(),
+    );
+  }
+
+  /// Retrieves the configured Vertex AI location (null/empty = Google AI
+  /// backend). Env fallback: FIREBASE_VERTEX_LOCATION.
+  Future<String?> getFirebaseVertexLocation() async {
+    final val = await _storage.read(key: _firebaseVertexLocationKey);
+    if (val != null && val.trim().isNotEmpty) return val.trim();
+    if (!skipEnvFallback) {
+      try {
+        final env = Platform.environment['FIREBASE_VERTEX_LOCATION'];
+        if (env != null && env.isNotEmpty) return env;
+      } catch (_) {}
+      const defineVal = String.fromEnvironment('FIREBASE_VERTEX_LOCATION');
+      if (defineVal.isNotEmpty) return defineVal;
+    }
+    return null;
+  }
+
+  /// Saves the active AI model provider
+  /// ('hybrid', 'firebase_ai', 'google', 'openrouter', or 'nvidia_nim')
   Future<void> setActiveProvider(String provider) async {
     await _storage.write(key: _activeProviderKey, value: provider.trim());
   }
 
-  /// Retrieves the active AI model provider (defaults to 'role_based': Google for Computer Use only, Nebius for everything else)
+  /// Retrieves the active AI model provider
+  /// ('hybrid', 'firebase_ai', 'google', 'openrouter', or 'nvidia_nim';
+  /// defaults to 'hybrid')
   Future<String> getActiveProvider() async {
     final val = await _storage.read(key: _activeProviderKey);
     if (val != null && val.isNotEmpty) return val;
@@ -229,140 +329,7 @@ class KeyVault {
     const defineVal = String.fromEnvironment('ACTIVE_LLM_PROVIDER');
     if (defineVal.isNotEmpty) return defineVal;
 
-    return 'role_based';
-  }
-
-  /// Saves authentication mode ('adc' or 'api_key')
-  Future<void> setAuthMode(String mode) async {
-    await _storage.write(key: _authModeKey, value: mode.trim());
-  }
-
-  /// Retrieves authentication mode (defaults to 'adc')
-  Future<String> getAuthMode() async {
-    final val = await _storage.read(key: _authModeKey);
-    if (val != null && val.isNotEmpty) return val;
-    try {
-      final env = Platform.environment['AUTH_MODE'];
-      if (env != null && env.isNotEmpty) return env;
-    } catch (_) {}
-    const defineVal = String.fromEnvironment('AUTH_MODE');
-    if (defineVal.isNotEmpty) return defineVal;
-    return 'adc';
-  }
-
-  /// Checks if assistant is configured to use Google Cloud Application Default Credentials (ADC)
-  Future<bool> isUsingAdc() async {
-    final mode = await getAuthMode();
-    return mode == 'adc';
-  }
-
-  /// Saves the Nebius Token Factory API Key
-  Future<void> setNebiusApiKey(String key) async {
-    await _storage.write(key: _nebiusKey, value: key.trim());
-  }
-
-  /// Retrieves the Nebius Token Factory API Key
-  Future<String?> getNebiusApiKey() async {
-    final stored = await _storage.read(key: _nebiusKey);
-    if (stored != null && stored.isNotEmpty) {
-      return stored;
-    }
-    if (!skipEnvFallback) {
-      try {
-        final env = Platform.environment['NEBIUS_API_KEY'];
-        if (env != null && env.isNotEmpty) {
-          return env;
-        }
-      } catch (_) {}
-      const defineVal = String.fromEnvironment('NEBIUS_API_KEY');
-      if (defineVal.isNotEmpty) {
-        return defineVal;
-      }
-    }
-    return null;
-  }
-
-  /// Saves the Nebius Token Factory API Base Endpoint
-  Future<void> setNebiusEndpoint(String endpoint) async {
-    await _storage.write(key: _nebiusEndpointKey, value: endpoint.trim());
-  }
-
-  /// Retrieves the Nebius endpoint (defaults to region-agnostic Token Factory endpoint)
-  Future<String> getNebiusEndpoint() async {
-    final custom = await _storage.read(key: _nebiusEndpointKey);
-    if (custom != null && custom.isNotEmpty) {
-      return custom;
-    }
-    return 'https://api.tokenfactory.nebius.com/v1';
-  }
-
-  /// Alias for getNebiusEndpoint()
-  Future<String> getNebiusBaseEndpoint() => getNebiusEndpoint();
-
-  /// Saves the dedicated endpoint for Complex Tasks (Nemotron 3.5 Super VL)
-  Future<void> setNebiusSuperEndpoint(String endpoint) async {
-    await _storage.write(key: _nebiusSuperEndpointKey, value: endpoint.trim());
-  }
-
-  /// Retrieves the dedicated endpoint for Complex Tasks (Nemotron 3.5 Super VL)
-  Future<String> getNebiusSuperEndpoint() async {
-    final custom = await _storage.read(key: _nebiusSuperEndpointKey);
-    if (custom != null && custom.isNotEmpty) {
-      return custom;
-    }
-    return getNebiusEndpoint();
-  }
-
-  /// Alias for getNebiusSuperEndpoint()
-  Future<String> getNebiusSuperVlEndpoint() => getNebiusSuperEndpoint();
-
-  /// Saves the dedicated endpoint for Simple Tasks (Nemotron 3 Nano 30B)
-  Future<void> setNebiusNanoEndpoint(String endpoint) async {
-    await _storage.write(key: _nebiusNanoEndpointKey, value: endpoint.trim());
-  }
-
-  /// Retrieves the dedicated endpoint for Simple Tasks (Nemotron 3 Nano 30B)
-  Future<String> getNebiusNanoEndpoint() async {
-    final custom = await _storage.read(key: _nebiusNanoEndpointKey);
-    if (custom != null && custom.isNotEmpty) {
-      return custom;
-    }
-    return getNebiusEndpoint();
-  }
-
-  /// Saves the model identifier used for complex reasoning tasks (default: nvidia/Nemotron-3.5-Super-VL)
-  Future<void> setNebiusSuperModel(String model) async {
-    await _storage.write(key: _nebiusSuperModelKey, value: model.trim());
-  }
-
-  /// Retrieves the model identifier for complex reasoning tasks
-  Future<String> getNebiusSuperModel() async {
-    final custom = await _storage.read(key: _nebiusSuperModelKey);
-    if (custom != null &&
-        custom.isNotEmpty &&
-        custom != 'nvidia/nemotron-3-super-vl') {
-      return custom;
-    }
-    return 'nvidia/Nemotron-3.5-Super-VL';
-  }
-
-  /// Alias for getNebiusSuperModel()
-  Future<String> getNebiusSuperVlModel() => getNebiusSuperModel();
-
-  /// Saves the model identifier used for simple/fast tasks (default: nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B)
-  Future<void> setNebiusNanoModel(String model) async {
-    await _storage.write(key: _nebiusNanoModelKey, value: model.trim());
-  }
-
-  /// Retrieves the model identifier for simple/fast tasks
-  Future<String> getNebiusNanoModel() async {
-    final custom = await _storage.read(key: _nebiusNanoModelKey);
-    if (custom != null &&
-        custom.isNotEmpty &&
-        custom != 'nvidia/nemotron-3-nano') {
-      return custom;
-    }
-    return 'nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B';
+    return 'hybrid';
   }
 
   /// Retrieves or generates a persistent 256-bit passphrase for local DB encryption
@@ -377,27 +344,32 @@ class KeyVault {
     return pass;
   }
 
-  /// Checks if all necessary keys have been configured for the active model provider
+  /// Checks if the selected provider's credentials are configured.
   Future<bool> hasRequiredKeys() async {
     final provider = await getActiveProvider();
-    final nebius = await getNebiusApiKey();
     final gemini = await getGeminiApiKey();
-    final adc = await getAdcCredentialsJson();
-    final isAdc = await isUsingAdc();
 
-    if (provider == 'role_based') {
-      // Role-based: Nebius Token Factory powers everything else, so Nebius is required
-      return nebius != null && nebius.isNotEmpty;
-    } else if (provider == 'nebius') {
-      return nebius != null && nebius.isNotEmpty;
-    } else if (provider == 'google') {
-      return (gemini != null && gemini.isNotEmpty) || (isAdc && adc != null);
-    } else {
-      // 'auto' mode: valid if either provider has keys configured
-      return (nebius != null && nebius.isNotEmpty) ||
-          (gemini != null && gemini.isNotEmpty) ||
-          (isAdc && adc != null);
+    if (provider == 'google') {
+      return gemini != null && gemini.isNotEmpty;
     }
+
+    if (provider == 'openrouter') {
+      final key = await getOpenRouterApiKey();
+      final model = await getOpenRouterModel();
+      return key != null && key.isNotEmpty && model != null && model.isNotEmpty;
+    }
+
+    if (provider == 'nvidia_nim') {
+      final key = await getNvidiaNimApiKey();
+      final model = await getNvidiaNimModel();
+      return key != null && key.isNotEmpty && model != null && model.isNotEmpty;
+    }
+
+    var firebaseReady = false;
+    try {
+      firebaseReady = Firebase.apps.isNotEmpty;
+    } catch (_) {}
+    return firebaseReady || (gemini != null && gemini.isNotEmpty);
   }
 
   /// Saves whether continuous background hotword detection is enabled
@@ -422,6 +394,39 @@ class KeyVault {
     final val = await _storage.read(key: _hotwordPhraseKey);
     if (val != null && val.isNotEmpty) return val;
     return 'hey assistant';
+  }
+
+  /// Saves whether Gemini Live should voice agent Chain-of-Thought beats
+  /// while `gemini-4-hydrogen` / `gemini-3.8-flash` reason or operate UI.
+  Future<void> setVoiceThoughtsEnabled(bool enabled) async {
+    await _storage.write(
+      key: _voiceThoughtsEnabledKey,
+      value: enabled ? 'true' : 'false',
+    );
+  }
+
+  /// Retrieves whether audible Chain-of-Thought narration is enabled
+  /// (defaults to `true`).
+  Future<bool> isVoiceThoughtsEnabled() async {
+    final val = await _storage.read(key: _voiceThoughtsEnabledKey);
+    if (val == null || val.isEmpty) return true;
+    return val == 'true';
+  }
+
+  /// Saves whether assistant-initiated OS Keyguard unlock prompts are allowed.
+  Future<void> setAssistantUnlockEnabled(bool enabled) async {
+    await _storage.write(
+      key: _assistantUnlockEnabledKey,
+      value: enabled ? 'true' : 'false',
+    );
+  }
+
+  /// Retrieves whether assistant-initiated OS Keyguard unlock prompts are
+  /// allowed (defaults to `true`, still gated by OS Biometric/Extend Unlock).
+  Future<bool> isAssistantUnlockEnabled() async {
+    final val = await _storage.read(key: _assistantUnlockEnabledKey);
+    if (val == null || val.isEmpty) return true;
+    return val == 'true';
   }
 
   /// Clears all stored credentials

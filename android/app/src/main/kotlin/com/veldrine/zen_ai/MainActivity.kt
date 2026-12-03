@@ -12,25 +12,50 @@ import android.speech.tts.UtteranceProgressListener
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import com.veldrine.zen_ai.controllers.AccessibilityBridgeController
+import com.veldrine.zen_ai.controllers.DeviceOperationsBridgeController
+import com.veldrine.zen_ai.controllers.TelephonyBridgeController
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        var deviceEventsApi: DeviceEventsFlutterApi? = null
+            private set
+    }
+
     private val CHANNEL = "com.veldrine.zen_ai/bridge"
     private var methodChannel: MethodChannel? = null
     private var hotwordDetector: HotwordDetector? = null
     private var textToSpeech: TextToSpeech? = null
     private var isTtsInitialized: Boolean = false
     private val pendingTtsQueue: MutableList<String> = mutableListOf()
+    private var pendingCredentialCallback: ((Boolean) -> Unit)? = null
+    private val REQUEST_CONFIRM_CREDENTIAL = 4091
+    private var telephonyController: TelephonyBridgeController? = null
+    private var accessibilityController: AccessibilityBridgeController? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        val eventsApi = DeviceEventsFlutterApi(flutterEngine.dartExecutor.binaryMessenger)
+        deviceEventsApi = eventsApi
+
+        telephonyController = TelephonyBridgeController(this)
+        TelephonyHostApi.setUp(flutterEngine.dartExecutor.binaryMessenger, telephonyController)
+
+        accessibilityController = AccessibilityBridgeController(this)
+        AccessibilityHostApi.setUp(flutterEngine.dartExecutor.binaryMessenger, accessibilityController)
+
+        val deviceOpsController = DeviceOperationsBridgeController(this)
+        DeviceOperationsHostApi.setUp(flutterEngine.dartExecutor.binaryMessenger, deviceOpsController)
 
         hotwordDetector = HotwordDetector(
             context = this,
             onHotwordTriggered = { hotword, command ->
                 runOnUiThread {
+                    deviceEventsApi?.onHotwordDetected(HotwordEventDto(hotword = hotword, command = command))
                     methodChannel?.invokeMethod(
                         "onHotwordDetected",
                         mapOf("hotword" to hotword, "command" to command)
@@ -39,6 +64,7 @@ class MainActivity : FlutterActivity() {
             },
             onRmsChangedListener = { rms ->
                 runOnUiThread {
+                    deviceEventsApi?.onAudioRmsChanged(rms.toDouble())
                     methodChannel?.invokeMethod(
                         "onAudioRmsChanged",
                         mapOf("rms" to rms.toDouble())
@@ -47,6 +73,7 @@ class MainActivity : FlutterActivity() {
             },
             onPartialTranscriptListener = { partial ->
                 runOnUiThread {
+                    deviceEventsApi?.onPartialTranscript(partial)
                     methodChannel?.invokeMethod(
                         "onPartialTranscript",
                         mapOf("text" to partial)
@@ -61,79 +88,47 @@ class MainActivity : FlutterActivity() {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "isAccessibilityEnabled" -> {
-                        val isEnabled = isAccessibilityServiceEnabled(context)
-                        result.success(isEnabled)
+                        result.success(accessibilityController?.isAccessibilityEnabled() ?: false)
                     }
 
                     "openAccessibilitySettings" -> {
-                        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                        }
-                        startActivity(intent)
-                        result.success(true)
+                        result.success(accessibilityController?.openAccessibilitySettings() ?: false)
                     }
 
                     "clickByText" -> {
                         val text = call.argument<String>("text") ?: ""
                         val viewId = call.argument<String>("viewId")
-                        val success = AssistantAccessibilityService.instance?.clickByText(text, viewId) ?: false
-                        result.success(success)
+                        result.success(accessibilityController?.clickByText(text, viewId) ?: false)
                     }
 
                     "updateProtectedPackages" -> {
                         val packages = call.argument<List<String>>("packages") ?: emptyList()
-                        AssistantAccessibilityService.instance?.updateCustomProtectedPackages(packages)
+                        accessibilityController?.updateProtectedPackages(packages)
                         result.success(true)
                     }
 
                     "injectTap" -> {
-                        val x = (call.argument<Double>("x") ?: 0.0).toFloat()
-                        val y = (call.argument<Double>("y") ?: 0.0).toFloat()
-                        val dispatched = AssistantAccessibilityService.instance?.injectTap(x, y) { gestureSuccess ->
-                            runOnUiThread { result.success(gestureSuccess) }
-                        } ?: false
-                        if (!dispatched) {
-                            // dispatchGesture returned false — accessibility service unavailable or protected app
-                            result.success(false)
-                        }
-                        // If dispatched == true, result is sent asynchronously from the gesture callback above
+                        val x = call.argument<Double>("x") ?: 0.0
+                        val y = call.argument<Double>("y") ?: 0.0
+                        accessibilityController?.injectTap(TapRequest(x, y)) { res ->
+                            runOnUiThread { result.success(res.getOrDefault(false)) }
+                        } ?: result.success(false)
                     }
 
                     "injectSwipe" -> {
-                        val startX = (call.argument<Double>("startX") ?: 0.0).toFloat()
-                        val startY = (call.argument<Double>("startY") ?: 0.0).toFloat()
-                        val endX = (call.argument<Double>("endX") ?: 0.0).toFloat()
-                        val endY = (call.argument<Double>("endY") ?: 0.0).toFloat()
+                        val startX = call.argument<Double>("startX") ?: 0.0
+                        val startY = call.argument<Double>("startY") ?: 0.0
+                        val endX = call.argument<Double>("endX") ?: 0.0
+                        val endY = call.argument<Double>("endY") ?: 0.0
                         val duration = (call.argument<Int>("durationMs") ?: 300).toLong()
-
-                        val service = AssistantAccessibilityService.instance
-                        if (service == null) {
-                            result.success(false)
-                        } else {
-                            val path = android.graphics.Path().apply {
-                                moveTo(startX, startY)
-                                lineTo(endX, endY)
-                            }
-                            val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, duration)
-                            val gesture = android.accessibilityservice.GestureDescription.Builder().addStroke(stroke).build()
-                            val dispatched = service.dispatchGesture(gesture, object : android.accessibilityservice.AccessibilityService.GestureResultCallback() {
-                                override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) {
-                                    runOnUiThread { result.success(true) }
-                                }
-                                override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) {
-                                    runOnUiThread { result.success(false) }
-                                }
-                            }, null)
-                            if (!dispatched) {
-                                result.success(false)
-                            }
-                        }
+                        accessibilityController?.injectSwipe(SwipeRequest(startX, startY, endX, endY, duration)) { res ->
+                            runOnUiThread { result.success(res.getOrDefault(false)) }
+                        } ?: result.success(false)
                     }
 
                     "performNavigation" -> {
-                        val action = call.argument<Int>("action") ?: 1
-                        val success = AssistantAccessibilityService.instance?.performNavigation(action) ?: false
-                        result.success(success)
+                        val action = (call.argument<Int>("action") ?: 1).toLong()
+                        result.success(accessibilityController?.performNavigation(action) ?: false)
                     }
 
                     "dumpWindowHierarchy" -> {
@@ -255,17 +250,29 @@ class MainActivity : FlutterActivity() {
 
                     "isDeviceAdminActive" -> {
                         val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
-                        val adminComponent = android.content.ComponentName(this@MainActivity, AssistantDeviceAdminReceiver::class.java)
+                        val adminComponent = AssistantDeviceAdminReceiver.getComponentName(this@MainActivity)
                         result.success(dpm.isAdminActive(adminComponent))
                     }
 
+                    "getDeviceAdminStatus" -> {
+                        result.success(queryDeviceAdminSecurityStatus())
+                    }
+
+                    "isDeviceLocked" -> {
+                        val km = getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+                        val locked = km != null && (km.isKeyguardLocked || km.isDeviceLocked)
+                        result.success(locked)
+                    }
+
                     "requestDeviceAdmin" -> {
-                        val adminComponent = android.content.ComponentName(this@MainActivity, AssistantDeviceAdminReceiver::class.java)
+                        val adminComponent = AssistantDeviceAdminReceiver.getComponentName(this@MainActivity)
                         val intent = Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
                             putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
                             putExtra(
                                 android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                "Device Assistant requires administrative elevation to enforce security policies and lock the device."
+                                "Zen uses least-privilege Device Admin to lock the screen on command, " +
+                                    "freeze assistant unlock after failed passcode attempts, and check storage encryption. " +
+                                    "Zen never wipes data or modifies your PIN."
                             )
                             flags = Intent.FLAG_ACTIVITY_NEW_TASK
                         }
@@ -273,15 +280,84 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
 
+                    "revokeDeviceAdmin" -> {
+                        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+                        val adminComponent = AssistantDeviceAdminReceiver.getComponentName(this@MainActivity)
+                        if (!dpm.isAdminActive(adminComponent)) {
+                            result.success(mapOf("status" to "already_inactive", "is_device_admin_active" to false))
+                        } else {
+                            verifyOwnerBiometricOrCredential(
+                                "Confirm your identity to deactivate Zen Security & Lock Guard"
+                            ) { verified ->
+                                if (verified) {
+                                    try {
+                                        dpm.removeActiveAdmin(adminComponent)
+                                        result.success(mapOf("status" to "revoked", "is_device_admin_active" to false))
+                                    } catch (e: Exception) {
+                                        result.success(
+                                            mapOf("status" to "error", "error" to (e.message ?: "Failed to revoke admin"))
+                                        )
+                                    }
+                                } else {
+                                    result.success(
+                                        mapOf(
+                                            "status" to "auth_required",
+                                            "is_device_admin_active" to true,
+                                            "error" to "Owner authentication required to revoke Device Administrator."
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    "setAssistantUnlockEnabled" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        verifyOwnerBiometricOrCredential(
+                            if (enabled) "Confirm your identity to allow Zen OS Keyguard unlock prompts"
+                            else "Confirm your identity to disable Zen OS Keyguard unlock prompts"
+                        ) { verified ->
+                            if (verified) {
+                                AssistantDeviceAdminReceiver.setAssistantUnlockAllowed(this@MainActivity, enabled)
+                                result.success(
+                                    mapOf(
+                                        "status" to "done",
+                                        "assistant_unlock_enabled" to enabled
+                                    )
+                                )
+                            } else {
+                                result.success(
+                                    mapOf(
+                                        "status" to "auth_required",
+                                        "assistant_unlock_enabled" to AssistantDeviceAdminReceiver.isAssistantUnlockAllowed(this@MainActivity),
+                                        "error" to "Owner biometric or device credential confirmation was cancelled."
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    "verifyOwnerCredential" -> {
+                        val reason = call.argument<String>("reason")
+                            ?: "Confirm your identity to continue"
+                        verifyOwnerBiometricOrCredential(reason) { verified ->
+                            result.success(mapOf("status" to if (verified) "verified" else "cancelled", "verified" to verified))
+                        }
+                    }
+
                     "lockDeviceNow" -> {
                         val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
-                        val adminComponent = android.content.ComponentName(this@MainActivity, AssistantDeviceAdminReceiver::class.java)
+                        val adminComponent = AssistantDeviceAdminReceiver.getComponentName(this@MainActivity)
                         if (dpm.isAdminActive(adminComponent)) {
                             dpm.lockNow()
                             result.success(true)
                         } else {
                             result.success(false)
                         }
+                    }
+
+                    "unlockDevice" -> {
+                        performSecureDeviceUnlock(result)
                     }
 
                     "openDefaultAssistantSettings" -> {
@@ -309,6 +385,21 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
 
+                    "isVolumeShortcutEnabled" -> {
+                        result.success(
+                            AssistantAccessibilityService.isVolumeShortcutEnabled(this@MainActivity)
+                        )
+                    }
+
+                    "setVolumeShortcutEnabled" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        AssistantAccessibilityService.setVolumeShortcutEnabled(
+                            this@MainActivity,
+                            enabled
+                        )
+                        result.success(true)
+                    }
+
                     "getActiveNotifications" -> {
                         val list = AssistantNotificationListenerService.getNotificationsList()
                         result.success(list)
@@ -322,6 +413,15 @@ class MainActivity : FlutterActivity() {
                         } else {
                             val replied = AssistantNotificationListenerService.reply(this@MainActivity, key, replyText)
                             result.success(replied)
+                        }
+                    }
+
+                    "dismissNotification" -> {
+                        val key = call.argument<String>("key") ?: ""
+                        if (key.isBlank()) {
+                            result.success(false)
+                        } else {
+                            result.success(AssistantNotificationListenerService.dismissNotification(key))
                         }
                     }
 
@@ -353,24 +453,184 @@ class MainActivity : FlutterActivity() {
                     }
 
                     "takeScreenCapture" -> {
-                        AssistantAccessibilityService.instance?.takeScreenCapture { bytes ->
-                            runOnUiThread {
-                                result.success(bytes)
-                            }
+                        accessibilityController?.takeScreenCapture { res ->
+                            runOnUiThread { result.success(res.getOrNull()) }
                         } ?: result.success(null)
+                    }
+
+                    "captureScreenWithSom" -> {
+                        val allInteractive = call.argument<Boolean>("annotateAllInteractive") ?: false
+                        val ctrl = accessibilityController
+                        if (ctrl == null) {
+                            result.success(
+                                mapOf(
+                                    "status" to "accessibility_unavailable",
+                                    "redacted" to false,
+                                    "som_marks" to emptyList<Map<String, Any>>(),
+                                    "jpeg_bytes" to null
+                                )
+                            )
+                        } else {
+                            ctrl.captureScreenWithSom(allInteractive) { res ->
+                                runOnUiThread {
+                                    val dto = res.getOrNull()
+                                    if (dto != null) {
+                                        val out = mutableMapOf<String, Any>(
+                                            "status" to dto.status,
+                                            "redacted" to dto.redacted,
+                                            "som_marks" to dto.somMarks
+                                        )
+                                        dto.screenshotJpeg?.let { out["jpeg_bytes"] = it }
+                                        dto.error?.let { out["error"] = it }
+                                        result.success(out)
+                                    } else {
+                                        result.success(
+                                            mapOf(
+                                                "status" to "error",
+                                                "redacted" to false,
+                                                "som_marks" to emptyList<Map<String, Any>>()
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    "waitForUiSettled" -> {
+                        val quietMs = (call.argument<Int>("quietWindowMs") ?: 200).toLong()
+                        val maxWaitMs = (call.argument<Int>("maxWaitMs") ?: 1500).toLong()
+                        val ctrl = accessibilityController
+                        if (ctrl == null) {
+                            result.success(
+                                mapOf(
+                                    "settled" to true,
+                                    "waited_ms" to 0L,
+                                    "ui_tree_hash" to "unavailable"
+                                )
+                            )
+                        } else {
+                            ctrl.waitForUiSettled(quietMs, maxWaitMs) { res ->
+                                runOnUiThread {
+                                    val dto = res.getOrNull()
+                                    if (dto != null) {
+                                        val out = mutableMapOf<String, Any>(
+                                            "settled" to dto.settled,
+                                            "waited_ms" to dto.waitedMs
+                                        )
+                                        dto.uiTreeHash?.let { out["ui_tree_hash"] = it }
+                                        result.success(out)
+                                    } else {
+                                        result.success(mapOf("settled" to true, "waited_ms" to 0L))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    "getSystemInterruptState" -> {
+                        val dto = accessibilityController?.getSystemInterruptState()
+                        if (dto != null) {
+                            result.success(
+                                mapOf(
+                                    "interrupted" to dto.interrupted,
+                                    "interrupt_type" to dto.interruptType,
+                                    "call_state" to dto.callState,
+                                    "is_permission_dialog" to dto.isPermissionDialog,
+                                    "is_low_battery_dialog" to dto.isLowBatteryDialog
+                                )
+                            )
+                        } else {
+                            result.success(
+                                mapOf(
+                                    "interrupted" to false,
+                                    "interrupt_type" to "none",
+                                    "call_state" to "idle",
+                                    "is_permission_dialog" to false,
+                                    "is_low_battery_dialog" to false
+                                )
+                            )
+                        }
+                    }
+
+                    "resolvePermissionModal" -> {
+                        val allow = call.argument<Boolean>("allow") ?: false
+                        result.success(accessibilityController?.resolvePermissionModal(allow) ?: false)
+                    }
+
+                    "getAppShortcuts" -> {
+                        val pkg = call.argument<String>("packageName")
+                        result.success(queryLauncherShortcuts(pkg))
+                    }
+
+                    "launchAppShortcut" -> {
+                        val pkg = call.argument<String>("packageName") ?: ""
+                        val shortcutId = call.argument<String>("shortcutId") ?: ""
+                        result.success(startLauncherShortcut(pkg, shortcutId))
+                    }
+
+                    "getShizukuStatus" -> {
+                        result.success(ShizukuBridge.getStatus(this@MainActivity))
+                    }
+
+                    "requestShizukuPermission" -> {
+                        result.success(ShizukuBridge.requestPermission())
+                    }
+
+                    "executeShizukuCommand" -> {
+                        val command = call.argument<String>("command") ?: ""
+                        val timeoutSec = (call.argument<Int>("timeoutSec") ?: 10).toLong()
+                        Executors.newSingleThreadExecutor().execute {
+                            val res = ShizukuBridge.executeCommand(this@MainActivity, command, timeoutSec)
+                            runOnUiThread {
+                                result.success(res)
+                            }
+                        }
+                    }
+
+                    "toggleShizukuSetting" -> {
+                        val setting = call.argument<String>("setting") ?: ""
+                        val enabled = call.argument<Boolean>("enabled") ?: true
+                        Executors.newSingleThreadExecutor().execute {
+                            val res = ShizukuBridge.toggleSystemSetting(this@MainActivity, setting, enabled)
+                            runOnUiThread {
+                                result.success(res)
+                            }
+                        }
+                    }
+
+                    "scanDynamicSensitivePackages" -> {
+                        Executors.newSingleThreadExecutor().execute {
+                            val detected = discoverDynamicSensitivePackages()
+                            AssistantAccessibilityService.setDynamicHeuristicPackagesStatic(detected)
+                            runOnUiThread {
+                                result.success(detected)
+                            }
+                        }
+                    }
+
+                    "openRestrictedSettingsAppInfo" -> {
+                        try {
+                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.parse("package:$packageName")
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
                     }
 
                     "inputText" -> {
                         val text = call.argument<String>("text") ?: ""
                         val viewId = call.argument<String>("viewId")
-                        val success = AssistantAccessibilityService.instance?.inputText(text, viewId) ?: false
-                        result.success(success)
+                        result.success(accessibilityController?.inputText(text, viewId) ?: false)
                     }
 
                     "scroll" -> {
                         val forward = call.argument<Boolean>("forward") ?: true
-                        val success = AssistantAccessibilityService.instance?.scroll(forward) ?: false
-                        result.success(success)
+                        result.success(accessibilityController?.scroll(forward) ?: false)
                     }
 
                     "startHotwordListening" -> {
@@ -450,97 +710,56 @@ class MainActivity : FlutterActivity() {
                     "sendSms" -> {
                         val phoneNumber = call.argument<String>("phoneNumber") ?: ""
                         val message = call.argument<String>("message") ?: ""
-                        if (phoneNumber.isBlank() || message.isBlank()) {
-                            result.success(mapOf("status" to "error", "error" to "phoneNumber and message are required"))
+                        val ctrl = telephonyController
+                        if (ctrl != null) {
+                            val res = ctrl.sendSms(phoneNumber, message)
+                            val out = mutableMapOf<String, Any>("status" to res.status)
+                            res.phoneNumber?.let { out["phone_number"] = it }
+                            res.message?.let { out["message"] = it }
+                            res.error?.let { out["error"] = it }
+                            result.success(out)
                         } else {
-                            try {
-                                val smsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                                    context.getSystemService(android.telephony.SmsManager::class.java)
-                                } else {
-                                    @Suppress("DEPRECATION")
-                                    android.telephony.SmsManager.getDefault()
-                                }
-                                val parts = smsManager.divideMessage(message)
-                                if (parts.size > 1) {
-                                    smsManager.sendMultipartTextMessage(phoneNumber, null, parts, null, null)
-                                } else {
-                                    smsManager.sendTextMessage(phoneNumber, null, message, null, null)
-                                }
-                                result.success(mapOf(
-                                    "status" to "sent",
-                                    "phone_number" to phoneNumber,
-                                    "message" to message
-                                ))
-                            } catch (e: Exception) {
-                                result.success(mapOf(
-                                    "status" to "error",
-                                    "error" to (e.message ?: "Failed to send SMS")
-                                ))
-                            }
+                            result.success(mapOf("status" to "error", "error" to "Telephony controller unavailable"))
                         }
                     }
 
                     "getSmsMessages" -> {
-                        val limit = call.argument<Int>("limit") ?: 50
-                        try {
-                            val messages = mutableListOf<Map<String, Any?>>()
-                            val cursor = contentResolver.query(
-                                android.provider.Telephony.Sms.Inbox.CONTENT_URI,
-                                arrayOf("_id", "address", "body", "date", "type"),
-                                null, null, "date DESC"
-                            )
-                            cursor?.use { c ->
-                                val idIdx = c.getColumnIndex("_id")
-                                val addrIdx = c.getColumnIndex("address")
-                                val bodyIdx = c.getColumnIndex("body")
-                                val dateIdx = c.getColumnIndex("date")
-                                val typeIdx = c.getColumnIndex("type")
-                                var count = 0
-                                while (c.moveToNext() && count < limit) {
-                                    messages.add(mapOf(
-                                        "id" to (if (idIdx >= 0) c.getInt(idIdx) else 0),
-                                        "address" to (if (addrIdx >= 0) c.getString(addrIdx) else ""),
-                                        "body" to (if (bodyIdx >= 0) c.getString(bodyIdx) else ""),
-                                        "date" to (if (dateIdx >= 0) c.getLong(dateIdx) else 0L),
-                                        "type" to (if (typeIdx >= 0) c.getInt(typeIdx) else 1)
-                                    ))
-                                    count++
-                                }
+                        val limit = (call.argument<Int>("limit") ?: 50).toLong()
+                        val ctrl = telephonyController
+                        if (ctrl != null) {
+                            val res = ctrl.getSmsMessages(limit)
+                            val list = res.messages.filterNotNull().map { m ->
+                                mapOf(
+                                    "id" to m.id,
+                                    "address" to m.address,
+                                    "body" to m.body,
+                                    "date" to m.date,
+                                    "type" to m.type
+                                )
                             }
-                            result.success(mapOf(
-                                "status" to "done",
-                                "count" to messages.size,
-                                "messages" to messages
-                            ))
-                        } catch (e: Exception) {
-                            result.success(mapOf(
-                                "status" to "error",
-                                "error" to (e.message ?: "Failed to query SMS")
-                            ))
+                            val out = mutableMapOf<String, Any>(
+                                "status" to res.status,
+                                "count" to res.count,
+                                "messages" to list
+                            )
+                            res.error?.let { out["error"] = it }
+                            result.success(out)
+                        } else {
+                            result.success(mapOf("status" to "error", "error" to "Telephony controller unavailable"))
                         }
                     }
 
                     "makeCall" -> {
                         val phoneNumber = call.argument<String>("phoneNumber") ?: ""
-                        if (phoneNumber.isBlank()) {
-                            result.success(mapOf("status" to "error", "error" to "phoneNumber is required"))
+                        val ctrl = telephonyController
+                        if (ctrl != null) {
+                            val res = ctrl.makeCall(phoneNumber)
+                            val out = mutableMapOf<String, Any>("status" to res.status)
+                            res.phoneNumber?.let { out["phone_number"] = it }
+                            res.error?.let { out["error"] = it }
+                            result.success(out)
                         } else {
-                            try {
-                                val hasCallPerm = checkSelfPermission(android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                val intent = Intent(if (hasCallPerm) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.parse("tel:$phoneNumber")).apply {
-                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                }
-                                startActivity(intent)
-                                result.success(mapOf(
-                                    "status" to "calling",
-                                    "phone_number" to phoneNumber
-                                ))
-                            } catch (e: Exception) {
-                                result.success(mapOf(
-                                    "status" to "error",
-                                    "error" to (e.message ?: "Failed to make call")
-                                ))
-                            }
+                            result.success(mapOf("status" to "error", "error" to "Telephony controller unavailable"))
                         }
                     }
 
@@ -556,26 +775,129 @@ class MainActivity : FlutterActivity() {
                     }
 
                     "isTelephonyAvailable" -> {
-                        val tm = getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager
-                        val available = tm != null && tm.phoneType != android.telephony.TelephonyManager.PHONE_TYPE_NONE
-                        result.success(available)
+                        val ctrl = telephonyController
+                        result.success(ctrl?.isTelephonyAvailable() ?: false)
                     }
 
                     "getNetworkInfo" -> {
-                        try {
-                            val tm = getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager
-                            val networkOperator = tm?.networkOperatorName ?: "unknown"
-                            result.success(mapOf(
-                                "status" to "done",
-                                "network_type" to "mobile",
-                                "carrier" to networkOperator,
-                                "platform" to "android"
-                            ))
-                        } catch (e: Exception) {
-                            result.success(mapOf(
-                                "status" to "error",
-                                "error" to (e.message ?: "Unknown error")
-                            ))
+                        val ctrl = telephonyController
+                        if (ctrl != null) {
+                            val res = ctrl.getNetworkInfo()
+                            val out = mutableMapOf<String, Any>(
+                                "status" to res.status,
+                                "network_type" to res.networkType,
+                                "carrier" to res.carrier,
+                                "platform" to res.platform
+                            )
+                            res.error?.let { out["error"] = it }
+                            result.success(out)
+                        } else {
+                            result.success(mapOf("status" to "error", "error" to "Telephony controller unavailable"))
+                        }
+                    }
+
+                    "getGeminiNanoStatus" -> {
+                        result.success(probeGeminiNanoStatus())
+                    }
+
+                    "getBatteryStatus" -> {
+                        result.success(queryBatteryStatus())
+                    }
+
+                    "getStorageInfo" -> {
+                        result.success(queryStorageAndMemoryInfo())
+                    }
+
+                    "getVolume" -> {
+                        val stream = call.argument<String>("stream") ?: "media"
+                        result.success(queryVolumeInfo(stream))
+                    }
+
+                    "setVolume" -> {
+                        val stream = call.argument<String>("stream") ?: "media"
+                        val level = call.argument<Int>("level")
+                        val action = call.argument<String>("action")
+                        result.success(adjustDeviceVolume(stream, level, action))
+                    }
+
+                    "setRingerMode" -> {
+                        val mode = call.argument<String>("mode") ?: "normal"
+                        result.success(updateRingerMode(mode))
+                    }
+
+                    "controlMedia" -> {
+                        val command = call.argument<String>("command") ?: "play_pause"
+                        result.success(dispatchMediaControl(command))
+                    }
+
+                    "setBrightness" -> {
+                        val level = call.argument<Int>("level")
+                        val auto = call.argument<Boolean>("auto")
+                        result.success(updateScreenBrightness(level, auto))
+                    }
+
+                    "toggleFlashlight" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: true
+                        result.success(setTorchEnabled(enabled))
+                    }
+
+                    "setAlarm" -> {
+                        val hour = call.argument<Int>("hour") ?: 7
+                        val minutes = call.argument<Int>("minutes") ?: 0
+                        val message = call.argument<String>("message")
+                        val skipUi = call.argument<Boolean>("skipUi") ?: true
+                        result.success(scheduleAlarmIntent(hour, minutes, message, skipUi))
+                    }
+
+                    "setTimer" -> {
+                        val seconds = call.argument<Int>("seconds") ?: 60
+                        val message = call.argument<String>("message")
+                        val skipUi = call.argument<Boolean>("skipUi") ?: true
+                        result.success(scheduleTimerIntent(seconds, message, skipUi))
+                    }
+
+                    "createCalendarEvent" -> {
+                        val title = call.argument<String>("title") ?: "Event"
+                        val description = call.argument<String>("description")
+                        val location = call.argument<String>("location")
+                        val beginMs = call.argument<Number>("beginMs")?.toLong()
+                        val endMs = call.argument<Number>("endMs")?.toLong()
+                        val allDay = call.argument<Boolean>("allDay") ?: false
+                        result.success(
+                            insertCalendarEventIntent(
+                                title,
+                                description,
+                                location,
+                                beginMs,
+                                endMs,
+                                allDay
+                            )
+                        )
+                    }
+
+                    "shareContent" -> {
+                        val text = call.argument<String>("text") ?: ""
+                        val subject = call.argument<String>("subject")
+                        result.success(launchShareSheet(text, subject))
+                    }
+
+                    "generateWithGeminiNano" -> {
+                        val prompt = call.argument<String>("prompt") ?: ""
+                        val systemInstruction = call.argument<String>("systemInstruction")
+                        val temperature = (call.argument<Double>("temperature") ?: 0.2).toFloat()
+                        if (prompt.isBlank()) {
+                            result.success(null)
+                        } else {
+                            Executors.newSingleThreadExecutor().execute {
+                                val output = invokeGeminiNanoIfAvailable(
+                                    prompt = prompt,
+                                    systemInstruction = systemInstruction,
+                                    temperature = temperature
+                                )
+                                runOnUiThread {
+                                    result.success(output)
+                                }
+                            }
                         }
                     }
 
@@ -593,6 +915,7 @@ class MainActivity : FlutterActivity() {
         // Forward active package changes and sensitive shield alerts to Flutter
         AssistantAccessibilityService.instance?.onWindowStateChangedListener = { pkg, isProtected ->
             runOnUiThread {
+                deviceEventsApi?.onActivePackageChanged(PackageChangedEventDto(pkg, isProtected))
                 methodChannel?.invokeMethod(
                     "onActivePackageChanged",
                     mapOf("packageName" to pkg, "isProtected" to isProtected)
@@ -603,6 +926,7 @@ class MainActivity : FlutterActivity() {
         // Forward top bar tray actions (Toggle Voice, Exit) to Flutter
         AssistantForegroundService.onTrayActionListener = { action ->
             runOnUiThread {
+                deviceEventsApi?.onTrayAction(action)
                 methodChannel?.invokeMethod(
                     "onTrayAction",
                     mapOf("action" to action)
@@ -623,6 +947,7 @@ class MainActivity : FlutterActivity() {
                     override fun onStart(utteranceId: String?) {
                         hotwordDetector?.pauseListening()
                         runOnUiThread {
+                            deviceEventsApi?.onTtsStateChanged(true)
                             methodChannel?.invokeMethod("onTtsStarted", null)
                         }
                     }
@@ -630,6 +955,7 @@ class MainActivity : FlutterActivity() {
                     override fun onDone(utteranceId: String?) {
                         hotwordDetector?.resumeListening()
                         runOnUiThread {
+                            deviceEventsApi?.onTtsStateChanged(false)
                             methodChannel?.invokeMethod("onTtsCompleted", null)
                         }
                     }
@@ -638,6 +964,7 @@ class MainActivity : FlutterActivity() {
                     override fun onError(utteranceId: String?) {
                         hotwordDetector?.resumeListening()
                         runOnUiThread {
+                            deviceEventsApi?.onTtsStateChanged(false)
                             methodChannel?.invokeMethod("onTtsCompleted", null)
                         }
                     }
@@ -645,6 +972,7 @@ class MainActivity : FlutterActivity() {
                     override fun onError(utteranceId: String?, errorCode: Int) {
                         hotwordDetector?.resumeListening()
                         runOnUiThread {
+                            deviceEventsApi?.onTtsStateChanged(false)
                             methodChannel?.invokeMethod("onTtsCompleted", null)
                         }
                     }
@@ -835,11 +1163,27 @@ class MainActivity : FlutterActivity() {
                     val settingType = extras["type"]?.toString()?.lowercase()
                     when (settingType) {
                         "wifi" -> Intent(Settings.ACTION_WIFI_SETTINGS)
+                        "internet", "connectivity" -> {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                            } else {
+                                Intent(Settings.ACTION_WIFI_SETTINGS)
+                            }
+                        }
                         "bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+                        "airplane", "flight" -> Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
+                        "location", "gps" -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                        "nfc" -> Intent(Settings.ACTION_NFC_SETTINGS)
+                        "hotspot", "tethering" -> Intent(Settings.ACTION_WIRELESS_SETTINGS)
                         "sound", "volume" -> Intent(Settings.ACTION_SOUND_SETTINGS)
-                        "display" -> Intent(Settings.ACTION_DISPLAY_SETTINGS)
+                        "display", "brightness" -> Intent(Settings.ACTION_DISPLAY_SETTINGS)
                         "date", "time" -> Intent(Settings.ACTION_DATE_SETTINGS)
-                        "battery" -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                        "battery", "power" -> Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+                        "storage" -> Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
+                        "security" -> Intent(Settings.ACTION_SECURITY_SETTINGS)
+                        "dnd", "zen", "notification_policy" ->
+                            Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                        "locale", "language" -> Intent(Settings.ACTION_LOCALE_SETTINGS)
                         "apps", "applications" -> Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)
                         "accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                         "assistant", "voice" -> Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
@@ -1098,6 +1442,19 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CONFIRM_CREDENTIAL) {
+            val cb = pendingCredentialCallback
+            pendingCredentialCallback = null
+            val ok = resultCode == android.app.Activity.RESULT_OK
+            if (ok) {
+                AssistantDeviceAdminReceiver.recordOwnerUnlockSuccess(this)
+            }
+            cb?.invoke(ok)
+        }
+    }
+
     override fun onDestroy() {
         hotwordDetector?.stopListening()
         textToSpeech?.stop()
@@ -1107,5 +1464,891 @@ class MainActivity : FlutterActivity() {
             AssistantForegroundService.methodChannel = null
         }
         super.onDestroy()
+    }
+
+    private fun probeGeminiNanoStatus(): Map<String, Any> {
+        if (Build.VERSION.SDK_INT < 34) {
+            return mapOf(
+                "available" to false,
+                "aicore_installed" to false,
+                "reason" to "Android 14+ (API 34+) required for AICore Gemini Nano"
+            )
+        }
+        val aicoreInstalled = try {
+            val info = packageManager.getApplicationInfo("com.google.android.aicore", 0)
+            info.enabled
+        } catch (_: Exception) {
+            false
+        }
+        if (!aicoreInstalled) {
+            return mapOf(
+                "available" to false,
+                "aicore_installed" to false,
+                "reason" to "Android AICore system service not installed or disabled"
+            )
+        }
+        val sdkPresent = try {
+            Class.forName("com.google.mlkit.genai.prompt.Generation")
+            true
+        } catch (_: Throwable) {
+            try {
+                Class.forName("com.google.ai.edge.aicore.GenerativeModel")
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+        return mapOf(
+            "available" to sdkPresent,
+            "aicore_installed" to true,
+            "model" to "gemini-nano",
+            "reason" to if (sdkPresent) "ready" else "AICore present; awaiting GenAI client runtime"
+        )
+    }
+
+    private fun invokeGeminiNanoIfAvailable(
+        prompt: String,
+        systemInstruction: String?,
+        temperature: Float
+    ): String? {
+        val fullPrompt = if (!systemInstruction.isNullOrBlank()) {
+            "$systemInstruction\n\n$prompt"
+        } else {
+            prompt
+        }
+        return try {
+            val genClass = Class.forName("com.google.mlkit.genai.prompt.Generation")
+            val getClient = genClass.getMethod("getClient")
+            val client = getClient.invoke(null) ?: return null
+            val runMethod = client.javaClass.methods.firstOrNull {
+                it.name == "runInference" && it.parameterTypes.size == 1
+            } ?: return null
+            val future = runMethod.invoke(client, fullPrompt)
+            if (future is java.util.concurrent.Future<*>) {
+                val res = future.get(15, TimeUnit.SECONDS) ?: return null
+                val textGetter = res.javaClass.methods.firstOrNull {
+                    it.name == "getText" || it.name == "getCandidates"
+                }
+                textGetter?.invoke(res)?.toString()
+            } else {
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun resolveAudioStreamType(stream: String): Int {
+        return when (stream.lowercase()) {
+            "ring", "ringer" -> android.media.AudioManager.STREAM_RING
+            "alarm" -> android.media.AudioManager.STREAM_ALARM
+            "notification", "notifications" -> android.media.AudioManager.STREAM_NOTIFICATION
+            "call", "voice", "voice_call" -> android.media.AudioManager.STREAM_VOICE_CALL
+            else -> android.media.AudioManager.STREAM_MUSIC
+        }
+    }
+
+    private fun queryBatteryStatus(): Map<String, Any?> {
+        return try {
+            val intentFilter = android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+            val batteryStatus = registerReceiver(null, intentFilter)
+            val level = batteryStatus?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = batteryStatus?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+            val pct = if (level >= 0 && scale > 0) (level * 100) / scale else -1
+            val statusInt = batteryStatus?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val isCharging = statusInt == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+                statusInt == android.os.BatteryManager.BATTERY_STATUS_FULL
+            val plugged = batteryStatus?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+            val powerSource = when (plugged) {
+                android.os.BatteryManager.BATTERY_PLUGGED_AC -> "ac"
+                android.os.BatteryManager.BATTERY_PLUGGED_USB -> "usb"
+                android.os.BatteryManager.BATTERY_PLUGGED_WIRELESS -> "wireless"
+                else -> "battery"
+            }
+            val tempTenths = batteryStatus?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
+            val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+            mapOf(
+                "status" to "done",
+                "percentage" to pct,
+                "is_charging" to isCharging,
+                "power_source" to powerSource,
+                "temperature_c" to (tempTenths / 10.0),
+                "power_saver_enabled" to powerManager.isPowerSaveMode,
+                "platform" to "android"
+            )
+        } catch (e: Exception) {
+            mapOf("status" to "error", "error" to (e.message ?: "Failed to query battery"))
+        }
+    }
+
+    private fun queryStorageAndMemoryInfo(): Map<String, Any?> {
+        return try {
+            val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+            val totalBytes = stat.blockSizeLong * stat.blockCountLong
+            val availableBytes = stat.blockSizeLong * stat.availableBlocksLong
+            val usedBytes = totalBytes - availableBytes
+            val usedPct = if (totalBytes > 0) ((usedBytes * 100.0) / totalBytes) else 0.0
+
+            val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val memInfo = android.app.ActivityManager.MemoryInfo()
+            activityManager.getMemoryInfo(memInfo)
+
+            mapOf(
+                "status" to "done",
+                "storage_total_gb" to (Math.round((totalBytes / 1073741824.0) * 100.0) / 100.0),
+                "storage_available_gb" to (Math.round((availableBytes / 1073741824.0) * 100.0) / 100.0),
+                "storage_used_percent" to (Math.round(usedPct * 10.0) / 10.0),
+                "ram_total_mb" to (memInfo.totalMem / 1048576L),
+                "ram_available_mb" to (memInfo.availMem / 1048576L),
+                "low_memory" to memInfo.lowMemory,
+                "platform" to "android"
+            )
+        } catch (e: Exception) {
+            mapOf("status" to "error", "error" to (e.message ?: "Failed to read storage info"))
+        }
+    }
+
+    private fun queryVolumeInfo(stream: String): Map<String, Any?> {
+        return try {
+            val audio = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            val streamType = resolveAudioStreamType(stream)
+            val current = audio.getStreamVolume(streamType)
+            val max = audio.getStreamMaxVolume(streamType).coerceAtLeast(1)
+            val pct = ((current * 100.0) / max).toInt()
+            val isMuted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                audio.isStreamMute(streamType)
+            } else {
+                current == 0
+            }
+            val ringerMode = when (audio.ringerMode) {
+                android.media.AudioManager.RINGER_MODE_SILENT -> "silent"
+                android.media.AudioManager.RINGER_MODE_VIBRATE -> "vibrate"
+                else -> "normal"
+            }
+            mapOf(
+                "status" to "done",
+                "stream" to stream,
+                "level_percent" to pct,
+                "raw_volume" to current,
+                "max_volume" to max,
+                "is_muted" to isMuted,
+                "ringer_mode" to ringerMode
+            )
+        } catch (e: Exception) {
+            mapOf("status" to "error", "error" to (e.message ?: "Failed to query volume"))
+        }
+    }
+
+    private fun adjustDeviceVolume(stream: String, levelPct: Int?, action: String?): Map<String, Any?> {
+        return try {
+            val audio = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            val streamType = resolveAudioStreamType(stream)
+            val max = audio.getStreamMaxVolume(streamType).coerceAtLeast(1)
+            val previousRaw = audio.getStreamVolume(streamType)
+            val previousPct = ((previousRaw * 100.0) / max).toInt()
+
+            when (action?.lowercase()) {
+                "up", "raise", "increase" ->
+                    audio.adjustStreamVolume(streamType, android.media.AudioManager.ADJUST_RAISE, 0)
+                "down", "lower", "decrease" ->
+                    audio.adjustStreamVolume(streamType, android.media.AudioManager.ADJUST_LOWER, 0)
+                "mute" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    audio.adjustStreamVolume(streamType, android.media.AudioManager.ADJUST_MUTE, 0)
+                } else {
+                    audio.setStreamVolume(streamType, 0, 0)
+                }
+                "unmute" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    audio.adjustStreamVolume(streamType, android.media.AudioManager.ADJUST_UNMUTE, 0)
+                }
+                else -> if (levelPct != null) {
+                    val clamped = levelPct.coerceIn(0, 100)
+                    val targetRaw = Math.round((clamped / 100.0) * max).toInt()
+                    audio.setStreamVolume(streamType, targetRaw, 0)
+                }
+            }
+
+            val updatedRaw = audio.getStreamVolume(streamType)
+            val updatedPct = ((updatedRaw * 100.0) / max).toInt()
+            mapOf(
+                "status" to "done",
+                "stream" to stream,
+                "previous_level_percent" to previousPct,
+                "level_percent" to updatedPct
+            )
+        } catch (e: Exception) {
+            mapOf("status" to "error", "error" to (e.message ?: "Failed to adjust volume"))
+        }
+    }
+
+    private fun updateRingerMode(mode: String): Map<String, Any?> {
+        return try {
+            val audio = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            val notifManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            val normalized = mode.lowercase()
+            if ((normalized == "silent" || normalized == "dnd") &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                !notifManager.isNotificationPolicyAccessGranted
+            ) {
+                val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                startActivity(intent)
+                return mapOf(
+                    "status" to "permission_required",
+                    "message" to "Do Not Disturb policy access required; opened system settings."
+                )
+            }
+            audio.ringerMode = when (normalized) {
+                "silent", "dnd" -> android.media.AudioManager.RINGER_MODE_SILENT
+                "vibrate" -> android.media.AudioManager.RINGER_MODE_VIBRATE
+                else -> android.media.AudioManager.RINGER_MODE_NORMAL
+            }
+            mapOf("status" to "done", "ringer_mode" to normalized)
+        } catch (e: Exception) {
+            mapOf("status" to "error", "error" to (e.message ?: "Failed to set ringer mode"))
+        }
+    }
+
+    private fun dispatchMediaControl(command: String): Map<String, Any?> {
+        return try {
+            val audio = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            val keyCode = when (command.lowercase()) {
+                "play" -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY
+                "pause" -> android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
+                "next", "skip" -> android.view.KeyEvent.KEYCODE_MEDIA_NEXT
+                "previous", "prev" -> android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                "stop" -> android.view.KeyEvent.KEYCODE_MEDIA_STOP
+                else -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            }
+            val now = android.os.SystemClock.uptimeMillis()
+            audio.dispatchMediaKeyEvent(
+                android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, keyCode, 0)
+            )
+            audio.dispatchMediaKeyEvent(
+                android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, keyCode, 0)
+            )
+            mapOf("status" to "done", "command" to command)
+        } catch (e: Exception) {
+            mapOf("status" to "error", "error" to (e.message ?: "Failed to control media"))
+        }
+    }
+
+    private fun updateScreenBrightness(levelPct: Int?, auto: Boolean?): Map<String, Any?> {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.System.canWrite(this)) {
+                val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
+                    data = Uri.parse("package:$packageName")
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                startActivity(intent)
+                return mapOf(
+                    "status" to "permission_required",
+                    "message" to "Modify System Settings permission required; opened permission screen."
+                )
+            }
+            if (auto != null) {
+                Settings.System.putInt(
+                    contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    if (auto) Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+                    else Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                )
+            }
+            if (levelPct != null) {
+                val clamped = levelPct.coerceIn(0, 100)
+                val raw = Math.round((clamped / 100.0) * 255.0).toInt().coerceIn(1, 255)
+                Settings.System.putInt(
+                    contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                )
+                Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, raw)
+            }
+            mapOf("status" to "done", "level_percent" to levelPct, "auto" to auto)
+        } catch (e: Exception) {
+            mapOf("status" to "error", "error" to (e.message ?: "Failed to update brightness"))
+        }
+    }
+
+    private fun setTorchEnabled(enabled: Boolean): Map<String, Any?> {
+        return try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                return mapOf("status" to "error", "error" to "Flashlight requires Android 6.0+")
+            }
+            val cameraManager = getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+            val cameraId = cameraManager.cameraIdList.firstOrNull { id ->
+                val chars = cameraManager.getCameraCharacteristics(id)
+                chars.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } ?: return mapOf("status" to "error", "error" to "No camera flash hardware found")
+            cameraManager.setTorchMode(cameraId, enabled)
+            mapOf("status" to "done", "flashlight_enabled" to enabled)
+        } catch (e: Exception) {
+            mapOf("status" to "error", "error" to (e.message ?: "Failed to toggle flashlight"))
+        }
+    }
+
+    private fun scheduleAlarmIntent(
+        hour: Int,
+        minutes: Int,
+        message: String?,
+        skipUi: Boolean
+    ): Map<String, Any?> {
+        return try {
+            val intent = Intent(android.provider.AlarmClock.ACTION_SET_ALARM).apply {
+                putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))
+                putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minutes.coerceIn(0, 59))
+                if (!message.isNullOrBlank()) {
+                    putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, message)
+                }
+                putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, skipUi)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(intent)
+            mapOf(
+                "status" to "done",
+                "hour" to hour.coerceIn(0, 23),
+                "minutes" to minutes.coerceIn(0, 59),
+                "message" to message
+            )
+        } catch (e: Exception) {
+            mapOf("status" to "error", "error" to (e.message ?: "Failed to set alarm"))
+        }
+    }
+
+    private fun scheduleTimerIntent(
+        seconds: Int,
+        message: String?,
+        skipUi: Boolean
+    ): Map<String, Any?> {
+        return try {
+            val validSeconds = seconds.coerceAtLeast(1)
+            val intent = Intent(android.provider.AlarmClock.ACTION_SET_TIMER).apply {
+                putExtra(android.provider.AlarmClock.EXTRA_LENGTH, validSeconds)
+                if (!message.isNullOrBlank()) {
+                    putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, message)
+                }
+                putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, skipUi)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(intent)
+            mapOf(
+                "status" to "done",
+                "duration_seconds" to validSeconds,
+                "message" to message
+            )
+        } catch (e: Exception) {
+            mapOf("status" to "error", "error" to (e.message ?: "Failed to start timer"))
+        }
+    }
+
+    private fun insertCalendarEventIntent(
+        title: String,
+        description: String?,
+        location: String?,
+        beginMs: Long?,
+        endMs: Long?,
+        allDay: Boolean
+    ): Map<String, Any?> {
+        return try {
+            val start = beginMs ?: (System.currentTimeMillis() + 3600_000L)
+            val end = endMs ?: (start + 3600_000L)
+            val intent = Intent(Intent.ACTION_INSERT).apply {
+                data = android.provider.CalendarContract.Events.CONTENT_URI
+                putExtra(android.provider.CalendarContract.Events.TITLE, title)
+                if (!description.isNullOrBlank()) {
+                    putExtra(android.provider.CalendarContract.Events.DESCRIPTION, description)
+                }
+                if (!location.isNullOrBlank()) {
+                    putExtra(android.provider.CalendarContract.Events.EVENT_LOCATION, location)
+                }
+                putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
+                putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, end)
+                putExtra(android.provider.CalendarContract.EXTRA_EVENT_ALL_DAY, allDay)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(intent)
+            mapOf(
+                "status" to "done",
+                "title" to title,
+                "start_epoch_ms" to start,
+                "end_epoch_ms" to end
+            )
+        } catch (e: Exception) {
+            mapOf("status" to "error", "error" to (e.message ?: "Failed to create calendar event"))
+        }
+    }
+
+    private fun launchShareSheet(text: String, subject: String?): Map<String, Any?> {
+        if (text.isBlank()) {
+            return mapOf("status" to "error", "error" to "text is required to share")
+        }
+        return try {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+                if (!subject.isNullOrBlank()) {
+                    putExtra(Intent.EXTRA_SUBJECT, subject)
+                }
+            }
+            val chooser = Intent.createChooser(sendIntent, subject ?: "Share via").apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(chooser)
+            mapOf("status" to "done", "shared_text" to text)
+        } catch (e: Exception) {
+            mapOf("status" to "error", "error" to (e.message ?: "Failed to open share sheet"))
+        }
+    }
+
+    private fun queryDeviceAdminSecurityStatus(): Map<String, Any?> {
+        return try {
+            val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+            val km = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            val adminComponent = AssistantDeviceAdminReceiver.getComponentName(this)
+
+            val isAdmin = dpm.isAdminActive(adminComponent)
+            val isKeyguardLocked = km.isKeyguardLocked
+            val isDeviceLocked = km.isDeviceLocked || isKeyguardLocked
+            val isDeviceSecure = km.isDeviceSecure
+            val isScreenAwake = pm.isInteractive
+
+            val biometricStrongAvailable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val bm = getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+                bm?.canAuthenticate(
+                    android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
+                ) == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val bm = getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+                @Suppress("DEPRECATION")
+                bm?.canAuthenticate() == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS
+            } else {
+                false
+            }
+
+            val encCode = dpm.storageEncryptionStatus
+            val encStatusLabel = when (encCode) {
+                android.app.admin.DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE -> "active"
+                android.app.admin.DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE_PER_USER -> "active_per_user"
+                android.app.admin.DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE_DEFAULT_KEY -> "active_default_key"
+                android.app.admin.DevicePolicyManager.ENCRYPTION_STATUS_INACTIVE -> "inactive"
+                else -> "unsupported"
+            }
+            val isEncrypted = encCode == android.app.admin.DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE ||
+                encCode == android.app.admin.DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE_PER_USER ||
+                encCode == android.app.admin.DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE_DEFAULT_KEY
+
+            val secState = AssistantDeviceAdminReceiver.getSecurityState(this)
+            val warnings = mutableListOf<String>()
+            if (!isDeviceSecure) {
+                warnings.add(
+                    "OS screen lock (PIN, Pattern, Password, or Biometrics) is not configured. " +
+                        "Assistant unlock refuses unauthenticated swipe-only screens."
+                )
+            }
+            if (!isEncrypted) {
+                warnings.add("Device storage encryption is not active.")
+            }
+            if (secState.unlockFrozen) {
+                warnings.add(
+                    "Assistant unlock is frozen after ${secState.failedAttempts} failed passcode attempts. " +
+                        "Unlock manually on the device to clear."
+                )
+            }
+
+            mapOf(
+                "status" to "done",
+                "platform" to "android",
+                "is_device_admin_active" to isAdmin,
+                "is_device_locked" to isDeviceLocked,
+                "is_keyguard_locked" to isKeyguardLocked,
+                "is_device_secure" to isDeviceSecure,
+                "is_screen_awake" to isScreenAwake,
+                "biometric_strong_available" to biometricStrongAvailable,
+                "storage_encrypted" to isEncrypted,
+                "storage_encryption_status" to encStatusLabel,
+                "failed_unlock_attempts" to secState.failedAttempts,
+                "max_failed_attempts_before_freeze" to AssistantDeviceAdminReceiver.MAX_FAILED_ATTEMPTS,
+                "unlock_security_frozen" to secState.unlockFrozen,
+                "assistant_unlock_enabled" to secState.assistantUnlockAllowed,
+                "bouncer_accessibility_blocked" to true,
+                "least_privilege_policies" to listOf("force-lock", "watch-login", "encrypted-storage"),
+                "security_warnings" to warnings
+            )
+        } catch (e: Exception) {
+            mapOf("status" to "error", "error" to (e.message ?: "Failed to query Device Admin status"))
+        }
+    }
+
+    private fun setTemporaryLockscreenWake(enabled: Boolean) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                setShowWhenLocked(enabled)
+                setTurnScreenOn(enabled)
+            } else {
+                @Suppress("DEPRECATION")
+                if (enabled) {
+                    window.addFlags(
+                        android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                            android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                    )
+                } else {
+                    window.clearFlags(
+                        android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                            android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                    )
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun performSecureDeviceUnlock(result: MethodChannel.Result) {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+        if (km == null) {
+            result.success(mapOf("status" to "error", "error" to "KeyguardManager unavailable"))
+            return
+        }
+
+        val secState = AssistantDeviceAdminReceiver.getSecurityState(this)
+        if (!secState.assistantUnlockAllowed) {
+            result.success(
+                mapOf(
+                    "status" to "disabled_by_policy",
+                    "is_device_locked" to (km.isDeviceLocked || km.isKeyguardLocked),
+                    "error" to "Assistant unlock requests are disabled in Privacy Shield."
+                )
+            )
+            return
+        }
+
+        if (secState.unlockFrozen) {
+            result.success(
+                mapOf(
+                    "status" to "security_freeze",
+                    "is_device_locked" to true,
+                    "unlock_security_frozen" to true,
+                    "failed_unlock_attempts" to secState.failedAttempts,
+                    "error" to "Assistant unlock is frozen after ${secState.failedAttempts} failed unlock attempts. " +
+                        "Unlock manually on the device first."
+                )
+            )
+            return
+        }
+
+        val isSecure = km.isDeviceSecure
+        if (!isSecure) {
+            result.success(
+                mapOf(
+                    "status" to "insecure_keyguard_refused",
+                    "is_device_secure" to false,
+                    "is_device_locked" to km.isKeyguardLocked,
+                    "error" to "Refusing assistant unlock because no secure OS screen lock (PIN, Pattern, " +
+                        "Password, or Biometric) is configured."
+                )
+            )
+            return
+        }
+
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm != null && !pm.isInteractive) {
+            try {
+                @Suppress("DEPRECATION")
+                val wl = pm.newWakeLock(
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                    "zen_ai:secure_keyguard_wake"
+                )
+                wl.acquire(10_000L)
+            } catch (_: Exception) {}
+        }
+
+        if (!km.isKeyguardLocked && !km.isDeviceLocked) {
+            result.success(
+                mapOf(
+                    "status" to "already_unlocked",
+                    "is_device_locked" to false,
+                    "is_device_secure" to true
+                )
+            )
+            return
+        }
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            result.success(
+                mapOf(
+                    "status" to "error",
+                    "is_device_locked" to true,
+                    "error" to "Secure OS keyguard dismissal requires Android 8.0+ (API 26+)."
+                )
+            )
+            return
+        }
+
+        setTemporaryLockscreenWake(true)
+        val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+        val finishOnce: (Map<String, Any?>) -> Unit = { payload ->
+            if (completed.compareAndSet(false, true)) {
+                runOnUiThread {
+                    setTemporaryLockscreenWake(false)
+                    result.success(payload)
+                }
+            }
+        }
+
+        mainHandler.postDelayed({
+            finishOnce(
+                mapOf(
+                    "status" to "timeout",
+                    "is_device_locked" to (km.isDeviceLocked || km.isKeyguardLocked),
+                    "message" to "Timed out waiting for OS Biometric / Extend Unlock confirmation."
+                )
+            )
+        }, 30_000L)
+
+        km.requestDismissKeyguard(
+            this@MainActivity,
+            object : android.app.KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() {
+                    AssistantDeviceAdminReceiver.recordOwnerUnlockSuccess(this@MainActivity)
+                    finishOnce(
+                        mapOf(
+                            "status" to "unlocked",
+                            "method" to "os_keyguard_dismiss",
+                            "is_device_locked" to false,
+                            "is_device_secure" to true,
+                            "message" to "Device unlocked securely via OS Biometric / Extend Unlock."
+                        )
+                    )
+                }
+
+                override fun onDismissCancelled() {
+                    finishOnce(
+                        mapOf(
+                            "status" to "cancelled",
+                            "is_device_locked" to true,
+                            "message" to "Device unlock prompt was cancelled on the lockscreen."
+                        )
+                    )
+                }
+
+                override fun onDismissError() {
+                    finishOnce(
+                        mapOf(
+                            "status" to "error",
+                            "is_device_locked" to true,
+                            "error" to "OS Keyguard dismissal encountered an error."
+                        )
+                    )
+                }
+            }
+        )
+    }
+
+    private fun verifyOwnerBiometricOrCredential(reason: String, callback: (Boolean) -> Unit) {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+        if (km == null || !km.isDeviceSecure) {
+            callback(false)
+            return
+        }
+
+        val done = java.util.concurrent.atomic.AtomicBoolean(false)
+        val finishOnce: (Boolean) -> Unit = { ok ->
+            if (done.compareAndSet(false, true)) {
+                runOnUiThread { callback(ok) }
+            }
+        }
+
+        val launchFallbackCredential = {
+            try {
+                @Suppress("DEPRECATION")
+                val intent = km.createConfirmDeviceCredentialIntent("Zen Security Verification", reason)
+                if (intent != null) {
+                    pendingCredentialCallback = finishOnce
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, REQUEST_CONFIRM_CREDENTIAL)
+                } else {
+                    finishOnce(false)
+                }
+            } catch (_: Exception) {
+                finishOnce(false)
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                val builder = android.hardware.biometrics.BiometricPrompt.Builder(this)
+                    .setTitle("Zen Security Verification")
+                    .setSubtitle(reason)
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    builder.setAllowedAuthenticators(
+                        android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                            android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                    )
+                } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+                    @Suppress("DEPRECATION")
+                    builder.setDeviceCredentialAllowed(true)
+                } else {
+                    builder.setNegativeButton("Use PIN", mainExecutor) { _, _ ->
+                        launchFallbackCredential()
+                    }
+                }
+
+                val prompt = builder.build()
+                prompt.authenticate(
+                    android.os.CancellationSignal(),
+                    mainExecutor,
+                    object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(
+                            res: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?
+                        ) {
+                            AssistantDeviceAdminReceiver.recordOwnerUnlockSuccess(this@MainActivity)
+                            finishOnce(true)
+                        }
+
+                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                            finishOnce(false)
+                        }
+                    }
+                )
+                return
+            } catch (_: Exception) {
+                launchFallbackCredential()
+                return
+            }
+        }
+
+        launchFallbackCredential()
+    }
+
+    /**
+     * Queries LauncherApps shortcuts (dynamic, manifest, pinned) for Tier-1 <50ms execution.
+     */
+    private fun queryLauncherShortcuts(targetPackage: String?): List<Map<String, Any?>> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return emptyList()
+        return try {
+            val launcherApps = getSystemService(Context.LAUNCHER_APPS_SERVICE)
+                as? android.content.pm.LauncherApps ?: return emptyList()
+            if (!launcherApps.hasShortcutHostPermission()) return emptyList()
+
+            val query = android.content.pm.LauncherApps.ShortcutQuery().apply {
+                setQueryFlags(
+                    android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+                        android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
+                        android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
+                )
+                if (!targetPackage.isNullOrBlank()) {
+                    setPackage(targetPackage)
+                }
+            }
+            val shortcuts = launcherApps.getShortcuts(query, android.os.Process.myUserHandle())
+                ?: return emptyList()
+            shortcuts.take(50).map { info ->
+                mapOf(
+                    "packageName" to info.`package`,
+                    "shortcutId" to info.id,
+                    "shortLabel" to (info.shortLabel?.toString() ?: ""),
+                    "longLabel" to (info.longLabel?.toString() ?: ""),
+                    "enabled" to info.isEnabled
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun startLauncherShortcut(targetPackage: String, shortcutId: String): Map<String, Any?> {
+        if (targetPackage.isBlank() || shortcutId.isBlank()) {
+            return mapOf("status" to "error", "error" to "packageName and shortcutId are required.")
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) {
+            return mapOf("status" to "unsupported", "error" to "LauncherApps shortcuts require API 25+.")
+        }
+        return try {
+            val launcherApps = getSystemService(Context.LAUNCHER_APPS_SERVICE)
+                as? android.content.pm.LauncherApps
+                ?: return mapOf("status" to "error", "error" to "LauncherApps service unavailable.")
+            launcherApps.startShortcut(
+                targetPackage,
+                shortcutId,
+                null,
+                null,
+                android.os.Process.myUserHandle()
+            )
+            mapOf(
+                "status" to "done",
+                "tier" to "launcher_shortcut",
+                "package_name" to targetPackage,
+                "shortcut_id" to shortcutId
+            )
+        } catch (e: Exception) {
+            mapOf(
+                "status" to "error",
+                "error" to (e.message ?: "Shortcut launch requires default launcher/assistant host permission.")
+            )
+        }
+    }
+
+    /**
+     * Dynamically scans installed apps for AutofillService, SMS Retriever receivers,
+     * and authenticator/vault capabilities to augment SensitiveAppGuard heuristics.
+     */
+    private fun discoverDynamicSensitivePackages(): List<String> {
+        val detected = LinkedHashSet<String>()
+        try {
+            val pm = packageManager
+            // 1. Apps declaring android.service.autofill.AutofillService (password managers / vaults)
+            val autofillServices = pm.queryIntentServices(
+                Intent("android.service.autofill.AutofillService"),
+                android.content.pm.PackageManager.GET_META_DATA
+            )
+            for (ri in autofillServices) {
+                val pkg = ri.serviceInfo?.packageName?.lowercase() ?: continue
+                if (pkg != packageName.lowercase() && !pkg.startsWith("com.google.android.gms")) {
+                    detected.add(pkg)
+                }
+            }
+
+            // 2. Apps listening for SMS_RETRIEVED OTP broadcasts paired with biometric auth
+            val smsRetrieverReceivers = pm.queryBroadcastReceivers(
+                Intent("com.google.android.gms.auth.api.phone.SMS_RETRIEVED"),
+                0
+            )
+            val smsOtpCandidates = smsRetrieverReceivers
+                .mapNotNull { it.activityInfo?.packageName?.lowercase() }
+                .toSet()
+
+            val installed = pm.getInstalledPackages(android.content.pm.PackageManager.GET_PERMISSIONS)
+            for (pkgInfo in installed) {
+                val pkg = pkgInfo.packageName?.lowercase() ?: continue
+                if (pkg == packageName.lowercase() ||
+                    pkg.startsWith("com.android.") ||
+                    pkg.startsWith("android") ||
+                    pkg.startsWith("com.google.android.gms")
+                ) {
+                    continue
+                }
+                val perms = pkgInfo.requestedPermissions?.toSet() ?: emptySet()
+                val usesBiometric = perms.contains(android.Manifest.permission.USE_BIOMETRIC) ||
+                    perms.contains("android.permission.USE_FINGERPRINT")
+
+                val financeOrVaultName = pkg.contains("bank") ||
+                    pkg.contains("wallet") ||
+                    pkg.contains("vault") ||
+                    pkg.contains("authenticator") ||
+                    pkg.contains("passkey") ||
+                    pkg.contains("mpesa") ||
+                    pkg.contains("fintech")
+
+                if (financeOrVaultName || (usesBiometric && smsOtpCandidates.contains(pkg) &&
+                        (pkg.contains("pay") || pkg.contains("cash") || pkg.contains("money") ||
+                            pkg.contains("credit") || pkg.contains("finance")))
+                ) {
+                    detected.add(pkg)
+                }
+            }
+        } catch (_: Exception) {}
+        return detected.toList()
     }
 }

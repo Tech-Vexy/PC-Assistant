@@ -47,7 +47,6 @@ dependencies:
   hotkey_manager: ^0.2.3
   record: ^7.1.2
   path_provider_android: 2.2.15
-  googleapis_auth: ^2.3.5
 
   # Dartantic Agent Framework & Firebase AI Provider
   firebase_core: ^4.11.0
@@ -58,6 +57,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   stream_channel: ^2.1.2
+  pigeon: ^22.7.4
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is

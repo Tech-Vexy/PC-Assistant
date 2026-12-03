@@ -1,11 +1,17 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Representation of a single message in the chat thread
+import '../theme/zen_theme.dart';
+
+/// Representation of a single message in the chat thread.
 class ChatMessage {
   final String id;
   final bool isUser;
   String text;
+  String? thinking;
+  String? modelUsed;
+  bool isStreamingThinking;
   final DateTime timestamp;
   final Map<String, dynamic>? toolData;
   final bool isError;
@@ -14,14 +20,17 @@ class ChatMessage {
     required this.id,
     required this.isUser,
     required this.text,
+    this.thinking,
+    this.modelUsed,
+    this.isStreamingThinking = false,
     required this.timestamp,
     this.toolData,
     this.isError = false,
   });
 }
 
-/// Dedicated, uncluttered text chat tab for Device Assistant
-/// Powered by NVIDIA Nemotron on Nebius Token Factory with real-time tool calling.
+/// Dedicated, uncluttered text chat surface for Device Assistant, powered by
+/// Dartantic + Firebase AI Logic Hybrid Inference with real-time tool calling.
 class ChatTab extends StatefulWidget {
   final List<ChatMessage> messages;
   final Future<void> Function(String text) onSendMessage;
@@ -51,13 +60,21 @@ class _ChatTabState extends State<ChatTab> {
   final FocusNode _focusNode = FocusNode();
   bool _isSending = false;
 
-  final List<String> _quickSuggestions = [
+  static const Set<String> _undoableTools = <String>{
+    'remember',
+    'set_clipboard',
+    'set_volume',
+    'save_workflow',
+  };
+
+  final List<String> _quickSuggestions = const <String>[
     'System status',
-    'List memories',
+    'Battery status',
+    'Storage info',
     'Take a screenshot',
+    'List memories',
     'Scroll down',
     'Go home',
-    'Show recents',
   ];
 
   @override
@@ -102,8 +119,12 @@ class _ChatTabState extends State<ChatTab> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isCupertino = ZenAdaptive.isCupertino(context);
+    final isDark = ZenAdaptive.isDark(context);
+    final liveAccent =
+        isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
 
-    // Auto-scroll on new messages
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
 
     return Column(
@@ -112,39 +133,43 @@ class _ChatTabState extends State<ChatTab> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest
-                .withValues(alpha: 0.3),
+            color: cs.surfaceContainerHighest.withValues(
+              alpha: isDark ? 0.35 : 0.65,
+            ),
             border: Border(
-              bottom:
-                  BorderSide(color: theme.dividerColor.withValues(alpha: 0.2)),
+              bottom: BorderSide(
+                color: cs.outlineVariant.withValues(alpha: 0.45),
+              ),
             ),
           ),
           child: Row(
             children: [
               Icon(
-                Icons.psychology,
+                isCupertino ? CupertinoIcons.sparkles : Icons.psychology,
                 size: 20,
-                color: widget.isLiveConnected
-                    ? Colors.cyanAccent
-                    : Colors.tealAccent,
+                color: widget.isLiveConnected ? cs.secondary : cs.primary,
               ),
               const SizedBox(width: 10),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'NVIDIA Nemotron Agent',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  Text(
+                    'Gemini Hybrid Agent',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurface,
+                    ),
                   ),
                   Text(
                     widget.isLiveConnected
                         ? 'Device STT: Listening on-device...'
-                        : 'Nebius Token Factory | STT Ready',
+                        : 'Dartantic + Firebase AI | STT Ready',
                     style: TextStyle(
                       fontSize: 10,
                       color: widget.isLiveConnected
-                          ? Colors.greenAccent
-                          : Colors.grey.shade400,
+                          ? liveAccent
+                          : cs.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -152,18 +177,26 @@ class _ChatTabState extends State<ChatTab> {
               const Spacer(),
               if (widget.messages.isNotEmpty && widget.onClearChat != null)
                 IconButton(
-                  icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                  icon: Icon(
+                    isCupertino
+                        ? CupertinoIcons.trash
+                        : Icons.delete_sweep_outlined,
+                    size: 18,
+                    color: cs.onSurfaceVariant,
+                  ),
                   tooltip: 'Clear Chat History',
                   onPressed: widget.onClearChat,
                 ),
               if (widget.onToggleLive != null)
                 IconButton(
                   icon: Icon(
-                    widget.isLiveConnected ? Icons.mic : Icons.mic_none,
+                    widget.isLiveConnected
+                        ? (isCupertino ? CupertinoIcons.mic_fill : Icons.mic)
+                        : (isCupertino ? CupertinoIcons.mic : Icons.mic_none),
                     size: 20,
                     color: widget.isLiveConnected
-                        ? Colors.cyanAccent
-                        : Colors.grey,
+                        ? cs.secondary
+                        : cs.onSurfaceVariant,
                   ),
                   tooltip: widget.isLiveConnected
                       ? 'Stop Device STT'
@@ -177,14 +210,16 @@ class _ChatTabState extends State<ChatTab> {
         // Message Thread Area
         Expanded(
           child: widget.messages.isEmpty
-              ? _buildEmptyState(theme)
+              ? _buildEmptyState(context, theme)
               : ListView.builder(
                   controller: _scrollController,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                   itemCount: widget.messages.length,
                   itemBuilder: (ctx, idx) =>
-                      _buildMessageBubble(widget.messages[idx], theme),
+                      _buildMessageBubble(context, widget.messages[idx], theme),
                 ),
         ),
 
@@ -201,11 +236,20 @@ class _ChatTabState extends State<ChatTab> {
               itemBuilder: (ctx, idx) {
                 final suggestion = _quickSuggestions[idx];
                 return ActionChip(
-                  label: Text(suggestion, style: const TextStyle(fontSize: 12)),
-                  backgroundColor: theme.colorScheme.surfaceContainerHighest
-                      .withValues(alpha: 0.5),
+                  label: Text(
+                    suggestion,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: cs.onSurface,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  backgroundColor: cs.surfaceContainerHighest.withValues(
+                    alpha: isDark ? 0.5 : 0.85,
+                  ),
                   side: BorderSide(
-                      color: theme.dividerColor.withValues(alpha: 0.3)),
+                    color: cs.outlineVariant.withValues(alpha: 0.5),
+                  ),
                   onPressed: () => _handleSend(suggestion),
                 );
               },
@@ -218,7 +262,9 @@ class _ChatTabState extends State<ChatTab> {
           decoration: BoxDecoration(
             color: theme.scaffoldBackgroundColor,
             border: Border(
-              top: BorderSide(color: theme.dividerColor.withValues(alpha: 0.2)),
+              top: BorderSide(
+                color: cs.outlineVariant.withValues(alpha: 0.45),
+              ),
             ),
           ),
           child: SafeArea(
@@ -232,35 +278,55 @@ class _ChatTabState extends State<ChatTab> {
                     minLines: 1,
                     maxLines: 4,
                     textInputAction: TextInputAction.send,
+                    style: TextStyle(fontSize: 13.5, color: cs.onSurface),
                     onSubmitted: (_) => _handleSend(),
                     decoration: InputDecoration(
-                      hintText: 'Ask or command Nemotron...',
-                      hintStyle:
-                          TextStyle(fontSize: 13, color: Colors.grey.shade500),
+                      hintText: 'Ask or command Zen...',
+                      hintStyle: TextStyle(
+                        fontSize: 13,
+                        color: cs.onSurfaceVariant,
+                      ),
                       isDense: true,
+                      filled: true,
+                      fillColor: cs.surfaceContainerLow,
                       contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 10),
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(22),
                         borderSide: BorderSide(
-                            color: theme.dividerColor.withValues(alpha: 0.4)),
+                          color: cs.outlineVariant.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(22),
+                        borderSide: BorderSide(
+                          color: cs.outlineVariant.withValues(alpha: 0.6),
+                        ),
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 6),
                 _isSending
-                    ? const Padding(
-                        padding: EdgeInsets.all(10),
+                    ? Padding(
+                        padding: const EdgeInsets.all(10),
                         child: SizedBox(
                           width: 20,
                           height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: isCupertino
+                              ? const CupertinoActivityIndicator(radius: 9)
+                              : const CircularProgressIndicator(strokeWidth: 2),
                         ),
                       )
                     : IconButton(
-                        icon: const Icon(Icons.send_rounded,
-                            size: 20, color: Colors.cyanAccent),
+                        icon: Icon(
+                          Icons.send_rounded,
+                          size: 20,
+                          color: cs.primary,
+                        ),
+                        tooltip: 'Send message',
                         onPressed: () => _handleSend(),
                       ),
               ],
@@ -271,7 +337,10 @@ class _ChatTabState extends State<ChatTab> {
     );
   }
 
-  Widget _buildEmptyState(ThemeData theme) {
+  Widget _buildEmptyState(BuildContext context, ThemeData theme) {
+    final cs = theme.colorScheme;
+    final isCupertino = ZenAdaptive.isCupertino(context);
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -282,26 +351,32 @@ class _ChatTabState extends State<ChatTab> {
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.indigo.withValues(alpha: 0.15),
+                color: cs.primaryContainer.withValues(alpha: 0.55),
                 border: Border.all(
-                    color: Colors.indigoAccent.withValues(alpha: 0.3)),
+                  color: cs.primary.withValues(alpha: 0.3),
+                ),
               ),
-              child: const Icon(
-                Icons.psychology,
+              child: Icon(
+                isCupertino ? CupertinoIcons.sparkles : Icons.psychology,
                 size: 48,
-                color: Colors.cyanAccent,
+                color: cs.primary,
               ),
             ),
             const SizedBox(height: 16),
-            const Text(
-              'NVIDIA Nemotron On-Device Agent',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            Text(
+              'Gemini Hybrid On-Device Agent',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+                color: cs.onSurface,
+              ),
             ),
             const SizedBox(height: 6),
             Text(
-              'Type a command, ask factual queries, or tap the microphone to use continuous on-device speech recognition.',
+              'Type a command, ask factual queries, or tap the microphone to '
+              'use continuous on-device speech recognition.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade400),
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
           ],
         ),
@@ -309,27 +384,36 @@ class _ChatTabState extends State<ChatTab> {
     );
   }
 
-  Widget _buildMessageBubble(ChatMessage msg, ThemeData theme) {
-    // Tool execution notice bubble with rich real-result breakdown
+  Widget _buildMessageBubble(
+    BuildContext context,
+    ChatMessage msg,
+    ThemeData theme,
+  ) {
+    final cs = theme.colorScheme;
+    final isDark = ZenAdaptive.isDark(context);
+
     if (msg.toolData != null) {
-      final tool = msg.toolData!['tool'] ?? 'device_tool';
+      final tool = (msg.toolData!['tool'] ?? 'device_tool').toString();
       final isBlocked = msg.toolData!['status'] == 'blocked';
       final result = (msg.toolData!['result'] as Map<dynamic, dynamic>?)
               ?.cast<String, dynamic>() ??
-          {};
+          <String, dynamic>{};
+      final canUndo = _undoableTools.contains(tool) &&
+          !isBlocked &&
+          widget.onDispatchTool != null;
 
       return Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: isBlocked
-              ? Colors.red.withValues(alpha: 0.12)
-              : Colors.indigo.withValues(alpha: 0.12),
+              ? cs.errorContainer.withValues(alpha: isDark ? 0.35 : 0.65)
+              : cs.secondaryContainer.withValues(alpha: isDark ? 0.28 : 0.55),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isBlocked
-                ? Colors.redAccent.withValues(alpha: 0.3)
-                : Colors.indigoAccent.withValues(alpha: 0.3),
+                ? cs.error.withValues(alpha: 0.38)
+                : cs.secondary.withValues(alpha: 0.35),
           ),
         ),
         child: Column(
@@ -340,7 +424,7 @@ class _ChatTabState extends State<ChatTab> {
                 Icon(
                   isBlocked ? Icons.block : Icons.build_circle_outlined,
                   size: 16,
-                  color: isBlocked ? Colors.redAccent : Colors.cyanAccent,
+                  color: isBlocked ? cs.error : cs.primary,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -349,18 +433,24 @@ class _ChatTabState extends State<ChatTab> {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: isBlocked ? Colors.redAccent : Colors.cyanAccent,
+                      color: isBlocked ? cs.error : cs.primary,
                     ),
                   ),
                 ),
-                if (tool == 'remember' &&
-                    !isBlocked &&
-                    widget.onDispatchTool != null)
+                if (canUndo)
                   TextButton(
-                    onPressed: () => widget.onDispatchTool!('undo_last', {}),
-                    child: const Text('Undo',
-                        style:
-                            TextStyle(fontSize: 11, color: Colors.amberAccent)),
+                    onPressed: () => widget.onDispatchTool!(
+                      'undo_last',
+                      <String, dynamic>{},
+                    ),
+                    child: Text(
+                      'Undo',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: cs.tertiary,
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -370,11 +460,11 @@ class _ChatTabState extends State<ChatTab> {
                 padding: const EdgeInsets.only(top: 2, bottom: 4),
                 child: Text(
                   'Args: ${msg.toolData!['args']}',
-                  style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
                 ),
               ),
             const SizedBox(height: 4),
-            _buildToolResultContent(result, theme),
+            _buildToolResultContent(context, result, theme),
           ],
         ),
       );
@@ -391,9 +481,10 @@ class _ChatTabState extends State<ChatTab> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: isUser
-              ? Colors.indigo.shade700
-              : theme.colorScheme.surfaceContainerHighest
-                  .withValues(alpha: 0.7),
+              ? cs.primary
+              : cs.surfaceContainerHighest.withValues(
+                  alpha: isDark ? 0.72 : 0.92,
+                ),
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(16),
             topRight: const Radius.circular(16),
@@ -402,28 +493,42 @@ class _ChatTabState extends State<ChatTab> {
           ),
           border: Border.all(
             color: isUser
-                ? Colors.indigoAccent.withValues(alpha: 0.4)
-                : theme.dividerColor.withValues(alpha: 0.2),
+                ? cs.primary.withValues(alpha: 0.4)
+                : cs.outlineVariant.withValues(alpha: 0.45),
           ),
         ),
         child: Column(
           crossAxisAlignment:
               isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           children: [
-            SelectableText(
-              msg.text,
-              style: TextStyle(
-                fontSize: 13.5,
-                color: isUser ? Colors.white : theme.colorScheme.onSurface,
+            if (!isUser && (msg.thinking?.trim().isNotEmpty ?? false)) ...[
+              AgentThoughtCollapsible(
+                thinking: msg.thinking!,
+                modelUsed: msg.modelUsed,
+                isStreaming: msg.isStreamingThinking,
               ),
-            ),
+              if (msg.text.isNotEmpty) const SizedBox(height: 8),
+            ],
+            if (msg.text.isNotEmpty || isUser)
+              SelectableText(
+                msg.text,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: isUser ? cs.onPrimary : cs.onSurface,
+                ),
+              ),
             const SizedBox(height: 4),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   _formatTime(msg.timestamp),
-                  style: TextStyle(fontSize: 10, color: Colors.grey.shade400),
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: isUser
+                        ? cs.onPrimary.withValues(alpha: 0.75)
+                        : cs.onSurfaceVariant,
+                  ),
                 ),
                 if (!isUser) ...[
                   const SizedBox(width: 6),
@@ -437,7 +542,11 @@ class _ChatTabState extends State<ChatTab> {
                         ),
                       );
                     },
-                    child: const Icon(Icons.copy, size: 12, color: Colors.grey),
+                    child: Icon(
+                      Icons.copy,
+                      size: 12,
+                      color: cs.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ],
@@ -448,19 +557,37 @@ class _ChatTabState extends State<ChatTab> {
     );
   }
 
-  Widget _buildToolResultContent(Map<String, dynamic> result, ThemeData theme) {
+  Widget _buildToolResultContent(
+    BuildContext context,
+    Map<String, dynamic> result,
+    ThemeData theme,
+  ) {
+    final cs = theme.colorScheme;
+    final isDark = ZenAdaptive.isDark(context);
+    final okColor =
+        isDark ? const Color(0xFF34D399) : const Color(0xFF047857);
+    final warnColor =
+        isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+
     if (result.isEmpty) {
-      return const Text('Action executed successfully.',
-          style: TextStyle(fontSize: 11, color: Colors.greenAccent));
+      return Text(
+        'Action executed successfully.',
+        style: TextStyle(fontSize: 11, color: okColor),
+      );
     }
     if (result.containsKey('error')) {
-      return Text('Error: ${result['error']}',
-          style: const TextStyle(fontSize: 11, color: Colors.redAccent));
+      return Text(
+        'Error: ${result['error']}',
+        style: TextStyle(fontSize: 11, color: cs.error),
+      );
     }
     if (result.containsKey('blocked') || result['status'] == 'blocked') {
+      final reason = result['security_alert'] ??
+          result['reason'] ??
+          'Sensitive application active';
       return Text(
-        'Blocked by Security Shield: ${result['security_alert'] ?? result['reason'] ?? 'Sensitive application active'}',
-        style: const TextStyle(fontSize: 11, color: Colors.orangeAccent),
+        'Blocked by Security Shield: $reason',
+        style: TextStyle(fontSize: 11, color: warnColor),
       );
     }
     if (result.containsKey('os')) {
@@ -468,18 +595,63 @@ class _ChatTabState extends State<ChatTab> {
         spacing: 6,
         runSpacing: 4,
         children: [
-          _buildInfoChip(Icons.desktop_windows,
-              '${result['os']} ${result['os_version'] ?? ''}'),
-          _buildInfoChip(Icons.memory, '${result['cores'] ?? 1} cores'),
-          _buildInfoChip(Icons.devices, '${result['device'] ?? 'Mobile'}'),
+          _buildInfoChip(
+            cs,
+            Icons.desktop_windows,
+            '${result['os']} ${result['os_version'] ?? ''}'.trim(),
+          ),
+          _buildInfoChip(cs, Icons.memory, '${result['cores'] ?? 1} cores'),
+          _buildInfoChip(cs, Icons.devices, '${result['device'] ?? 'Device'}'),
         ],
       );
     }
+    if ((result.containsKey('percentage') || result.containsKey('level')) &&
+        result.containsKey('is_charging')) {
+      final level = result['percentage'] ?? result['level'];
+      final charging =
+          result['is_charging'] == true ? 'Charging' : 'On battery';
+      return Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        children: [
+          _buildInfoChip(cs, Icons.battery_charging_full, '$level%'),
+          _buildInfoChip(cs, Icons.power, charging),
+        ],
+      );
+    }
+    if ((result.containsKey('storage_available_gb') &&
+            result.containsKey('storage_total_gb')) ||
+        (result.containsKey('free_gb') && result.containsKey('total_gb'))) {
+      final avail = result['storage_available_gb'] ?? result['free_gb'];
+      final total = result['storage_total_gb'] ?? result['total_gb'];
+      final used = result['storage_used_percent'] ?? result['used_percent'];
+      return Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        children: [
+          _buildInfoChip(
+            cs,
+            Icons.storage_rounded,
+            '$avail GB free / $total GB',
+          ),
+          if (used != null)
+            _buildInfoChip(cs, Icons.pie_chart_outline, '$used% used'),
+        ],
+      );
+    }
+    if (result.containsKey('level_percent') ||
+        result.containsKey('volume_percent')) {
+      final pct = result['level_percent'] ?? result['volume_percent'];
+      final stream = result['stream'] ?? 'media';
+      return _buildInfoChip(cs, Icons.volume_up_rounded, '$stream: $pct%');
+    }
     if (result.containsKey('memories')) {
-      final list = result['memories'] as List<dynamic>? ?? [];
+      final list = result['memories'] as List<dynamic>? ?? <dynamic>[];
       if (list.isEmpty) {
-        return const Text('No memories stored in database.',
-            style: TextStyle(fontSize: 11, color: Colors.grey));
+        return Text(
+          'No memories stored in database.',
+          style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+        );
       }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -489,50 +661,65 @@ class _ChatTabState extends State<ChatTab> {
             padding: const EdgeInsets.symmetric(vertical: 1.5),
             child: Text(
               '• ${map['key']}: ${map['value']}',
-              style: const TextStyle(fontSize: 11, color: Colors.cyanAccent),
+              style: TextStyle(fontSize: 11, color: cs.primary),
             ),
           );
         }).toList(),
       );
     }
     if (result.containsKey('answer')) {
-      return Text('${result['answer']}',
-          style: const TextStyle(fontSize: 11, color: Colors.white70));
+      return Text(
+        '${result['answer']}',
+        style: TextStyle(fontSize: 11, color: cs.onSurface),
+      );
     }
     if (result.containsKey('steps')) {
-      final steps = result['steps'] as List<dynamic>? ?? [];
+      final steps = result['steps'] as List<dynamic>? ?? <dynamic>[];
       return Text(
-        'Plan generated with ${steps.length} steps for: "${result['goal'] ?? ''}"',
-        style: const TextStyle(fontSize: 11, color: Colors.greenAccent),
+        'Plan generated with ${steps.length} steps for: '
+        '"${result['goal'] ?? ''}"',
+        style: TextStyle(fontSize: 11, color: okColor),
       );
     }
     if (result.containsKey('format') && result['format'] == 'image/jpeg') {
-      return Text('Screenshot captured (${result['size_bytes'] ?? 0} bytes)',
-          style: const TextStyle(fontSize: 11, color: Colors.greenAccent));
+      return Text(
+        'Screenshot captured (${result['size_bytes'] ?? 0} bytes)',
+        style: TextStyle(fontSize: 11, color: okColor),
+      );
     }
     if (result.containsKey('status')) {
-      return Text('Status: ${result['status']}',
-          style: const TextStyle(fontSize: 11, color: Colors.greenAccent));
+      return Text(
+        'Status: ${result['status']}',
+        style: TextStyle(fontSize: 11, color: okColor),
+      );
     }
-    return Text(result.toString(),
-        style: const TextStyle(fontSize: 11, color: Colors.grey));
+    return Text(
+      result.toString(),
+      style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+    );
   }
 
-  Widget _buildInfoChip(IconData icon, String text) {
+  Widget _buildInfoChip(ColorScheme cs, IconData icon, String text) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: Colors.cyanAccent.withValues(alpha: 0.1),
+        color: cs.primaryContainer.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Colors.cyanAccent.withValues(alpha: 0.3)),
+        border: Border.all(color: cs.primary.withValues(alpha: 0.3)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: Colors.cyanAccent),
+          Icon(icon, size: 12, color: cs.primary),
           const SizedBox(width: 4),
-          Text(text,
-              style: const TextStyle(fontSize: 10, color: Colors.cyanAccent)),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: cs.onPrimaryContainer,
+            ),
+          ),
         ],
       ),
     );
@@ -542,5 +729,114 @@ class _ChatTabState extends State<ChatTab> {
     final h = dt.hour.toString().padLeft(2, '0');
     final m = dt.minute.toString().padLeft(2, '0');
     return '$h:$m';
+  }
+}
+
+/// Adaptive Material 3 / Cupertino collapsible Chain-of-Thought trace card
+/// rendered inside streaming assistant bubbles in `HomeScreen` and `ChatTab`.
+class AgentThoughtCollapsible extends StatefulWidget {
+  final String thinking;
+  final String? modelUsed;
+  final bool isStreaming;
+
+  const AgentThoughtCollapsible({
+    super.key,
+    required this.thinking,
+    this.modelUsed,
+    this.isStreaming = false,
+  });
+
+  @override
+  State<AgentThoughtCollapsible> createState() =>
+      _AgentThoughtCollapsibleState();
+}
+
+class _AgentThoughtCollapsibleState extends State<AgentThoughtCollapsible> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isCupertino = ZenAdaptive.isCupertino(context);
+    final isDark = ZenAdaptive.isDark(context);
+    final showExpanded = _expanded || widget.isStreaming;
+    final modelBadge = widget.modelUsed != null && widget.modelUsed!.isNotEmpty
+        ? ' · ${widget.modelUsed}'
+        : '';
+    final headerText = widget.isStreaming
+        ? 'Thinking$modelBadge…'
+        : 'Thought process$modelBadge';
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: cs.primaryContainer.withValues(alpha: isDark ? 0.22 : 0.42),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: cs.primary.withValues(alpha: isDark ? 0.32 : 0.25),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    isCupertino
+                        ? CupertinoIcons.sparkles
+                        : Icons.psychology_alt_outlined,
+                    size: 14,
+                    color: cs.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      headerText,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: cs.primary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    showExpanded
+                        ? (isCupertino
+                            ? CupertinoIcons.chevron_up
+                            : Icons.expand_less_rounded)
+                        : (isCupertino
+                            ? CupertinoIcons.chevron_down
+                            : Icons.expand_more_rounded),
+                    size: 15,
+                    color: cs.primary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (showExpanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+              child: SelectableText(
+                widget.thinking.trim(),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  height: 1.38,
+                  fontStyle: FontStyle.italic,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }

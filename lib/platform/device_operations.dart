@@ -50,21 +50,49 @@ class DeviceOperations {
     return {'error': 'Pointer operations not available on this platform'};
   }
 
-  /// Click mouse button (desktop) or tap element (Android)
+  /// Click mouse button / element (desktop CUA Driver) or tap element (Android)
   Future<Map<String, dynamic>> click({
+    String? elementToken,
     String? text,
     String? viewId,
     double? x,
     double? y,
+    int? pid,
+    dynamic windowId,
   }) async {
     if (isDesktop && desktopDriver != null) {
-      if (x != null && y != null) {
-        final success = await desktopDriver!.clickMouse();
+      if ((elementToken != null && elementToken.isNotEmpty) ||
+          (text != null && text.isNotEmpty)) {
+        final res = await desktopDriver!.clickElement(
+          elementToken: elementToken,
+          text: text,
+          pid: pid,
+          windowId: windowId,
+        );
+        return {
+          'status': res.isSuccess ? 'done' : 'error',
+          if (elementToken != null) 'element_token': elementToken,
+          if (text != null) 'text': text,
+          'platform': 'desktop',
+          'engine': 'cua-driver',
+          'success': res.isSuccess,
+          if (res.path != null) 'path': res.path,
+          if (!res.isSuccess && res.errorMessage != null)
+            'error': res.errorMessage,
+        };
+      } else if (x != null && y != null) {
+        final success = await desktopDriver!.clickMouse(
+          x: x,
+          y: y,
+          pid: pid,
+          windowId: windowId,
+        );
         return {
           'status': success ? 'done' : 'error',
           'x': x,
           'y': y,
           'platform': 'desktop',
+          'engine': 'cua-driver',
           'success': success,
         };
       }
@@ -125,17 +153,27 @@ class DeviceOperations {
 
   // --- KEYBOARD / TEXT INPUT ---
 
-  /// Type text into input field
+  /// Type text into input field (supports background `elementToken` on Desktop CUA Driver)
   Future<Map<String, dynamic>> typeText({
     required String text,
+    String? elementToken,
     String? viewId,
+    int? pid,
+    dynamic windowId,
   }) async {
     if (isDesktop && desktopDriver != null) {
-      final success = await desktopDriver!.typeText(text);
+      final success = await desktopDriver!.typeText(
+        text,
+        elementToken: elementToken ?? viewId,
+        pid: pid,
+        windowId: windowId,
+      );
       return {
         'status': success ? 'done' : 'error',
         'text': text,
+        if (elementToken != null) 'element_token': elementToken,
         'platform': 'desktop',
+        'engine': 'cua-driver',
         'success': success,
       };
     } else if (isAndroid && androidBridge != null) {
@@ -294,9 +332,17 @@ class DeviceOperations {
     return null;
   }
 
-  /// Inspect screen hierarchy (Android only)
-  Future<List<Map<String, dynamic>>> inspectScreen() async {
-    if (isAndroid && androidBridge != null) {
+  /// Inspect screen accessibility hierarchy (Android AccessibilityService or Desktop CUA Driver UIA/AT-SPI)
+  Future<List<Map<String, dynamic>>> inspectScreen({
+    int? pid,
+    dynamic windowId,
+  }) async {
+    if (isDesktop && desktopDriver != null) {
+      return await desktopDriver!.inspectAccessibilityTree(
+        pid: pid,
+        windowId: windowId,
+      );
+    } else if (isAndroid && androidBridge != null) {
       return await androidBridge!.dumpWindowHierarchy();
     }
     return [];
@@ -377,7 +423,8 @@ class DeviceOperations {
       'app_list': isDesktop || isAndroid,
       'app_close': isDesktop,
       'screenshot': isDesktop || isAndroid,
-      'screen_inspect': isAndroid,
+      'screen_inspect': isDesktop || isAndroid,
+      'background_computer_use': isDesktop,
       'navigation': isAndroid,
       'sms': isAndroid,
       'calls': isAndroid,
