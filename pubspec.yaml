@@ -52,6 +52,8 @@ dependencies:
   firebase_core: ^4.11.0
   dartantic_ai: ^3.4.2
   dartantic_firebase_ai: ^0.2.2
+  material_ui: ^1.12.0
+  cupertino_ui: ^1.1.7
 
 dev_dependencies:
   flutter_test:

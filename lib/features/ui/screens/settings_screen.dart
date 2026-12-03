@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../../../core/database/local_database.dart';
 import '../../../core/network/byok_provider_catalog.dart';
@@ -699,12 +699,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             trailing: _isDeviceAdminActive
                 ? OutlinedButton(
                     onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
                       final res = await _androidBridge.revokeDeviceAdmin();
                       final active = await _androidBridge.isDeviceAdminActive();
                       if (!mounted) return;
                       setState(() => _isDeviceAdminActive = active);
                       if (res['error'] != null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        messenger.showSnackBar(
                           SnackBar(content: Text(res['error'].toString())),
                         );
                       }

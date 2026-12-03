@@ -79,7 +79,10 @@ class LiteRtFunctionGemmaEngine {
   });
 
   bool get isNativeWeightsLoaded =>
-      _session != null && _session != ffi.nullptr && _inferFn != null;
+      _dylib != null &&
+      _session != null &&
+      _session != ffi.nullptr &&
+      _inferFn != null;
 
   /// Attempts to bind the LiteRT C++/Rust shared library via `dart:ffi` if
   /// present on the device. Never throws if the optional binary is absent.

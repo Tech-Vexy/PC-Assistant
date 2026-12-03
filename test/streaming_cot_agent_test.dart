@@ -14,7 +14,7 @@ import 'package:device_assistant/features/tools/tool_definition.dart';
 import 'package:device_assistant/features/tools/tool_dispatcher.dart';
 import 'package:device_assistant/features/ui/screens/chat_tab.dart' as ui;
 import 'package:device_assistant/features/ui/theme/zen_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:stream_channel/stream_channel.dart';

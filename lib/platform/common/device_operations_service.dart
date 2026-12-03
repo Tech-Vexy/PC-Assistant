@@ -682,7 +682,7 @@ class DeviceOperationsService {
   /// background subprocesses on every turn.
   Future<bool> isDeviceLocked() async {
     if (_lockStateProbe != null) {
-      return _lockStateProbe!();
+      return _lockStateProbe();
     }
     if (_isAndroid && androidBridge != null) {
       return androidBridge!.isDeviceLocked();
@@ -720,7 +720,7 @@ class DeviceOperationsService {
 
       var isLocked = false;
       if (_lockStateProbe != null) {
-        isLocked = await _lockStateProbe!();
+        isLocked = await _lockStateProbe();
       } else {
         final sessionRes = await _runCommand(
           'loginctl',
@@ -766,7 +766,7 @@ class DeviceOperationsService {
         '(Get-Process -Name LogonUI -ErrorAction SilentlyContinue) -ne \$null',
       ]);
       final isLocked = _lockStateProbe != null
-          ? await _lockStateProbe!()
+          ? await _lockStateProbe()
           : lockRes.stdout.toString().trim().toLowerCase() == 'true';
 
       return {
@@ -788,7 +788,7 @@ class DeviceOperationsService {
       final encrypted = fdeRes.exitCode == 0 &&
           fdeRes.stdout.toString().trim().toLowerCase() == 'true';
       final isLocked =
-          _lockStateProbe != null ? await _lockStateProbe!() : false;
+          _lockStateProbe != null ? await _lockStateProbe() : false;
 
       return {
         'status': 'done',

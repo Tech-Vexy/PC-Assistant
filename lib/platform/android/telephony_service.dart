@@ -4,7 +4,7 @@ import '../generated/telephony_api.g.dart';
 
 /// Android telephony service for SMS and call management.
 /// Powered by type-safe Pigeon contracts ([TelephonyHostApi]) with seamless
-/// backward compatibility for legacy Map<String, dynamic> tool consumers.
+/// backward compatibility for legacy `Map<String, dynamic>` tool consumers.
 class TelephonyService {
   static TelephonyService? _instance;
   static const MethodChannel _channel =
@@ -86,7 +86,7 @@ class TelephonyService {
     }
   }
 
-  /// Send SMS message (backward compatible Map<String, dynamic> format)
+  /// Send SMS message (backward compatible `Map<String, dynamic>` format)
   Future<Map<String, dynamic>> sendSms({
     required String phoneNumber,
     required String message,
@@ -153,7 +153,7 @@ class TelephonyService {
     }
   }
 
-  /// Query SMS messages (backward compatible Map<String, dynamic> format)
+  /// Query SMS messages (backward compatible `Map<String, dynamic>` format)
   Future<Map<String, dynamic>> getSmsMessages({
     String kind = 'inbox',
     int limit = 50,
@@ -212,7 +212,7 @@ class TelephonyService {
     }
   }
 
-  /// Make a phone call (backward compatible Map<String, dynamic> format)
+  /// Make a phone call (backward compatible `Map<String, dynamic>` format)
   Future<Map<String, dynamic>> makeCall(String phoneNumber) async {
     final dto = await makeCallTyped(phoneNumber);
     return {
@@ -262,7 +262,7 @@ class TelephonyService {
     }
   }
 
-  /// Get network information (backward compatible Map<String, dynamic> format)
+  /// Get network information (backward compatible `Map<String, dynamic>` format)
   Future<Map<String, dynamic>> getNetworkInfo() async {
     final dto = await getNetworkInfoTyped();
     return {

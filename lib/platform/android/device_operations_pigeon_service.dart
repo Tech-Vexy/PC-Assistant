@@ -5,7 +5,7 @@ import '../generated/device_operations_api.g.dart';
 /// Android device operations service for hardware controls, system metrics,
 /// media playback, and device administration.
 /// Powered by type-safe Pigeon contracts ([DeviceOperationsHostApi]) with
-/// seamless backward compatibility for legacy Map<String, dynamic> tool consumers.
+/// seamless backward compatibility for legacy `Map<String, dynamic>` tool consumers.
 class DeviceOperationsPigeonService {
   static DeviceOperationsPigeonService? _instance;
   static const MethodChannel _channel =

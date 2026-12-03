@@ -1,8 +1,8 @@
 import 'package:device_assistant/features/ui/screens/chat_tab.dart';
 import 'package:device_assistant/features/ui/theme/zen_theme.dart';
 import 'package:device_assistant/features/ui/widgets/adaptive_components.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

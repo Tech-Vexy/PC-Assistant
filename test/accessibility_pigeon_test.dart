@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+// ignore_for_file: non_constant_identifier_names
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:device_assistant/platform/android/android_bridge.dart';
