@@ -209,6 +209,7 @@ class GeminiLiveClient {
       useFirebaseEndpoint ? 'generation_config' : 'generationConfig';
 
   WebSocketChannel? _channel;
+  final http.Client? _httpClient;
   StreamSubscription? _subscription;
   Completer<void>? _setupCompleter;
   ThoughtSession? _liveThoughtSession;
@@ -244,7 +245,9 @@ class GeminiLiveClient {
     this.firebaseApiKey,
     this.firebaseProjectId,
     this.firebaseLocation,
-  })  : host = host ?? liveHost,
+    http.Client? httpClient,
+  })  : _httpClient = httpClient,
+        host = host ?? liveHost,
         model = _resolveLiveModelId(
           model: model,
           enableLiveThinking: enableLiveThinking,
@@ -790,7 +793,7 @@ class GeminiLiveClient {
     String imageMimeType = 'image/png',
     http.Client? httpClient,
   }) async* {
-    final client = httpClient ?? http.Client();
+    final client = httpClient ?? _httpClient ?? http.Client();
     try {
       final rawModel =
           (modelOverride != null && modelOverride.trim().isNotEmpty)
@@ -917,7 +920,7 @@ class GeminiLiveClient {
         }
       }
     } finally {
-      if (httpClient == null) {
+      if (httpClient == null && _httpClient == null) {
         client.close();
       }
     }
@@ -937,7 +940,7 @@ class GeminiLiveClient {
     String imageMimeType = 'image/png',
     http.Client? httpClient,
   }) async {
-    final client = httpClient ?? http.Client();
+    final client = httpClient ?? _httpClient ?? http.Client();
     try {
       final rawModel =
           (modelOverride != null && modelOverride.trim().isNotEmpty)
@@ -1042,7 +1045,7 @@ class GeminiLiveClient {
         );
       }
     } finally {
-      if (httpClient == null) {
+      if (httpClient == null && _httpClient == null) {
         client.close();
       }
     }
@@ -1077,7 +1080,7 @@ class GeminiLiveClient {
 
   /// Tests Gemini API connection (`gemini-4-hydrogen` / `gemini-3.8-flash`).
   Future<Map<String, dynamic>> testConnection({http.Client? httpClient}) async {
-    final client = httpClient ?? http.Client();
+    final client = httpClient ?? _httpClient ?? http.Client();
     final stopwatch = Stopwatch()..start();
     try {
       final cleanModel =
@@ -1139,7 +1142,7 @@ class GeminiLiveClient {
         'latencyMs': stopwatch.elapsedMilliseconds,
       };
     } finally {
-      if (httpClient == null) {
+      if (httpClient == null && _httpClient == null) {
         client.close();
       }
     }

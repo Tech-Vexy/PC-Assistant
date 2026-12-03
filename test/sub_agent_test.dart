@@ -763,7 +763,7 @@ void main() {
         final spawnDecl =
             allDecls.firstWhere((d) => d['name'] == 'spawn_agent');
         final props = (spawnDecl['parameters'] as Map)['properties'] as Map;
-        expect(props, containsKey('mcp_servers'),
+        expect(props.containsKey('mcp_servers'), isTrue,
             reason: 'spawn_agent must declare mcp_servers parameter');
       },
     );
