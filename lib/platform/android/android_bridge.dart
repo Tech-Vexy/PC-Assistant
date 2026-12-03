@@ -182,8 +182,7 @@ class AndroidBridge {
   Future<bool> isUsageAccessGranted() async {
     if (!_isAndroid) return true;
     try {
-      final bool? granted =
-          await _invoke<bool>('isUsageAccessGranted');
+      final bool? granted = await _invoke<bool>('isUsageAccessGranted');
       return granted ?? false;
     } catch (_) {
       return false;
@@ -263,7 +262,8 @@ class AndroidBridge {
     if (!_isAndroid) return;
     if (_mockMethodHandler != null) {
       try {
-        await _invoke<dynamic>('updateProtectedPackages', {'packages': packages});
+        await _invoke<dynamic>(
+            'updateProtectedPackages', {'packages': packages});
       } catch (_) {}
       return;
     }
@@ -271,7 +271,8 @@ class AndroidBridge {
       await _accessibilityApi.updateProtectedPackages(packages);
     } catch (_) {
       try {
-        await _invoke<dynamic>('updateProtectedPackages', {'packages': packages});
+        await _invoke<dynamic>(
+            'updateProtectedPackages', {'packages': packages});
       } catch (_) {}
     }
   }
@@ -571,7 +572,8 @@ class AndroidBridge {
     }
 
     try {
-      final dto = await _accessibilityApi.captureScreenWithSom(annotateAllInteractive);
+      final dto =
+          await _accessibilityApi.captureScreenWithSom(annotateAllInteractive);
       final rawMarks = dto.somMarks;
       return {
         'status': dto.status,
@@ -637,7 +639,8 @@ class AndroidBridge {
     }
 
     try {
-      final dto = await _accessibilityApi.waitForUiSettled(quietWindowMs, maxWaitMs);
+      final dto =
+          await _accessibilityApi.waitForUiSettled(quietWindowMs, maxWaitMs);
       return {
         'settled': dto.settled,
         'waited_ms': dto.waitedMs,
@@ -796,8 +799,7 @@ class AndroidBridge {
       if (!hasPerm) {
         await requestMicrophonePermission();
       }
-      final bool? result =
-          await _invoke<bool>('startHotwordListening', {
+      final bool? result = await _invoke<bool>('startHotwordListening', {
         if (hotwords != null) 'hotwords': hotwords,
       });
       return result ?? false;
@@ -818,8 +820,7 @@ class AndroidBridge {
   Future<bool> isHotwordListening() async {
     if (!_isAndroid) return false;
     try {
-      final bool? result =
-          await _invoke<bool>('isHotwordListening');
+      final bool? result = await _invoke<bool>('isHotwordListening');
       return result ?? false;
     } catch (_) {
       return false;
@@ -830,8 +831,7 @@ class AndroidBridge {
   Future<bool> speakText(String text) async {
     if (!_isAndroid) return false;
     try {
-      final bool? ok =
-          await _invoke<bool>('speakText', {'text': text});
+      final bool? ok = await _invoke<bool>('speakText', {'text': text});
       return ok ?? false;
     } catch (_) {
       return false;
@@ -1003,8 +1003,7 @@ class AndroidBridge {
   Future<bool> isDeviceAdminActive() async {
     if (!_isAndroid) return false;
     try {
-      final bool? active =
-          await _invoke<bool>('isDeviceAdminActive');
+      final bool? active = await _invoke<bool>('isDeviceAdminActive');
       return active ?? false;
     } catch (_) {
       return false;
@@ -1204,8 +1203,7 @@ class AndroidBridge {
   Future<bool> isVolumeShortcutEnabled() async {
     if (!_isAndroid) return false;
     try {
-      final bool? enabled =
-          await _invoke<bool>('isVolumeShortcutEnabled');
+      final bool? enabled = await _invoke<bool>('isVolumeShortcutEnabled');
       return enabled ?? false;
     } catch (_) {
       return false;
@@ -1327,10 +1325,10 @@ class AndroidBridge {
     }
     try {
       return await _deviceOpsService?.setVolume(
-        stream: stream,
-        level: level,
-        action: action,
-      ) ??
+            stream: stream,
+            level: level,
+            action: action,
+          ) ??
           const {'status': 'error', 'error': 'Unavailable'};
     } catch (e) {
       return {'status': 'error', 'error': e.toString()};

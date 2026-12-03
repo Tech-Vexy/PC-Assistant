@@ -76,7 +76,8 @@ class ExecutionRouter {
   }
 
   IntentResolution _routeOpenApplication(ResolvedIntent intent) {
-    if (intent.confidence >= directConfidenceThreshold && intent.target != null) {
+    if (intent.confidence >= directConfidenceThreshold &&
+        intent.target != null) {
       // High confidence with resolved package name → direct execution
       return IntentResolution(
         path: IntentPath.direct,
@@ -124,9 +125,11 @@ class ExecutionRouter {
   IntentResolution _routeSettingToggle(ResolvedIntent intent) {
     final isEnable = intent.type == IntentType.enableSetting;
 
-    if (intent.confidence >= directConfidenceThreshold && intent.target != null) {
+    if (intent.confidence >= directConfidenceThreshold &&
+        intent.target != null) {
       // Known setting → direct execution
-      final capabilityId = '${intent.target}.${isEnable ? 'enable' : 'disable'}';
+      final capabilityId =
+          '${intent.target}.${isEnable ? 'enable' : 'disable'}';
       return IntentResolution(
         path: IntentPath.direct,
         resolvedTool: 'device_operation',

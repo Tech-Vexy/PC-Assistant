@@ -2,10 +2,10 @@ import 'package:pigeon/pigeon.dart';
 
 @ConfigurePigeon(PigeonOptions(
   dartOut: 'lib/platform/generated/device_operations_api.g.dart',
-  kotlinOut: 'android/app/src/main/kotlin/com/veldrine/zen_ai/DeviceOperationsApi.g.kt',
+  kotlinOut:
+      'android/app/src/main/kotlin/com/veldrine/zen_ai/DeviceOperationsApi.g.kt',
   kotlinOptions: KotlinOptions(package: 'com.veldrine.zen_ai'),
 ))
-
 class BatteryStatusDto {
   String status;
   int percentage;

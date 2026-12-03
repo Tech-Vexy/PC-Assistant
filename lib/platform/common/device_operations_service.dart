@@ -90,9 +90,8 @@ class DeviceOperationsService {
         if (await powerDir.exists()) {
           final entries = await powerDir.list().toList();
           for (final entry in entries) {
-            final name = entry.uri.pathSegments
-                .where((s) => s.isNotEmpty)
-                .lastOrNull;
+            final name =
+                entry.uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull;
             if (name != null && name.startsWith('BAT')) {
               final capFile = File('${entry.path}/capacity');
               final statFile = File('${entry.path}/status');
@@ -220,9 +219,8 @@ class DeviceOperationsService {
               ((total / 1073741824) * 100).roundToDouble() / 100,
           'storage_available_gb':
               ((free / 1073741824) * 100).roundToDouble() / 100,
-          'storage_used_percent': total > 0
-              ? (((used * 1000) / total).roundToDouble() / 10)
-              : 0.0,
+          'storage_used_percent':
+              total > 0 ? (((used * 1000) / total).roundToDouble() / 10) : 0.0,
           'platform': 'windows',
         };
       }
@@ -735,10 +733,8 @@ class DeviceOperationsService {
       }
 
       final blkRes = await _runCommand('lsblk', ['-no', 'TYPE']);
-      final encrypted = blkRes.stdout
-          .toString()
-          .split('\n')
-          .any((l) => l.trim() == 'crypt');
+      final encrypted =
+          blkRes.stdout.toString().split('\n').any((l) => l.trim() == 'crypt');
 
       return {
         'status': 'done',
@@ -763,8 +759,7 @@ class DeviceOperationsService {
             '[Security.Principal.WindowsIdentity]::GetCurrent())'
             '.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)',
       ]);
-      final isAdmin =
-          adminRes.stdout.toString().trim().toLowerCase() == 'true';
+      final isAdmin = adminRes.stdout.toString().trim().toLowerCase() == 'true';
       final lockRes = await _runCommand('powershell', [
         '-NoProfile',
         '-Command',

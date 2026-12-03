@@ -575,7 +575,8 @@ void main() {
       // Register a remote server
       agentEngine.registerMcpServer(
         'calendar_mcp',
-        McpClient.remote('calendar_mcp', url: Uri.parse('http://localhost:3100/sse')),
+        McpClient.remote('calendar_mcp',
+            url: Uri.parse('http://localhost:3100/sse')),
       );
       expect(agentEngine.registeredMcpServers, contains('calendar_mcp'));
       expect(agentEngine.registeredMcpServers.length, equals(1));
@@ -583,14 +584,17 @@ void main() {
       // Register a second server
       agentEngine.registerMcpServer(
         'mail_mcp',
-        McpClient.remote('mail_mcp', url: Uri.parse('http://localhost:3101/sse')),
+        McpClient.remote('mail_mcp',
+            url: Uri.parse('http://localhost:3101/sse')),
       );
-      expect(agentEngine.registeredMcpServers, containsAll(['calendar_mcp', 'mail_mcp']));
+      expect(agentEngine.registeredMcpServers,
+          containsAll(['calendar_mcp', 'mail_mcp']));
 
       // Replace first server (re-register same name)
       agentEngine.registerMcpServer(
         'calendar_mcp',
-        McpClient.remote('calendar_mcp', url: Uri.parse('http://localhost:3200/sse')),
+        McpClient.remote('calendar_mcp',
+            url: Uri.parse('http://localhost:3200/sse')),
       );
       expect(agentEngine.registeredMcpServers.length, equals(2),
           reason: 'Re-registering same name should replace, not add');
@@ -658,7 +662,8 @@ void main() {
         );
 
         expect(res['status'], equals('removed'));
-        expect(agentEngine.registeredMcpServers, isNot(contains('ephemeral_mcp')));
+        expect(
+            agentEngine.registeredMcpServers, isNot(contains('ephemeral_mcp')));
       },
     );
 
@@ -755,7 +760,8 @@ void main() {
         expect(names, contains('list_mcp_servers'));
         expect(names, contains('spawn_agent'));
 
-        final spawnDecl = allDecls.firstWhere((d) => d['name'] == 'spawn_agent');
+        final spawnDecl =
+            allDecls.firstWhere((d) => d['name'] == 'spawn_agent');
         final props = (spawnDecl['parameters'] as Map)['properties'] as Map;
         expect(props, containsKey('mcp_servers'),
             reason: 'spawn_agent must declare mcp_servers parameter');

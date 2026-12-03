@@ -83,9 +83,7 @@ class ThoughtCondenser {
     final headingMatch = _boldHeading.firstMatch(trimmed);
     if (headingMatch != null && headingMatch.start < 24) {
       final afterHeading = trimmed.substring(headingMatch.end);
-      if (afterHeading.contains('\n') ||
-          afterHeading.length > 36 ||
-          flushAll) {
+      if (afterHeading.contains('\n') || afterHeading.length > 36 || flushAll) {
         final rawTitle = (headingMatch.group(1) ?? '').trim();
         final nextBreak = _sentenceBoundary.firstMatch(afterHeading);
         String detail = '';

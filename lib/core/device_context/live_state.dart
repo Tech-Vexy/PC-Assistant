@@ -94,7 +94,8 @@ class LiveDeviceState {
   Map<String, dynamic> toSummary() {
     return {
       'foregroundApp': foregroundLabel ?? foregroundPackage ?? 'unknown',
-      'battery': '${(batteryLevel * 100).round()}%${isCharging ? ' (charging)' : ''}',
+      'battery':
+          '${(batteryLevel * 100).round()}%${isCharging ? ' (charging)' : ''}',
       'network': networkType,
       'screenOn': isScreenOn,
       'freshness': ContextConfidence.describeFreshness(updatedAt),

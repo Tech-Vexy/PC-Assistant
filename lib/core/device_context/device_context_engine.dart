@@ -18,8 +18,7 @@ class DeviceContextEngine {
   late final CapabilityRegistry capabilities;
 
   /// Broadcast stream of major context changes.
-  final _contextController =
-      StreamController<Map<String, dynamic>>.broadcast();
+  final _contextController = StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<Map<String, dynamic>> get contextStream => _contextController.stream;
 

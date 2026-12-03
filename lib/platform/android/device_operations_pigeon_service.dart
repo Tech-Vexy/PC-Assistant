@@ -54,8 +54,8 @@ class DeviceOperationsPigeonService {
       return await _hostApi.getBatteryStatus();
     } catch (e) {
       try {
-        final res =
-            await _channel.invokeMethod<Map<dynamic, dynamic>>('getBatteryStatus');
+        final res = await _channel
+            .invokeMethod<Map<dynamic, dynamic>>('getBatteryStatus');
         if (res != null) {
           return BatteryStatusDto(
             status: res['status'] as String? ?? 'error',
@@ -116,8 +116,8 @@ class DeviceOperationsPigeonService {
       return await _hostApi.getStorageInfo();
     } catch (e) {
       try {
-        final res =
-            await _channel.invokeMethod<Map<dynamic, dynamic>>('getStorageInfo');
+        final res = await _channel
+            .invokeMethod<Map<dynamic, dynamic>>('getStorageInfo');
         if (res != null) {
           return StorageMetricsDto(
             status: res['status'] as String? ?? 'error',
@@ -286,7 +286,8 @@ class DeviceOperationsPigeonService {
     int? level,
     String? action,
   }) async {
-    final dto = await setVolumeTyped(stream: stream, level: level, action: action);
+    final dto =
+        await setVolumeTyped(stream: stream, level: level, action: action);
     return {
       'status': dto.status,
       'stream': dto.stream,
@@ -562,8 +563,8 @@ class DeviceOperationsPigeonService {
       return await _hostApi.getDeviceAdminStatus();
     } catch (e) {
       try {
-        final res =
-            await _channel.invokeMethod<Map<dynamic, dynamic>>('getDeviceAdminStatus');
+        final res = await _channel
+            .invokeMethod<Map<dynamic, dynamic>>('getDeviceAdminStatus');
         if (res != null) {
           return DeviceAdminStatusDto(
             status: res['status'] as String? ?? 'error',
@@ -574,8 +575,8 @@ class DeviceOperationsPigeonService {
             storageEncrypted: res['storageEncrypted'] as bool? ?? false,
             encryptionLabel: res['encryptionLabel'] as String?,
             assistantUnlockEnabled: res['assistantUnlockEnabled'] as bool?,
-            lockscreenToolPolicy:
-                res['lockscreenToolPolicy'] as String? ?? 'safe_hands_free_only',
+            lockscreenToolPolicy: res['lockscreenToolPolicy'] as String? ??
+                'safe_hands_free_only',
             securityWarnings:
                 (res['securityWarnings'] as List<dynamic>?)?.cast<String?>() ??
                     const [],

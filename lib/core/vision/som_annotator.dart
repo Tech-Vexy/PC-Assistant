@@ -165,12 +165,11 @@ class SetOfMarkAnnotator {
   static String computeHierarchyHash(List<Map<String, dynamic>> nodes) {
     var hash = 17;
     for (final n in nodes) {
-      hash = (31 * hash + (n['className']?.toString().hashCode ?? 0)) &
-          0x7fffffff;
-      hash = (31 * hash + (n['text']?.toString().hashCode ?? 0)) & 0x7fffffff;
       hash =
-          (31 * hash + (n['contentDescription']?.toString().hashCode ?? 0)) &
-              0x7fffffff;
+          (31 * hash + (n['className']?.toString().hashCode ?? 0)) & 0x7fffffff;
+      hash = (31 * hash + (n['text']?.toString().hashCode ?? 0)) & 0x7fffffff;
+      hash = (31 * hash + (n['contentDescription']?.toString().hashCode ?? 0)) &
+          0x7fffffff;
       final b = n['bounds'];
       if (b is Map) {
         final key = '${b['left']},${b['top']},${b['right']},${b['bottom']}';

@@ -16,8 +16,7 @@ class IntentCompiler {
   late final ExecutionRouter _router;
 
   /// Broadcast stream of intent resolutions for debugging/logging.
-  final _resolutionController =
-      StreamController<IntentResolution>.broadcast();
+  final _resolutionController = StreamController<IntentResolution>.broadcast();
 
   Stream<IntentResolution> get resolutionStream => _resolutionController.stream;
 

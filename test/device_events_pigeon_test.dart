@@ -12,7 +12,8 @@ void main() {
       bridge = AndroidBridge(isAndroid: true);
     });
 
-    test('PackageChangedEventDto delivers to activePackageStream and shieldAlertStream',
+    test(
+        'PackageChangedEventDto delivers to activePackageStream and shieldAlertStream',
         () async {
       final activePackageFuture = bridge.activePackageStream.first;
       final shieldAlertFuture = bridge.shieldAlertStream.first;
@@ -26,7 +27,8 @@ void main() {
       expect(await shieldAlertFuture, equals('com.android.stk'));
     });
 
-    test('NotificationPostedDto delivers to notificationPostedStream', () async {
+    test('NotificationPostedDto delivers to notificationPostedStream',
+        () async {
       final notifFuture = bridge.notificationPostedStream.first;
 
       bridge.emitTestNotificationPosted({

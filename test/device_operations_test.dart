@@ -93,7 +93,7 @@ void main() {
               1,
               0,
               'Filesystem 1K-blocks Used Available Use% Mounted on\n'
-              '/dev/nvme0n1p2 104857600 41943040 62914560 40% /\n',
+                  '/dev/nvme0n1p2 104857600 41943040 62914560 40% /\n',
               '',
             );
           }

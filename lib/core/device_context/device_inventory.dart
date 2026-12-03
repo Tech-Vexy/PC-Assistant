@@ -145,16 +145,22 @@ class DeviceInventory {
   }
 
   /// Bulk-saves entries from a list of maps (e.g., from AndroidBridge).
-  void bulkSave(List<Map<String, dynamic>> apps, {String source = 'PackageManager'}) {
+  void bulkSave(List<Map<String, dynamic>> apps,
+      {String source = 'PackageManager'}) {
     final now = DateTime.now().millisecondsSinceEpoch;
     for (final app in apps) {
-      final packageName = app['packageName'] as String? ?? app['package_name'] as String?;
+      final packageName =
+          app['packageName'] as String? ?? app['package_name'] as String?;
       if (packageName == null) continue;
 
-      final label = app['label'] as String? ?? app['appName'] as String? ?? packageName;
-      final version = app['versionName'] as String? ?? app['version'] as String?;
+      final label =
+          app['label'] as String? ?? app['appName'] as String? ?? packageName;
+      final version =
+          app['versionName'] as String? ?? app['version'] as String?;
       final category = app['category'] as String?;
-      final installTime = (app['firstInstallTime'] as num? ?? app['install_time'] as num? ?? 0).toInt();
+      final installTime =
+          (app['firstInstallTime'] as num? ?? app['install_time'] as num? ?? 0)
+              .toInt();
 
       _db.saveDeviceInventoryEntry(
         packageName: packageName,
@@ -210,9 +216,8 @@ class DeviceInventory {
   DeviceInventoryEntry? findByLabel(String label) {
     final lower = label.toLowerCase();
     // Exact match first
-    final exact = _cache.values
-        .where((e) => e.label.toLowerCase() == lower)
-        .toList();
+    final exact =
+        _cache.values.where((e) => e.label.toLowerCase() == lower).toList();
     if (exact.isNotEmpty) return exact.first;
 
     // Fuzzy match
@@ -227,7 +232,8 @@ class DeviceInventory {
   /// Returns all entries sorted by label.
   List<DeviceInventoryEntry> getAll() {
     final entries = _cache.values.toList();
-    entries.sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+    entries
+        .sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
     return entries;
   }
 
@@ -251,7 +257,9 @@ class DeviceInventory {
   Map<String, dynamic> toSummary() {
     return {
       'totalApps': _cache.length,
-      'lastRefreshed': _cache.values.map((e) => e.lastRefreshed).fold<int>(0, (a, b) => a > b ? a : b),
+      'lastRefreshed': _cache.values
+          .map((e) => e.lastRefreshed)
+          .fold<int>(0, (a, b) => a > b ? a : b),
       'topApps': _cache.values
           .take(20)
           .map((e) => {'package': e.packageName, 'label': e.label})

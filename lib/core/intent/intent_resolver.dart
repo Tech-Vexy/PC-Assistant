@@ -41,7 +41,8 @@ class ResolvedIntent {
   }
 
   @override
-  String toString() => 'ResolvedIntent($type, target=$target, confidence=$confidence)';
+  String toString() =>
+      'ResolvedIntent($type, target=$target, confidence=$confidence)';
 }
 
 /// Resolves natural language input to structured intents.
@@ -219,7 +220,9 @@ class IntentResolver {
           if (setting != null) {
             final isEnable = i == 0;
             return ResolvedIntent(
-              type: isEnable ? IntentType.enableSetting : IntentType.disableSetting,
+              type: isEnable
+                  ? IntentType.enableSetting
+                  : IntentType.disableSetting,
               target: setting,
               parameters: {'requestedName': target},
               confidence: 0.9,

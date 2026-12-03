@@ -444,7 +444,9 @@ class CapabilityRegistry {
 
   /// Returns all capabilities filtered by security class.
   List<CapabilityEntry> getBySecurityClass(SecurityClass securityClass) {
-    return _cache.values.where((e) => e.securityClass == securityClass).toList();
+    return _cache.values
+        .where((e) => e.securityClass == securityClass)
+        .toList();
   }
 
   /// Updates capability availability.
@@ -469,7 +471,11 @@ class CapabilityRegistry {
       'availableCapabilities': available.length,
       'executors': _cache.values.map((e) => e.executor).toSet().toList(),
       'capabilities': available
-          .map((e) => {'id': e.id, 'description': e.description, 'executor': e.executor})
+          .map((e) => {
+                'id': e.id,
+                'description': e.description,
+                'executor': e.executor
+              })
           .toList(),
     };
   }

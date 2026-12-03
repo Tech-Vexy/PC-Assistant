@@ -112,14 +112,16 @@ class _MockDeviceOpsApi implements DeviceOperationsHostApi {
   Future<VolumeStatusDto> getVolume(String stream) async => volumeResult;
 
   @override
-  Future<VolumeStatusDto> setVolume(String stream, int? level, String? action) async =>
+  Future<VolumeStatusDto> setVolume(
+          String stream, int? level, String? action) async =>
       setVolumeResult;
 
   @override
   Future<VolumeStatusDto> setRingerMode(String mode) async => ringerResult;
 
   @override
-  Future<MediaControlResultDto> controlMedia(String command) async => mediaResult;
+  Future<MediaControlResultDto> controlMedia(String command) async =>
+      mediaResult;
 
   @override
   Future<BrightnessResultDto> setBrightness(int? level, bool? auto) async =>
@@ -133,7 +135,8 @@ class _MockDeviceOpsApi implements DeviceOperationsHostApi {
   Future<bool> isDeviceLocked() async => deviceLockedResult;
 
   @override
-  Future<DeviceAdminStatusDto> getDeviceAdminStatus() async => deviceAdminResult;
+  Future<DeviceAdminStatusDto> getDeviceAdminStatus() async =>
+      deviceAdminResult;
 
   @override
   Future<bool> requestDeviceAdmin() async => requestDeviceAdminResult;
@@ -142,7 +145,8 @@ class _MockDeviceOpsApi implements DeviceOperationsHostApi {
   Future<bool> launchApp(String target) async => launchAppResult;
 
   @override
-  Future<bool> openSystemSettings(String? panel) async => openSystemSettingsResult;
+  Future<bool> openSystemSettings(String? panel) async =>
+      openSystemSettingsResult;
 }
 
 void main() {

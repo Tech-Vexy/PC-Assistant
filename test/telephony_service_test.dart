@@ -110,7 +110,8 @@ void main() {
       expect(res.error, isNull);
     });
 
-    test('sendSms returns backward-compatible Map for existing tools', () async {
+    test('sendSms returns backward-compatible Map for existing tools',
+        () async {
       final res = await service.sendSms(
         phoneNumber: '+15551234',
         message: 'Test message',
@@ -148,7 +149,9 @@ void main() {
       expect(res['platform'], equals('android'));
     });
 
-    test('Non-Android platform safely returns error state without calling native', () async {
+    test(
+        'Non-Android platform safely returns error state without calling native',
+        () async {
       final desktopService =
           TelephonyService.custom(hostApi: mockApi, isAndroid: false);
 

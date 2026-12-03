@@ -3,10 +3,10 @@ import 'package:pigeon/pigeon.dart';
 
 @ConfigurePigeon(PigeonOptions(
   dartOut: 'lib/platform/generated/accessibility_api.g.dart',
-  kotlinOut: 'android/app/src/main/kotlin/com/veldrine/zen_ai/AccessibilityApi.g.kt',
+  kotlinOut:
+      'android/app/src/main/kotlin/com/veldrine/zen_ai/AccessibilityApi.g.kt',
   kotlinOptions: KotlinOptions(package: 'com.veldrine.zen_ai'),
 ))
-
 class TapRequest {
   double x;
   double y;

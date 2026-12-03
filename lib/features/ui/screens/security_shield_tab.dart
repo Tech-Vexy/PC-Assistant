@@ -484,8 +484,7 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
           context,
           icon: Icons.currency_bitcoin_outlined,
           title: 'Crypto & Web3 Wallets',
-          subtitle:
-              'MetaMask, Coinbase, Trust Wallet, Binance, Ledger Live.',
+          subtitle: 'MetaMask, Coinbase, Trust Wallet, Binance, Ledger Live.',
         ),
         _buildPolicyTile(
           context,
@@ -517,8 +516,7 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = ZenAdaptive.isDark(context);
-    final okColor =
-        isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
+    final okColor = isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
     final warnColor =
         isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
 
@@ -549,9 +547,8 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
             children: [
               Icon(
                 Icons.admin_panel_settings_outlined,
-                color: isFrozen
-                    ? warnColor
-                    : (isAdmin ? okColor : scheme.primary),
+                color:
+                    isFrozen ? warnColor : (isAdmin ? okColor : scheme.primary),
                 size: 22,
               ),
               const SizedBox(width: 10),
@@ -962,8 +959,7 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
       );
     }
 
-    final okColor =
-        isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
+    final okColor = isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
 
     return ListView.separated(
       key: const ValueKey('audits_list'),

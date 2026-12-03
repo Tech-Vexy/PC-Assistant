@@ -195,9 +195,8 @@ class StdioCuaMcpTransport implements CuaMcpTransport {
         return;
       }
       final rawId = decoded['id'];
-      final int? id = rawId is int
-          ? rawId
-          : (rawId is String ? int.tryParse(rawId) : null);
+      final int? id =
+          rawId is int ? rawId : (rawId is String ? int.tryParse(rawId) : null);
       if (id != null && _pending.containsKey(id)) {
         final completer = _pending.remove(id)!;
         if (!completer.isCompleted) {

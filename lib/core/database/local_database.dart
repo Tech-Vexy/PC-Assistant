@@ -1358,16 +1358,16 @@ class LocalDatabase {
   /// Updates the last_seen timestamp for an inventory entry.
   void updateInventoryLastSeen(String packageName) {
     final now = DateTime.now().millisecondsSinceEpoch;
-    final stmt =
-        _db!.prepare('UPDATE device_inventory SET last_seen = ? WHERE package_name = ?');
+    final stmt = _db!.prepare(
+        'UPDATE device_inventory SET last_seen = ? WHERE package_name = ?');
     stmt.execute([now, packageName]);
     stmt.close();
   }
 
   /// Removes an inventory entry.
   bool removeInventoryEntry(String packageName) {
-    _db!.execute('DELETE FROM device_inventory WHERE package_name = ?',
-        [packageName]);
+    _db!.execute(
+        'DELETE FROM device_inventory WHERE package_name = ?', [packageName]);
     return _db!.updatedRows > 0;
   }
 

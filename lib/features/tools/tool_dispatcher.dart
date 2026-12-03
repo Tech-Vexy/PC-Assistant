@@ -3240,8 +3240,7 @@ Return ONLY a JSON array:
     return await _deviceOps.setBrightness(level: level, auto: auto);
   }
 
-  Future<Map<String, dynamic>> _handleOpenUrl(
-      Map<String, dynamic> args) async {
+  Future<Map<String, dynamic>> _handleOpenUrl(Map<String, dynamic> args) async {
     final url = (args['url'] as String?)?.trim() ?? '';
     if (url.isEmpty) {
       return {'error': 'url parameter is required'};
@@ -3418,9 +3417,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleGetDeviceAdminStatus() async {
-    final vaultEnabled = keyVault != null
-        ? await keyVault!.isAssistantUnlockEnabled()
-        : true;
+    final vaultEnabled =
+        keyVault != null ? await keyVault!.isAssistantUnlockEnabled() : true;
     return await _deviceOps.getDeviceAdminStatus(
       assistantUnlockEnabled: vaultEnabled,
     );
@@ -3437,9 +3435,8 @@ Return ONLY a JSON array:
       };
     }
 
-    final vaultEnabled = keyVault != null
-        ? await keyVault!.isAssistantUnlockEnabled()
-        : true;
+    final vaultEnabled =
+        keyVault != null ? await keyVault!.isAssistantUnlockEnabled() : true;
     if (!vaultEnabled) {
       const msg = 'Assistant unlock requests are disabled in Privacy Shield.';
       db.logAudit(
@@ -3569,10 +3566,7 @@ Return ONLY a JSON array:
       Map<String, dynamic> args) async {
     final key = args['notification_key'] as String? ?? '';
     if (key.isEmpty) {
-      return {
-        'status': 'error',
-        'error': 'notification_key is required.'
-      };
+      return {'status': 'error', 'error': 'notification_key is required.'};
     }
 
     final ok = await _notifService.dismissNotification(key);
@@ -4031,7 +4025,9 @@ Return ONLY a JSON array:
 
     final capabilities = query != null && query.isNotEmpty
         ? dce.searchCapabilities(query)
-        : (availableOnly ? dce.getAvailableCapabilities() : dce.getAvailableCapabilities());
+        : (availableOnly
+            ? dce.getAvailableCapabilities()
+            : dce.getAvailableCapabilities());
 
     return {
       'status': 'ok',

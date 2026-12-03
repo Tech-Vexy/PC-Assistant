@@ -564,8 +564,7 @@ class _ChatTabState extends State<ChatTab> {
   ) {
     final cs = theme.colorScheme;
     final isDark = ZenAdaptive.isDark(context);
-    final okColor =
-        isDark ? const Color(0xFF34D399) : const Color(0xFF047857);
+    final okColor = isDark ? const Color(0xFF34D399) : const Color(0xFF047857);
     final warnColor =
         isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
 

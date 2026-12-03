@@ -79,8 +79,8 @@ class ContextConfidence {
 
   /// Returns a human-readable freshness description.
   static String describeFreshness(int lastUpdated, {Duration? freshness}) {
-    final level = getStalenessLevel(
-        computeConfidence(lastUpdated, freshness: freshness));
+    final level =
+        getStalenessLevel(computeConfidence(lastUpdated, freshness: freshness));
     switch (level) {
       case StalenessLevel.fresh:
         return 'fresh';

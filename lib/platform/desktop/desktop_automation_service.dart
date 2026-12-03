@@ -600,8 +600,8 @@ class DesktopAutomationService {
               r'ForEach-Object { "$($_.Width)x$($_.Height)" }',
         ]);
         if (res.exitCode == 0) {
-          final match = RegExp(r'(\d+)x(\d+)')
-              .firstMatch((res.stdout as String).trim());
+          final match =
+              RegExp(r'(\d+)x(\d+)').firstMatch((res.stdout as String).trim());
           if (match != null) {
             return {
               'width': int.parse(match.group(1)!),

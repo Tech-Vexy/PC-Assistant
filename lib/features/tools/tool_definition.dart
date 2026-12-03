@@ -1327,7 +1327,7 @@ class ToolDefinitions {
           'name': 'dismiss_notification',
           'description':
               'Dismisses (clears) an active notification by its key without opening the app. '
-              'Use after triage when a notification no longer needs attention.',
+                  'Use after triage when a notification no longer needs attention.',
           'parameters': {
             'type': 'object',
             'properties': {
@@ -1582,8 +1582,7 @@ class ToolDefinitions {
       },
       {
         'name': 'spawn_agent',
-        'description':
-            'Spawns a specialized role-scoped sub-agent backed by its own '
+        'description': 'Spawns a specialized role-scoped sub-agent backed by its own '
             'Firebase AI Logic Agent instance (gemini-4-hydrogen or '
             'gemini-3.8-flash). Each sub-agent runs the full Dartantic '
             'agentic loop autonomously with ONLY its declared allowed_tools '
@@ -1598,7 +1597,7 @@ class ToolDefinitions {
               'type': 'string',
               'description':
                   'Role title for the sub-agent (e.g. "Calendar Assistant", '
-                  '"Mail Assistant", "Research Agent", "Device Automator")',
+                      '"Mail Assistant", "Research Agent", "Device Automator")',
             },
             'instructions': {
               'type': 'string',
@@ -1610,24 +1609,24 @@ class ToolDefinitions {
               'items': {'type': 'string'},
               'description':
                   'Explicit allowlist of tool names the sub-agent can use '
-                  '(deny-by-default). These are the only tools registered in '
-                  'the sub-agent\'s Firebase AI Logic Agent instance.',
+                      '(deny-by-default). These are the only tools registered in '
+                      'the sub-agent\'s Firebase AI Logic Agent instance.',
             },
             'mcp_servers': {
               'type': 'array',
               'items': {'type': 'string'},
               'description':
                   'Names of registered MCP servers whose tools the sub-agent '
-                  'may access (must first be registered via '
-                  'register_mcp_server). MCP tool names must also appear in '
-                  'allowed_tools to be granted.',
+                      'may access (must first be registered via '
+                      'register_mcp_server). MCP tool names must also appear in '
+                      'allowed_tools to be granted.',
             },
             'max_steps': {
               'type': 'integer',
               'description':
                   'Maximum agentic loop steps before concluding (default 10). '
-                  'Steps <= 2 auto-route to gemini-3.8-flash; > 2 uses '
-                  'gemini-4-hydrogen.',
+                      'Steps <= 2 auto-route to gemini-3.8-flash; > 2 uses '
+                      'gemini-4-hydrogen.',
             },
             'timeout_ms': {
               'type': 'integer',
@@ -1707,10 +1706,10 @@ class ToolDefinitions {
         'name': 'register_mcp_server',
         'description':
             'Registers a named MCP (Model Context Protocol) server so its '
-            'tools can be granted to sub-agents via spawn_agent. Supports '
-            'both remote HTTP servers (SSE transport) and local stdio '
-            'servers (subprocess transport). Once registered, pass the '
-            'server name in the mcp_servers field of spawn_agent.',
+                'tools can be granted to sub-agents via spawn_agent. Supports '
+                'both remote HTTP servers (SSE transport) and local stdio '
+                'servers (subprocess transport). Once registered, pass the '
+                'server name in the mcp_servers field of spawn_agent.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -1718,19 +1717,18 @@ class ToolDefinitions {
               'type': 'string',
               'description':
                   'Unique name for this MCP server (used in mcp_servers '
-                  'field of spawn_agent)',
+                      'field of spawn_agent)',
             },
             'url': {
               'type': 'string',
-              'description':
-                  'HTTP URL for a remote MCP server (e.g. '
+              'description': 'HTTP URL for a remote MCP server (e.g. '
                   '"http://localhost:3000/sse"). Required for remote servers.',
             },
             'command': {
               'type': 'string',
               'description':
                   'Executable command for a local stdio MCP server (e.g. '
-                  '"npx", "python"). Required for local servers.',
+                      '"npx", "python"). Required for local servers.',
             },
             'args': {
               'type': 'array',
@@ -1751,8 +1749,8 @@ class ToolDefinitions {
         'name': 'unregister_mcp_server',
         'description':
             'Removes and disconnects a previously registered MCP server by '
-            'name. Sub-agents spawned after this call will no longer have '
-            'access to that server\'s tools.',
+                'name. Sub-agents spawned after this call will no longer have '
+                'access to that server\'s tools.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -1766,8 +1764,7 @@ class ToolDefinitions {
       },
       {
         'name': 'list_mcp_servers',
-        'description':
-            'Lists all currently registered MCP servers by name.',
+        'description': 'Lists all currently registered MCP servers by name.',
         'parameters': {
           'type': 'object',
           'properties': {},

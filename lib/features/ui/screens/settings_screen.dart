@@ -136,8 +136,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _isDeviceAdminActive = await _androidBridge.isDeviceAdminActive();
       _isNotificationListenerActive =
           await _androidBridge.isNotificationListenerEnabled();
-      _isVolumeShortcutEnabled =
-          await _androidBridge.isVolumeShortcutEnabled();
+      _isVolumeShortcutEnabled = await _androidBridge.isVolumeShortcutEnabled();
     }
 
     var activeProvider = await widget.keyVault.getActiveProvider();

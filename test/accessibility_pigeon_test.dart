@@ -82,7 +82,14 @@ class MockAccessibilityHostApi implements AccessibilityHostApi {
           redacted: false,
           screenshotJpeg: screenshotBytes,
           somMarks: [
-            {'id': 1, 'label': 'Button', 'left': 10, 'top': 20, 'right': 100, 'bottom': 50}
+            {
+              'id': 1,
+              'label': 'Button',
+              'left': 10,
+              'top': 20,
+              'right': 100,
+              'bottom': 50
+            }
           ],
         );
   }
@@ -166,8 +173,8 @@ void main() {
 
     test('injectSwipe passes coordinates and duration into SwipeRequest DTO',
         () async {
-      final res = await bridge.injectSwipe(100.0, 500.0, 100.0, 100.0,
-          durationMs: 400);
+      final res =
+          await bridge.injectSwipe(100.0, 500.0, 100.0, 100.0, durationMs: 400);
       expect(res, isTrue);
       expect(mockApi.lastSwipe?.startX, equals(100.0));
       expect(mockApi.lastSwipe?.startY, equals(500.0));
@@ -184,7 +191,8 @@ void main() {
 
     test('captureScreenWithSom returns structured marks and screenshot',
         () async {
-      final res = await bridge.captureScreenWithSom(annotateAllInteractive: true);
+      final res =
+          await bridge.captureScreenWithSom(annotateAllInteractive: true);
       expect(res['status'], equals('ok'));
       expect(res['redacted'], isFalse);
       expect(res['jpeg_bytes'], isNotNull);
@@ -193,9 +201,11 @@ void main() {
       expect(marks.first['label'], equals('Button'));
     });
 
-    test('waitForUiSettled delegates to Pigeon Host API and returns settled state',
+    test(
+        'waitForUiSettled delegates to Pigeon Host API and returns settled state',
         () async {
-      final res = await bridge.waitForUiSettled(quietWindowMs: 150, maxWaitMs: 1000);
+      final res =
+          await bridge.waitForUiSettled(quietWindowMs: 150, maxWaitMs: 1000);
       expect(res['settled'], isTrue);
       expect(res['waited_ms'], equals(120));
       expect(res['ui_tree_hash'], equals('hash_abc123'));
@@ -216,14 +226,17 @@ void main() {
       expect(state['call_state'], equals('ringing'));
     });
 
-    test('resolvePermissionModal delegates decision to Pigeon Host API', () async {
+    test('resolvePermissionModal delegates decision to Pigeon Host API',
+        () async {
       final res = await bridge.resolvePermissionModal(allow: true);
       expect(res, isTrue);
       expect(mockApi.lastPermissionResolution, isTrue);
     });
 
-    test('inputText and scroll delegate correctly to Pigeon Host API', () async {
-      final inputOk = await bridge.inputText('Hello Pigeon', viewId: 'input_field');
+    test('inputText and scroll delegate correctly to Pigeon Host API',
+        () async {
+      final inputOk =
+          await bridge.inputText('Hello Pigeon', viewId: 'input_field');
       expect(inputOk, isTrue);
       expect(mockApi.lastInputText, equals('Hello Pigeon'));
 

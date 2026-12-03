@@ -82,9 +82,7 @@ class FloatingAssistantOverlay extends StatelessWidget {
                   const SizedBox(width: 8),
                   IconButton(
                     icon: Icon(
-                      isCupertino
-                          ? CupertinoIcons.xmark
-                          : Icons.close_rounded,
+                      isCupertino ? CupertinoIcons.xmark : Icons.close_rounded,
                       size: 16,
                       color: scheme.onSurfaceVariant,
                     ),

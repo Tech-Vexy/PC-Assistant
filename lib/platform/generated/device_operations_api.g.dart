@@ -407,7 +407,6 @@ class FlashlightResultDto {
   }
 }
 
-
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
   @override
@@ -415,25 +414,25 @@ class _PigeonCodec extends StandardMessageCodec {
     if (value is int) {
       buffer.putUint8(4);
       buffer.putInt64(value);
-    }    else if (value is BatteryStatusDto) {
+    } else if (value is BatteryStatusDto) {
       buffer.putUint8(129);
       writeValue(buffer, value.encode());
-    }    else if (value is StorageMetricsDto) {
+    } else if (value is StorageMetricsDto) {
       buffer.putUint8(130);
       writeValue(buffer, value.encode());
-    }    else if (value is VolumeStatusDto) {
+    } else if (value is VolumeStatusDto) {
       buffer.putUint8(131);
       writeValue(buffer, value.encode());
-    }    else if (value is DeviceAdminStatusDto) {
+    } else if (value is DeviceAdminStatusDto) {
       buffer.putUint8(132);
       writeValue(buffer, value.encode());
-    }    else if (value is MediaControlResultDto) {
+    } else if (value is MediaControlResultDto) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    }    else if (value is BrightnessResultDto) {
+    } else if (value is BrightnessResultDto) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    }    else if (value is FlashlightResultDto) {
+    } else if (value is FlashlightResultDto) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
     } else {
@@ -444,19 +443,19 @@ class _PigeonCodec extends StandardMessageCodec {
   @override
   Object? readValueOfType(int type, ReadBuffer buffer) {
     switch (type) {
-      case 129: 
+      case 129:
         return BatteryStatusDto.decode(readValue(buffer)!);
-      case 130: 
+      case 130:
         return StorageMetricsDto.decode(readValue(buffer)!);
-      case 131: 
+      case 131:
         return VolumeStatusDto.decode(readValue(buffer)!);
-      case 132: 
+      case 132:
         return DeviceAdminStatusDto.decode(readValue(buffer)!);
-      case 133: 
+      case 133:
         return MediaControlResultDto.decode(readValue(buffer)!);
-      case 134: 
+      case 134:
         return BrightnessResultDto.decode(readValue(buffer)!);
-      case 135: 
+      case 135:
         return FlashlightResultDto.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -468,9 +467,11 @@ class DeviceOperationsHostApi {
   /// Constructor for [DeviceOperationsHostApi].  The [binaryMessenger] named argument is
   /// available for dependency injection.  If it is left null, the default
   /// BinaryMessenger will be used which routes to the host platform.
-  DeviceOperationsHostApi({BinaryMessenger? binaryMessenger, String messageChannelSuffix = ''})
+  DeviceOperationsHostApi(
+      {BinaryMessenger? binaryMessenger, String messageChannelSuffix = ''})
       : pigeonVar_binaryMessenger = binaryMessenger,
-        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+        pigeonVar_messageChannelSuffix =
+            messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
   final BinaryMessenger? pigeonVar_binaryMessenger;
 
   static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
@@ -478,8 +479,10 @@ class DeviceOperationsHostApi {
   final String pigeonVar_messageChannelSuffix;
 
   Future<BatteryStatusDto> getBatteryStatus() async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.getBatteryStatus$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.getBatteryStatus$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
@@ -505,8 +508,10 @@ class DeviceOperationsHostApi {
   }
 
   Future<StorageMetricsDto> getStorageInfo() async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.getStorageInfo$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.getStorageInfo$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
@@ -532,8 +537,10 @@ class DeviceOperationsHostApi {
   }
 
   Future<VolumeStatusDto> getVolume(String stream) async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.getVolume$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.getVolume$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
@@ -558,15 +565,18 @@ class DeviceOperationsHostApi {
     }
   }
 
-  Future<VolumeStatusDto> setVolume(String stream, int? level, String? action) async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.setVolume$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+  Future<VolumeStatusDto> setVolume(
+      String stream, int? level, String? action) async {
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.setVolume$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final List<Object?>? pigeonVar_replyList =
-        await pigeonVar_channel.send(<Object?>[stream, level, action]) as List<Object?>?;
+    final List<Object?>? pigeonVar_replyList = await pigeonVar_channel
+        .send(<Object?>[stream, level, action]) as List<Object?>?;
     if (pigeonVar_replyList == null) {
       throw _createConnectionError(pigeonVar_channelName);
     } else if (pigeonVar_replyList.length > 1) {
@@ -586,8 +596,10 @@ class DeviceOperationsHostApi {
   }
 
   Future<VolumeStatusDto> setRingerMode(String mode) async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.setRingerMode$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.setRingerMode$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
@@ -613,8 +625,10 @@ class DeviceOperationsHostApi {
   }
 
   Future<MediaControlResultDto> controlMedia(String command) async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.controlMedia$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.controlMedia$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
@@ -640,8 +654,10 @@ class DeviceOperationsHostApi {
   }
 
   Future<BrightnessResultDto> setBrightness(int? level, bool? auto) async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.setBrightness$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.setBrightness$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
@@ -667,8 +683,10 @@ class DeviceOperationsHostApi {
   }
 
   Future<FlashlightResultDto> toggleFlashlight(bool enabled) async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.toggleFlashlight$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.toggleFlashlight$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
@@ -694,8 +712,10 @@ class DeviceOperationsHostApi {
   }
 
   Future<bool> isDeviceLocked() async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.isDeviceLocked$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.isDeviceLocked$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
@@ -721,8 +741,10 @@ class DeviceOperationsHostApi {
   }
 
   Future<DeviceAdminStatusDto> getDeviceAdminStatus() async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.getDeviceAdminStatus$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.getDeviceAdminStatus$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
@@ -748,8 +770,10 @@ class DeviceOperationsHostApi {
   }
 
   Future<bool> requestDeviceAdmin() async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.requestDeviceAdmin$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.requestDeviceAdmin$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
@@ -775,8 +799,10 @@ class DeviceOperationsHostApi {
   }
 
   Future<bool> launchApp(String target) async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.launchApp$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.launchApp$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
@@ -802,8 +828,10 @@ class DeviceOperationsHostApi {
   }
 
   Future<bool> openSystemSettings(String? panel) async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.openSystemSettings$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.device_assistant.DeviceOperationsHostApi.openSystemSettings$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,

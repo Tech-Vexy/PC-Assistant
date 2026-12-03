@@ -63,7 +63,8 @@ class TelephonyService {
     } catch (e) {
       // Fallback to legacy channel if needed
       try {
-        final res = await _channel.invokeMethod<Map<dynamic, dynamic>>('sendSms', {
+        final res =
+            await _channel.invokeMethod<Map<dynamic, dynamic>>('sendSms', {
           'phoneNumber': phoneNumber,
           'message': message,
         });
@@ -190,7 +191,8 @@ class TelephonyService {
     } catch (e) {
       // Fallback to legacy channel if needed
       try {
-        final res = await _channel.invokeMethod<Map<dynamic, dynamic>>('makeCall', {
+        final res =
+            await _channel.invokeMethod<Map<dynamic, dynamic>>('makeCall', {
           'phoneNumber': phoneNumber,
         });
         if (res != null) {
@@ -237,8 +239,8 @@ class TelephonyService {
     } catch (e) {
       // Fallback to legacy channel if needed
       try {
-        final res =
-            await _channel.invokeMethod<Map<dynamic, dynamic>>('getNetworkInfo');
+        final res = await _channel
+            .invokeMethod<Map<dynamic, dynamic>>('getNetworkInfo');
         if (res != null) {
           return NetworkInfoDto(
             status: res['status'] as String? ?? 'done',

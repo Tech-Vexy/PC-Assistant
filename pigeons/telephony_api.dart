@@ -2,10 +2,10 @@ import 'package:pigeon/pigeon.dart';
 
 @ConfigurePigeon(PigeonOptions(
   dartOut: 'lib/platform/generated/telephony_api.g.dart',
-  kotlinOut: 'android/app/src/main/kotlin/com/veldrine/zen_ai/TelephonyApi.g.kt',
+  kotlinOut:
+      'android/app/src/main/kotlin/com/veldrine/zen_ai/TelephonyApi.g.kt',
   kotlinOptions: KotlinOptions(package: 'com.veldrine.zen_ai'),
 ))
-
 class SmsMessageDto {
   int id;
   String address;

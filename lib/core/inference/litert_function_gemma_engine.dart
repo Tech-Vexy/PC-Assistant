@@ -277,11 +277,9 @@ class LiteRtFunctionGemmaEngine {
     ).firstMatch(trimmed);
     if (timerMatch != null) {
       final qty = int.parse(timerMatch.group(1) ?? timerMatch.group(3)!);
-      final unit =
-          (timerMatch.group(2) ?? timerMatch.group(4)!).toLowerCase();
-      final mult = unit.startsWith('h')
-          ? 3600
-          : (unit.startsWith('m') ? 60 : 1);
+      final unit = (timerMatch.group(2) ?? timerMatch.group(4)!).toLowerCase();
+      final mult =
+          unit.startsWith('h') ? 3600 : (unit.startsWith('m') ? 60 : 1);
       return ('set_timer', {'seconds': qty * mult});
     }
 
