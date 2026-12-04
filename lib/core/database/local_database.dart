@@ -1126,6 +1126,8 @@ class LocalDatabase {
     Map<String, dynamic>? result,
     String? error,
   }) {
+    final db = _db;
+    if (db == null) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     final existing = getAgent(agentId);
     if (existing == null) return;
@@ -1135,7 +1137,7 @@ class LocalDatabase {
         result != null ? jsonEncode(result) : existing['result_json'];
     final finalError = error ?? existing['error'];
 
-    final stmt = _db!.prepare('''
+    final stmt = db.prepare('''
       UPDATE agents
       SET status = ?, steps_taken = ?, result_json = ?, error = ?, updated_at = ?
       WHERE agent_id = ?;
@@ -1145,7 +1147,9 @@ class LocalDatabase {
   }
 
   Map<String, dynamic>? getAgent(String agentId) {
-    final stmt = _db!.prepare('SELECT * FROM agents WHERE agent_id = ?');
+    final db = _db;
+    if (db == null) return null;
+    final stmt = db.prepare('SELECT * FROM agents WHERE agent_id = ?');
     final res = stmt.select([agentId]);
     stmt.close();
     if (res.isNotEmpty) {

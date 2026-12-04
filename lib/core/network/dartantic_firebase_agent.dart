@@ -958,7 +958,7 @@ class DartanticFirebaseAgent implements GeminiAgentEngine {
     required String agentRole,
     required ThoughtSession session,
   }) async {
-    final controller = StreamController<HybridStreamEvent>();
+    final controller = StreamController<HybridStreamEvent>.broadcast();
     final executedTools = <Map<String, dynamic>>[];
     final outputBuf = StringBuffer();
     final thoughtBuf = StringBuffer();
@@ -1317,10 +1317,18 @@ class DartanticFirebaseAgent implements GeminiAgentEngine {
     bool enableThinking = true,
   }) async {
     // 1. Build dispatcher-backed tools filtered to the allow-list.
-    final allDecls = <Map<String, dynamic>>{
+    //    Declarations are merged from the Android and Desktop sets; dedupe by
+    //    name so shared tools (e.g. `remember`) aren't registered twice.
+    final seenNames = <String>{};
+    final allDecls = <Map<String, dynamic>>[
       ...ToolDefinitions.getAllDeclarations(isAndroid: true),
       ...ToolDefinitions.getAllDeclarations(isAndroid: false),
-    }.where((d) => allowedToolNames.contains(d['name']?.toString())).toList();
+    ].where((d) {
+      final name = d['name']?.toString();
+      return name != null &&
+          seenNames.add(name) &&
+          allowedToolNames.contains(name);
+    }).toList();
 
     final executedLog = onBuildToolLog();
     final dispatcherTools = _buildDartanticTools(
@@ -1410,6 +1418,16 @@ class DartanticFirebaseAgent implements GeminiAgentEngine {
               : FirebaseAIBackend.googleAI,
         );
     final isFirebaseProvider = provider is FirebaseAIProvider;
+
+    // Eagerly instantiate the chat model so provider-level tool registration
+    // and model validation happen at build time rather than first send.
+    provider.createChatModel(
+      name: cleanModel,
+      tools: allTools.isEmpty ? null : allTools,
+      temperature: effectiveTemp,
+      enableThinking: !isByok && enableThinking && isGemini4,
+      options: isFirebaseProvider ? firebaseOpts : null,
+    );
 
     return Agent.forProvider(
       provider,

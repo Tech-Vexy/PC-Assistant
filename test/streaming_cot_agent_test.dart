@@ -310,6 +310,7 @@ void main() {
         spokenBeat: 'Inspecting open Firefox and VS Code windows now.',
       );
       expect(narrated, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(
         jsonEncode(sentPayloads.last),
         contains('Inspecting open Firefox and VS Code windows now.'),
@@ -391,8 +392,9 @@ void main() {
 
       expect(
         sseHttp.requestedUri.toString(),
-        contains('models/gemini-4-hydrogen:streamGenerateContent?alt=sse'),
+        contains('models/gemini-4-hydrogen:streamGenerateContent'),
       );
+      expect(sseHttp.requestedUri.toString(), contains('alt=sse'));
       final genCfg =
           sseHttp.requestedBody!['generationConfig'] as Map<String, dynamic>;
       expect(

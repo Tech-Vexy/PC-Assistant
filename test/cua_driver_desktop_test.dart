@@ -242,9 +242,24 @@ void main() {
 }
 ''');
 
+      // Under `flutter test`, Platform.resolvedExecutable is flutter_tester,
+      // not the Dart VM. Walk up to the Flutter SDK cache to find dart.
+      var dartDir = File(Platform.resolvedExecutable).parent;
+      String? dartExecutable;
+      while (dartExecutable == null) {
+        final candidate = '${dartDir.path}/dart-sdk/bin/dart';
+        if (File(candidate).existsSync()) {
+          dartExecutable = candidate;
+        } else if (dartDir.path == dartDir.parent.path) {
+          fail('Could not locate dart SDK near ${Platform.resolvedExecutable}');
+        } else {
+          dartDir = dartDir.parent;
+        }
+      }
+
       final transport = StdioCuaMcpTransport(
-        executablePath: Platform.resolvedExecutable,
-        arguments: ['run', serverScript.path],
+        executablePath: dartExecutable,
+        arguments: [serverScript.path],
       );
       final client = CuaDriverClient(transport: transport);
 

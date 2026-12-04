@@ -96,10 +96,6 @@ class _EchoModel extends ChatModel<FirebaseAIChatModelOptions> {
     // tool is registered. This exercises the full tool-calling path.
     if (!hasToolResult && (tools?.isNotEmpty ?? false)) {
       final lastText = messages.last.parts.text.toLowerCase();
-      final rememberTool = tools?.firstWhere(
-        (t) => t.name == 'remember',
-        orElse: () => tools!.first,
-      );
       if (lastText.contains('remember') &&
           tools!.any((t) => t.name == 'remember')) {
         yield ChatResult<ChatMessage>(
@@ -108,7 +104,7 @@ class _EchoModel extends ChatModel<FirebaseAIChatModelOptions> {
             parts: [
               ToolPart.call(
                 callId: 'call_remember',
-                toolName: rememberTool!.name,
+                toolName: 'remember',
                 arguments: const {
                   'key': 'agent_test_key',
                   'value': 'agent_test_value',

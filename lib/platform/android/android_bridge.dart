@@ -47,9 +47,10 @@ class AndroidBridge {
     _initHandler();
     if (_isAndroid && _mockMethodHandler == null) {
       _telephonyService = TelephonyService.instance;
-      _deviceOpsService = deviceOpsApi != null
-          ? DeviceOperationsPigeonService.custom(hostApi: deviceOpsApi)
-          : DeviceOperationsPigeonService.instance;
+      _deviceOpsService = DeviceOperationsPigeonService.custom(
+        hostApi: deviceOpsApi,
+        isAndroid: _isAndroid,
+      );
     }
   }
 

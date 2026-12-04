@@ -173,6 +173,7 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
 
       expect(
         find.byType(CupertinoSlidingSegmentedControl<String>),
