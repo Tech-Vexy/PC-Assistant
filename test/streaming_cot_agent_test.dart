@@ -3,72 +3,18 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dartantic_ai/dartantic_ai.dart';
-import 'package:dartantic_firebase_ai/dartantic_firebase_ai.dart';
 import 'package:device_assistant/core/agent/agent_thought_bus.dart';
 import 'package:device_assistant/core/database/local_database.dart';
 import 'package:device_assistant/core/memory/memory_extractor.dart';
-import 'package:device_assistant/core/network/dartantic_firebase_agent.dart';
-import 'package:device_assistant/core/network/gemini_live_client.dart';
+import 'package:device_assistant/core/network/cloud_inference_agent.dart';
+import 'package:device_assistant/core/network/llm_client.dart';
 import 'package:device_assistant/core/security/sensitive_app_guard.dart';
-import 'package:device_assistant/features/tools/tool_definition.dart';
 import 'package:device_assistant/features/tools/tool_dispatcher.dart';
 import 'package:device_assistant/features/ui/screens/chat_tab.dart' as ui;
 import 'package:device_assistant/features/ui/theme/zen_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:stream_channel/stream_channel.dart';
-import 'package:web_socket_channel/web_socket_channel.dart';
-
-class _TestWsSink implements WebSocketSink {
-  final StreamSink<dynamic> _inner;
-  _TestWsSink(this._inner);
-
-  @override
-  void add(dynamic data) => _inner.add(data);
-
-  @override
-  void addError(Object error, [StackTrace? stackTrace]) =>
-      _inner.addError(error, stackTrace);
-
-  @override
-  Future<void> addStream(Stream<dynamic> stream) => _inner.addStream(stream);
-
-  @override
-  Future<void> close([int? closeCode, String? closeReason]) => _inner.close();
-
-  @override
-  Future<void> get done => _inner.done;
-}
-
-class _TestWebSocketChannel extends StreamChannelMixin<dynamic>
-    implements WebSocketChannel {
-  final serverToClient = StreamController<dynamic>.broadcast();
-  final clientToServer = StreamController<dynamic>.broadcast();
-
-  @override
-  Stream<dynamic> get stream => serverToClient.stream;
-
-  @override
-  WebSocketSink get sink => _TestWsSink(clientToServer.sink);
-
-  @override
-  String? get closeReason => null;
-
-  @override
-  int? get closeCode => null;
-
-  @override
-  String? get protocol => null;
-
-  @override
-  Future<void> get ready => Future.value();
-
-  void dispose() {
-    serverToClient.close();
-    clientToServer.close();
-  }
-}
 
 class _SseMockHttpClient extends http.BaseClient {
   final List<String> sseLines;
@@ -90,7 +36,7 @@ class _SseMockHttpClient extends http.BaseClient {
   }
 }
 
-class _StreamingThinkingProvider extends Provider<FirebaseAIChatModelOptions,
+class _StreamingThinkingProvider extends Provider<OpenAIChatOptions,
     EmbeddingsModelOptions, MediaGenerationModelOptions> {
   bool lastEnableThinking = false;
 
@@ -99,7 +45,7 @@ class _StreamingThinkingProvider extends Provider<FirebaseAIChatModelOptions,
           name: 'streaming_thinking_mock',
           displayName: 'Streaming Thinking Mock',
           defaultModelNames: const {
-            ModelKind.chat: DartanticFirebaseAgent.defaultHydrogenModel,
+            ModelKind.chat: CloudInferenceAgent.defaultPrimaryModel,
           },
         );
 
@@ -107,16 +53,16 @@ class _StreamingThinkingProvider extends Provider<FirebaseAIChatModelOptions,
   Stream<ModelInfo> listModels() => const Stream.empty();
 
   @override
-  ChatModel<FirebaseAIChatModelOptions> createChatModel({
+  ChatModel<OpenAIChatOptions> createChatModel({
     String? name,
     List<Tool>? tools,
     double? temperature,
     bool enableThinking = false,
-    FirebaseAIChatModelOptions? options,
+    OpenAIChatOptions? options,
   }) {
     lastEnableThinking = enableThinking;
     return _StreamingThinkingChatModel(
-      name: name ?? DartanticFirebaseAgent.defaultHydrogenModel,
+      name: name ?? CloudInferenceAgent.defaultPrimaryModel,
       tools: tools,
       temperature: temperature,
     );
@@ -138,18 +84,17 @@ class _StreamingThinkingProvider extends Provider<FirebaseAIChatModelOptions,
       throw UnimplementedError();
 }
 
-class _StreamingThinkingChatModel
-    extends ChatModel<FirebaseAIChatModelOptions> {
+class _StreamingThinkingChatModel extends ChatModel<OpenAIChatOptions> {
   _StreamingThinkingChatModel({
     required super.name,
     super.tools,
     super.temperature,
-  }) : super(defaultOptions: const FirebaseAIChatModelOptions());
+  }) : super(defaultOptions: const OpenAIChatOptions());
 
   @override
   Stream<ChatResult<ChatMessage>> sendStream(
     List<ChatMessage> messages, {
-    FirebaseAIChatModelOptions? options,
+    OpenAIChatOptions? options,
     Schema? outputSchema,
   }) async* {
     yield ChatResult<ChatMessage>(
@@ -200,9 +145,9 @@ void main() {
       final sub2 = bus.spokenBeatStream.listen(spokenBeats.add);
 
       final session = bus.startSession(
-        agentId: 'cua_hydrogen',
+        agentId: 'cua_agent',
         agentRole: 'Computer Use',
-        model: 'gemini-4-hydrogen',
+        model: 'meta/llama-3.3-70b-instruct',
         phase: AgentThoughtPhase.computerUse,
       );
       session.addDelta('**Checking Firefox** Reading the active tab title.\n');
@@ -222,151 +167,39 @@ void main() {
     });
   });
 
-  group('GeminiLiveClient Non-Blocking Tools, CoT & SSE Streaming Tests', () {
+  group('LlmClient SSE Streaming Tests', () {
     test(
-        'marks CUA & reasoning tools NON_BLOCKING, streams Live thoughts, '
-        'and narrates background CoT when idle', () async {
-      final ws = _TestWebSocketChannel();
-      final sentPayloads = <Map<String, dynamic>>[];
-      ws.clientToServer.stream.listen((raw) {
-        sentPayloads.add(jsonDecode(raw as String) as Map<String, dynamic>);
-      });
-
-      final bus = AgentThoughtBus(spokenBeatCooldown: Duration.zero);
-      final decls = ToolDefinitions.getAllDeclarations(isAndroid: false);
-      final client = GeminiLiveClient(
-        apiKey: 'test_key',
-        toolDeclarations: decls,
-        thoughtBus: bus,
-        channelFactory: (_) => ws,
-      );
-
-      final connectFuture = client.connect();
-      ws.serverToClient.add(jsonEncode({'setupComplete': {}}));
-      await connectFuture;
-
-      // 1. Setup frame marks CUA/planning/reason_and_act NON_BLOCKING
-      final setupFrame = sentPayloads.first['setup'] as Map<String, dynamic>;
-      final toolsList = setupFrame['tools'] as List<dynamic>;
-      final fnDecls = (toolsList.first['functionDeclarations'] as List<dynamic>)
-          .cast<Map<String, dynamic>>();
-      final reasonDecl =
-          fnDecls.firstWhere((d) => d['name'] == 'reason_and_act');
-      final rememberDecl = fnDecls.firstWhere((d) => d['name'] == 'remember');
-      expect(reasonDecl['behavior'], equals('NON_BLOCKING'));
-      expect(rememberDecl.containsKey('behavior'), isFalse);
-
-      // 2. Live modelTurn thought: true emits on thoughtStream + bus
-      final liveThoughts = <String>[];
-      client.thoughtStream.listen(liveThoughts.add);
-
-      ws.serverToClient.add(
-        jsonEncode({
-          'serverContent': {
-            'modelTurn': {
-              'parts': [
-                {
-                  'thought': true,
-                  'text': 'Considering whether to delegate to Hydrogen.',
-                },
-                {'text': 'Let me check that on your desktop.'},
-              ],
-            },
-            'turnComplete': true,
-          },
-        }),
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(
-        liveThoughts,
-        contains('Considering whether to delegate to Hydrogen.'),
-      );
-      expect(client.isIdleForNarration, isTrue);
-
-      // 3. NON_BLOCKING tool call keeps Live idle for CoT narration
-      GeminiToolCallEvent? toolEvt;
-      client.toolCallStream.listen((e) => toolEvt = e);
-      ws.serverToClient.add(
-        jsonEncode({
-          'toolCall': {
-            'functionCalls': [
-              {
-                'id': 'nb_1',
-                'name': 'reason_and_act',
-                'args': {'goal': 'Summarize open browser windows'},
-              },
-            ],
-          },
-        }),
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(toolEvt, isNotNull);
-      expect(toolEvt!.isNonBlocking, isTrue);
-      expect(client.isIdleForNarration, isTrue);
-
-      // Narrate Hydrogen's thought while NON_BLOCKING tool runs!
-      final narrated = client.sendThoughtNarration(
-        agentRole: 'Computer Use',
-        spokenBeat: 'Inspecting open Firefox and VS Code windows now.',
-      );
-      expect(narrated, isTrue);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(
-        jsonEncode(sentPayloads.last),
-        contains('Inspecting open Firefox and VS Code windows now.'),
-      );
-
-      // Return toolResponse -> automatically uses WHEN_IDLE scheduling
-      client.sendToolResponse(
-        callId: 'nb_1',
-        name: 'reason_and_act',
-        result: {'status': 'done', 'output': '2 windows open'},
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      final toolRespFrame = sentPayloads.last['toolResponse'] as Map;
-      final fnResp = (toolRespFrame['functionResponses'] as List).first as Map;
-      expect((fnResp['response'] as Map)['scheduling'], equals('WHEN_IDLE'));
-
-      client.dispose();
-      ws.dispose();
-      bus.dispose();
-    });
-
-    test('streamGenerateContent parses SSE thoughtDelta and textDelta chunks',
+        'streamGenerateContent parses OpenAI SSE textDelta and tool_call chunks',
         () async {
       final sseFrames = <String>[
         'data: ${jsonEncode({
-              'candidates': [
+              'choices': [
                 {
-                  'content': {
-                    'parts': [
-                      {
-                        'thought': true,
-                        'text': '**Planning Steps**\nChecking storage first.',
-                      }
-                    ]
-                  }
+                  'delta': {'content': 'Checking '}
                 }
               ]
             })}',
         '',
         'data: ${jsonEncode({
-              'candidates': [
+              'choices': [
                 {
-                  'content': {
-                    'parts': [
-                      {'text': 'You have 60 GB '}
-                    ]
-                  }
+                  'delta': {'content': 'storage first.'}
                 }
               ]
             })}',
         'data: ${jsonEncode({
-              'candidates': [
+              'choices': [
                 {
-                  'content': {
-                    'parts': [
-                      {'text': 'free on disk.'}
+                  'delta': {
+                    'tool_calls': [
+                      {
+                        'index': 0,
+                        'id': 'call_1',
+                        'function': {
+                          'name': 'remember',
+                          'arguments': '{"key":"ui_theme","value":"dark"}',
+                        },
+                      }
                     ]
                   }
                 }
@@ -376,38 +209,43 @@ void main() {
       ];
 
       final sseHttp = _SseMockHttpClient(sseFrames);
-      final client = GeminiLiveClient(apiKey: 'test_key');
+      final client = LlmClient(
+        apiKey: 'test_key',
+        baseUrl: 'https://integrate.api.nvidia.com/v1',
+        model: 'meta/llama-3.3-70b-instruct',
+      );
 
-      final thoughts = <String>[];
       final texts = <String>[];
+      final calls = <Map<String, dynamic>>[];
       await for (final chunk in client.streamGenerateContent(
-        prompt: 'Check disk space',
-        modelOverride: 'gemini-4-hydrogen',
+        prompt: 'Check disk space and remember my theme',
+        modelOverride: 'meta/llama-3.3-70b-instruct',
         thinkingLevel: 'high',
         httpClient: sseHttp,
       )) {
-        if (chunk.thoughtDelta != null) thoughts.add(chunk.thoughtDelta!);
         if (chunk.textDelta != null) texts.add(chunk.textDelta!);
+        if (chunk.functionCall != null) calls.add(chunk.functionCall!);
       }
 
       expect(
         sseHttp.requestedUri.toString(),
-        contains('models/gemini-4-hydrogen:streamGenerateContent'),
+        endsWith('/chat/completions'),
       );
-      expect(sseHttp.requestedUri.toString(), contains('alt=sse'));
-      final genCfg =
-          sseHttp.requestedBody!['generationConfig'] as Map<String, dynamic>;
+      expect(sseHttp.requestedBody!['model'],
+          equals('meta/llama-3.3-70b-instruct'));
+      expect(sseHttp.requestedBody!['stream'], isTrue);
+      expect(sseHttp.requestedBody!.containsKey('tools'), isTrue);
+      expect(texts.join(), equals('Checking storage first.'));
+      expect(calls, hasLength(1));
+      expect(calls.single['tool'], equals('remember'));
       expect(
-        genCfg['thinkingConfig'],
-        equals({'thinkingLevel': 'high', 'includeThoughts': true}),
+        calls.single['args'],
+        equals({'key': 'ui_theme', 'value': 'dark'}),
       );
-      expect(thoughts.join(), contains('Planning Steps'));
-      expect(texts.join(), equals('You have 60 GB free on disk.'));
-      client.dispose();
     });
   });
 
-  group('DartanticFirebaseAgent Streaming CoT & UI Widget Tests', () {
+  group('CloudInferenceAgent Streaming CoT & UI Widget Tests', () {
     late LocalDatabase db;
     late Directory tempDir;
     late ToolDispatcher dispatcher;
@@ -427,24 +265,23 @@ void main() {
     });
 
     test(
-      'streamHybridPrompt streams CoT to bus while MemoryExtractor is silent',
+      'streamPrompt streams CoT to bus while MemoryExtractor is silent',
       () async {
         final bus = AgentThoughtBus(spokenBeatCooldown: Duration.zero);
         final busEvents = <AgentThoughtEvent>[];
         final sub = bus.stream.listen(busEvents.add);
 
         final provider = _StreamingThinkingProvider();
-        final agent = DartanticFirebaseAgent(
+        final agent = CloudInferenceAgent(
           dispatcher: dispatcher,
           database: db,
           thoughtBus: bus,
           customProviderOverride: provider,
-          hybridMode: HybridInferenceMode.onlyInCloud,
         );
         await agent.initialize();
 
-        final streamEvents = <HybridStreamEvent>[];
-        await for (final ev in agent.streamHybridPrompt(
+        final streamEvents = <InferenceStreamEvent>[];
+        await for (final ev in agent.streamPrompt(
           prompt: 'Inspect my open desktop windows',
           thinkingLevel: 'high',
           agentRole: 'Computer Use',
@@ -466,7 +303,7 @@ void main() {
         busEvents.clear();
         final extractor = MemoryExtractor(dartanticAgent: agent);
         await extractor.extractMemories(
-          userMessage: 'I am building a streaming Gemini 4 Hydrogen agent.',
+          userMessage: 'I am building a streaming cloud inference agent.',
           assistantReply: 'Awesome.',
         );
         expect(busEvents, isEmpty);
@@ -483,7 +320,7 @@ void main() {
         isUser: false,
         text: 'Firefox and VS Code are open.',
         thinking: 'Checked AT-SPI window list and filtered hidden panels.',
-        modelUsed: 'gemini-4-hydrogen',
+        modelUsed: 'meta/llama-3.3-70b-instruct',
         timestamp: DateTime.now(),
       );
 
@@ -500,7 +337,7 @@ void main() {
       );
 
       expect(
-        find.text('Thought process · gemini-4-hydrogen'),
+        find.text('Thought process · meta/llama-3.3-70b-instruct'),
         findsOneWidget,
       );
       expect(
@@ -508,7 +345,8 @@ void main() {
         findsNothing,
       );
 
-      await tester.tap(find.text('Thought process · gemini-4-hydrogen'));
+      await tester
+          .tap(find.text('Thought process · meta/llama-3.3-70b-instruct'));
       await tester.pumpAndSettle();
 
       expect(

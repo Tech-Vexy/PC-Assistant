@@ -5,8 +5,8 @@ import '../../platform/android/android_bridge.dart';
 import '../../platform/desktop/desktop_driver.dart';
 import '../agent/agent_thought_bus.dart';
 import '../database/local_database.dart';
-import '../network/dartantic_firebase_agent.dart';
-import '../network/gemini_live_client.dart';
+import '../network/cloud_inference_agent.dart';
+import '../network/llm_client.dart';
 import 'workflow_manager.dart';
 
 /// Operates device applications using a unified workflow-first architecture:
@@ -24,7 +24,7 @@ class DeviceAppOperator {
   final DesktopDriver? desktopDriver;
   final LocalDatabase db;
   final HermesWorkflowManager? hermesManager;
-  final GeminiLiveClient? geminiClient;
+  final LlmClient? llmClient;
   final Future<Map<String, dynamic>> Function(
       String toolName, Map<String, dynamic> args) dispatchStep;
 
@@ -33,7 +33,7 @@ class DeviceAppOperator {
     this.desktopDriver,
     required this.db,
     this.hermesManager,
-    this.geminiClient,
+    this.llmClient,
     required this.dispatchStep,
   });
 
@@ -48,7 +48,7 @@ class DeviceAppOperator {
     final session = AgentThoughtBus.instance.startSession(
       agentId: 'cua_app_operator',
       agentRole: 'Computer Use · $appName',
-      model: DartanticFirebaseAgent.defaultHydrogenModel,
+      model: CloudInferenceAgent.defaultPrimaryModel,
       phase: AgentThoughtPhase.computerUse,
     );
 

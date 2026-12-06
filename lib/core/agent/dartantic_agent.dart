@@ -2,8 +2,8 @@ import 'dart:async';
 import 'package:dartantic_ai/dartantic_ai.dart';
 import 'agent_thought_bus.dart';
 import '../database/local_database.dart';
-import '../network/dartantic_firebase_agent.dart';
-import '../network/gemini_live_client.dart';
+import '../network/cloud_inference_agent.dart';
+import '../network/llm_client.dart';
 import '../../features/tools/tool_definition.dart';
 import '../../features/tools/tool_dispatcher.dart';
 
@@ -18,9 +18,9 @@ class SubAgentSpec {
   final String? parentId;
   final int depth;
 
-  /// Named MCP servers (registered on the root [DartanticFirebaseAgent]) that
+  /// Named MCP servers (registered on the root [CloudInferenceAgent]) that
   /// this sub-agent can access. Tools provided by these servers are merged with
-  /// [allowedTools] when building the scoped Firebase AI Logic [Agent].
+  /// [allowedTools] when building the scoped cloud [Agent].
   final List<String> mcpServers;
 
   const SubAgentSpec({
@@ -79,7 +79,7 @@ class SubAgentExecutionResult {
       };
 }
 
-/// Hybrid, deny-by-default Sub-Agent Orchestrator complementing Gemini Live
+/// Deny-by-default Sub-Agent Orchestrator for the cloud agent
 /// with structured multi-step reasoning, typed outputs, and task coordination.
 class SubAgentManager {
   static const int maxConcurrentAgents = 10;
@@ -87,8 +87,8 @@ class SubAgentManager {
   static const int maxParallelExecutions = 4;
 
   final LocalDatabase db;
-  final DartanticFirebaseAgent? dartanticAgent;
-  final GeminiLiveClient? geminiClient;
+  final CloudInferenceAgent? dartanticAgent;
+  final LlmClient? llmClient;
   final ToolDispatcher rootDispatcher;
 
   final Map<String, Completer<void>> _activeCancellations = {};
@@ -98,7 +98,7 @@ class SubAgentManager {
     required this.db,
     required this.rootDispatcher,
     this.dartanticAgent,
-    this.geminiClient,
+    this.llmClient,
   });
 
   /// Spawns and starts a sub-agent task asynchronously
@@ -229,10 +229,10 @@ class SubAgentManager {
   /// Autonomous reasoning & execution loop for a sub-agent.
   ///
   /// Each sub-agent gets its own [Agent] instance built via
-  /// [DartanticFirebaseAgent.buildScopedAgent]. The [Agent] runs the full
+  /// [CloudInferenceAgent.buildScopedAgent]. The [Agent] runs the full
   /// Dartantic agentic loop — it reasons, calls only its scoped tools, and
   /// iterates autonomously until the model signals completion or the step/time
-  /// cap is reached. All inference goes through Firebase AI Logic.
+  /// cap is reached. All inference goes through the configured cloud provider (NVIDIA NIM by default).
   Future<SubAgentExecutionResult> _runAgentLoop({
     required String agentId,
     required SubAgentSpec spec,
@@ -247,7 +247,7 @@ class SubAgentManager {
       }
     });
 
-    // --- Fast offline path: no Firebase agent available ---
+    // --- Fast offline path: no cloud agent available ---
     if (dartanticAgent == null) {
       db.updateAgentStatus(
         agentId,
@@ -267,12 +267,12 @@ class SubAgentManager {
     }
 
     try {
-      // Build a role-scoped Firebase AI Logic Agent for this sub-agent.
+      // Build a role-scoped cloud Agent for this sub-agent.
       // Only the tools in spec.allowedTools are registered — deny-by-default
       // is enforced at the Agent level, not just at dispatch time.
       final targetModel = spec.maxSteps <= 2
-          ? DartanticFirebaseAgent.defaultFlashModel
-          : DartanticFirebaseAgent.defaultHydrogenModel;
+          ? CloudInferenceAgent.defaultFastModel
+          : CloudInferenceAgent.defaultPrimaryModel;
 
       final session = AgentThoughtBus.instance.startSession(
         agentId: agentId,

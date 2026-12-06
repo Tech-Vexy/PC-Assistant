@@ -11,7 +11,7 @@ enum AgentThoughtPhase {
 }
 
 /// A structured Chain-of-Thought event emitted by any thinking agent in Zen
-/// (`gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.8-live`, `SubAgent`,
+/// (cloud model ids, `SubAgent`,
 /// or `DeviceAppOperator`).
 class AgentThoughtEvent {
   final String id;
@@ -43,8 +43,8 @@ class AgentThoughtEvent {
   });
 }
 
-/// Cleans raw Gemini `thought: true` / `ThinkingPart` Markdown traces into
-/// concise, natural 1-sentence conversational beats suitable for Gemini Live
+/// Cleans raw model `thought` / `ThinkingPart` Markdown traces into
+/// concise, natural 1-sentence conversational beats suitable for TTS
 /// voice narration and live status tickers.
 class ThoughtCondenser {
   static final RegExp _boldHeading = RegExp(r'\*\*([^*]{3,90})\*\*');
@@ -79,7 +79,7 @@ class ThoughtCondenser {
       return (beat: null, remainder: '');
     }
 
-    // 1. Prefer Gemini's bold section headlines (**Inspecting Active Window**)
+    // 1. Prefer the model's bold section headlines (**Inspecting Active Window**)
     final headingMatch = _boldHeading.firstMatch(trimmed);
     if (headingMatch != null && headingMatch.start < 24) {
       final afterHeading = trimmed.substring(headingMatch.end);
@@ -296,7 +296,7 @@ class ThoughtSession {
 }
 
 /// Central broadcast bus collecting real-time Chain-of-Thought streams from
-/// `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.8-live`, `SubAgent`s,
+/// cloud model ids, `SubAgent`s,
 /// and `DeviceAppOperator`.
 class AgentThoughtBus {
   static final AgentThoughtBus instance = AgentThoughtBus();
@@ -317,7 +317,7 @@ class AgentThoughtBus {
   Stream<AgentThoughtEvent> get stream => _eventController.stream;
 
   /// Throttled, deduplicated conversational thought beats ready to be voiced
-  /// via Gemini Live to keep the conversation alive during reasoning/CUA.
+  /// via device TTS to keep the conversation alive during reasoning/CUA.
   Stream<AgentThoughtEvent> get spokenBeatStream =>
       _spokenBeatController.stream;
 

@@ -1,4 +1,4 @@
-/// Unified tool definitions for Gemini Live function calling
+/// Unified tool definitions for cloud function calling
 class ToolDefinitions {
   static List<Map<String, dynamic>> getAllDeclarations(
       {required bool isAndroid}) {
@@ -204,7 +204,7 @@ class ToolDefinitions {
       {
         'name': 'plan_task',
         'description':
-            'Decomposes a complex multi-step user task into an executable plan using Gemini 4 Hydrogen',
+            'Decomposes a complex multi-step user task into an executable plan using the cloud reasoning model',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -540,7 +540,7 @@ class ToolDefinitions {
       {
         'name': 'reason_and_act',
         'description':
-            'Delegates complex multi-step reasoning or GUI Computer Use tasks to streaming Gemini 4 Hydrogen / Gemini 3.8 Flash while keeping the Live conversation active',
+            'Delegates complex multi-step reasoning or GUI Computer Use tasks to a scoped cloud sub-agent while keeping the conversation active',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -552,7 +552,7 @@ class ToolDefinitions {
             'prefer_fast_flash': {
               'type': 'boolean',
               'description':
-                  'Use gemini-3.8-flash for fast low-latency reasoning instead of gemini-4-hydrogen',
+                  'Use the fast cloud tier for low-latency reasoning instead of the deep agentic model',
             },
           },
           'required': ['goal'],
@@ -1520,7 +1520,7 @@ class ToolDefinitions {
       {
         'name': 'computer_use',
         'description':
-            'Executes direct computer use and GUI actions on desktop/mobile interface (clicks, keystrokes, gestures, coordinate actions, command execution) powered by Google Gemini',
+            'Executes direct computer use and GUI actions on desktop/mobile interface (clicks, keystrokes, gestures, coordinate actions, command execution) powered by the cloud inference provider',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -1583,8 +1583,7 @@ class ToolDefinitions {
       {
         'name': 'spawn_agent',
         'description': 'Spawns a specialized role-scoped sub-agent backed by its own '
-            'Firebase AI Logic Agent instance (gemini-4-hydrogen or '
-            'gemini-3.8-flash). Each sub-agent runs the full Dartantic '
+            'cloud Agent instance. Each sub-agent runs the full Dartantic '
             'agentic loop autonomously with ONLY its declared allowed_tools '
             'registered — inference and tool execution are completely isolated '
             'from other agents. Use this to delegate domain-specific work: '
@@ -1610,7 +1609,7 @@ class ToolDefinitions {
               'description':
                   'Explicit allowlist of tool names the sub-agent can use '
                       '(deny-by-default). These are the only tools registered in '
-                      'the sub-agent\'s Firebase AI Logic Agent instance.',
+                      'the sub-agent\'s cloud Agent instance.',
             },
             'mcp_servers': {
               'type': 'array',
@@ -1625,8 +1624,8 @@ class ToolDefinitions {
               'type': 'integer',
               'description':
                   'Maximum agentic loop steps before concluding (default 10). '
-                      'Steps <= 2 auto-route to gemini-3.8-flash; > 2 uses '
-                      'gemini-4-hydrogen.',
+                      'Short tasks auto-route to the fast cloud tier; deeper tasks use '
+                      'the primary model.',
             },
             'timeout_ms': {
               'type': 'integer',

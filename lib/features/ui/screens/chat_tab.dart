@@ -30,7 +30,7 @@ class ChatMessage {
 }
 
 /// Dedicated, uncluttered text chat surface for Device Assistant, powered by
-/// Dartantic + Firebase AI Logic Hybrid Inference with real-time tool calling.
+/// NVIDIA NIM cloud inference with real-time tool calling.
 class ChatTab extends StatefulWidget {
   final List<ChatMessage> messages;
   final Future<void> Function(String text) onSendMessage;
@@ -154,7 +154,7 @@ class _ChatTabState extends State<ChatTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Gemini Hybrid Agent',
+                    'Cloud Agent',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -164,7 +164,7 @@ class _ChatTabState extends State<ChatTab> {
                   Text(
                     widget.isLiveConnected
                         ? 'Device STT: Listening on-device...'
-                        : 'Dartantic + Firebase AI | STT Ready',
+                        : 'NVIDIA NIM | STT Ready',
                     style: TextStyle(
                       fontSize: 10,
                       color: widget.isLiveConnected
@@ -364,7 +364,7 @@ class _ChatTabState extends State<ChatTab> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Gemini Hybrid On-Device Agent',
+              'Cloud Inference Agent',
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 16,

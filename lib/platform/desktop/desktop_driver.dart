@@ -83,7 +83,7 @@ class DesktopDriver with TrayListener, WindowListener {
           ),
           MenuItem(
             key: 'toggle_voice',
-            label: 'Toggle Gemini Live',
+            label: 'Toggle Voice Assistant',
           ),
           MenuItem.separator(),
           MenuItem(

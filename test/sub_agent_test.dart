@@ -1,10 +1,9 @@
 import 'dart:io';
 
 import 'package:dartantic_ai/dartantic_ai.dart';
-import 'package:dartantic_firebase_ai/dartantic_firebase_ai.dart';
 import 'package:device_assistant/core/agent/dartantic_agent.dart';
 import 'package:device_assistant/core/database/local_database.dart';
-import 'package:device_assistant/core/network/dartantic_firebase_agent.dart';
+import 'package:device_assistant/core/network/cloud_inference_agent.dart';
 import 'package:device_assistant/core/security/sensitive_app_guard.dart';
 import 'package:device_assistant/features/tools/tool_definition.dart';
 import 'package:device_assistant/features/tools/tool_dispatcher.dart';
@@ -12,11 +11,11 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // ---------------------------------------------------------------------------
-// Mock Firebase AI Logic provider — records which tools were registered and
+// Mock cloud provider — records which tools were registered and
 // emits a single text response (or a tool call when instructed via trigger).
 // ---------------------------------------------------------------------------
 
-class _RecordingProvider extends Provider<FirebaseAIChatModelOptions,
+class _RecordingProvider extends Provider<OpenAIChatOptions,
     EmbeddingsModelOptions, MediaGenerationModelOptions> {
   final List<String> registeredToolNames = [];
   String? lastModelRequested;
@@ -24,10 +23,10 @@ class _RecordingProvider extends Provider<FirebaseAIChatModelOptions,
 
   _RecordingProvider({this.responseText = 'Task completed.'})
       : super(
-          name: 'firebase_ai_logic',
-          displayName: 'Mock Firebase AI Logic',
+          name: 'mock_cloud_provider',
+          displayName: 'Mock Cloud Provider',
           defaultModelNames: const {
-            ModelKind.chat: DartanticFirebaseAgent.defaultHydrogenModel,
+            ModelKind.chat: CloudInferenceAgent.defaultPrimaryModel,
           },
         );
 
@@ -35,19 +34,19 @@ class _RecordingProvider extends Provider<FirebaseAIChatModelOptions,
   Stream<ModelInfo> listModels() => const Stream.empty();
 
   @override
-  ChatModel<FirebaseAIChatModelOptions> createChatModel({
+  ChatModel<OpenAIChatOptions> createChatModel({
     String? name,
     List<Tool>? tools,
     double? temperature,
     bool enableThinking = false,
-    FirebaseAIChatModelOptions? options,
+    OpenAIChatOptions? options,
   }) {
     lastModelRequested = name;
     registeredToolNames
       ..clear()
       ..addAll(tools?.map((t) => t.name) ?? []);
     return _EchoModel(
-      name: name ?? DartanticFirebaseAgent.defaultHydrogenModel,
+      name: name ?? CloudInferenceAgent.defaultPrimaryModel,
       tools: tools,
       responseText: responseText,
     );
@@ -71,19 +70,19 @@ class _RecordingProvider extends Provider<FirebaseAIChatModelOptions,
 
 /// A chat model that calls `remember` once when the prompt mentions "remember",
 /// otherwise echoes [responseText].
-class _EchoModel extends ChatModel<FirebaseAIChatModelOptions> {
+class _EchoModel extends ChatModel<OpenAIChatOptions> {
   final String responseText;
 
   _EchoModel({
     required super.name,
     super.tools,
     required this.responseText,
-  }) : super(defaultOptions: const FirebaseAIChatModelOptions());
+  }) : super(defaultOptions: const OpenAIChatOptions());
 
   @override
   Stream<ChatResult<ChatMessage>> sendStream(
     List<ChatMessage> messages, {
-    FirebaseAIChatModelOptions? options,
+    OpenAIChatOptions? options,
     Schema? outputSchema,
   }) async* {
     final hasToolResult = messages.any(
@@ -136,14 +135,14 @@ class _EchoModel extends ChatModel<FirebaseAIChatModelOptions> {
 // ---------------------------------------------------------------------------
 
 void main() {
-  group('Role-scoped Firebase AI Logic Sub-Agent Tests', () {
+  group('Role-scoped Cloud Sub-Agent Tests', () {
     late LocalDatabase db;
     late SensitiveAppGuard guard;
     late ToolDispatcher dispatcher;
     late SubAgentManager manager;
     late Directory tempDir;
     late _RecordingProvider mockProvider;
-    late DartanticFirebaseAgent agentEngine;
+    late CloudInferenceAgent agentEngine;
 
     setUp(() async {
       FlutterSecureStorage.setMockInitialValues({});
@@ -154,11 +153,10 @@ void main() {
 
       mockProvider = _RecordingProvider(responseText: 'Task completed.');
 
-      agentEngine = DartanticFirebaseAgent(
+      agentEngine = CloudInferenceAgent(
         dispatcher: ToolDispatcher(db: db, guard: guard),
         database: db,
         customProviderOverride: mockProvider,
-        hybridMode: HybridInferenceMode.onlyInCloud,
       );
       await agentEngine.initialize();
 
@@ -286,10 +284,10 @@ void main() {
       expect(postCancel!['status'], equals('cancelled'));
     });
 
-    // ── Role-scoped Firebase AI Logic Agent isolation tests ─────────────────
+    // ── Role-scoped cloud agent isolation tests ────────────────────────────
 
     test(
-      'Calendar sub-agent gets its own Firebase AI Logic Agent '
+      'Calendar sub-agent gets its own cloud agent '
       'with ONLY calendar/alarm tools registered',
       () async {
         final calendarTools = ['set_alarm', 'set_timer', 'remember'];
@@ -297,7 +295,7 @@ void main() {
         final agent = await agentEngine.buildScopedAgent(
           role: 'Calendar Assistant',
           allowedToolNames: calendarTools,
-          targetModel: DartanticFirebaseAgent.defaultHydrogenModel,
+          targetModel: CloudInferenceAgent.defaultPrimaryModel,
           onBuildToolLog: () => [],
         );
 
@@ -319,10 +317,10 @@ void main() {
           isNot(contains('get_sms_messages')),
         );
 
-        // Verify: model is gemini-4-hydrogen (> 2 steps by default)
+        // Verify: model is the primary cloud model
         expect(
           mockProvider.lastModelRequested,
-          equals(DartanticFirebaseAgent.defaultHydrogenModel),
+          equals(CloudInferenceAgent.defaultPrimaryModel),
         );
 
         // Keep the agent reference alive so the test doesn't warn on unused var
@@ -331,7 +329,7 @@ void main() {
     );
 
     test(
-      'Mail sub-agent gets its own Firebase AI Logic Agent '
+      'Mail sub-agent gets its own cloud agent '
       'with ONLY messaging tools registered',
       () async {
         final mailTools = [
@@ -345,7 +343,7 @@ void main() {
         final agent = await agentEngine.buildScopedAgent(
           role: 'Mail Assistant',
           allowedToolNames: mailTools,
-          targetModel: DartanticFirebaseAgent.defaultHydrogenModel,
+          targetModel: CloudInferenceAgent.defaultPrimaryModel,
           onBuildToolLog: () => [],
         );
 
@@ -373,7 +371,7 @@ void main() {
         await agentEngine.buildScopedAgent(
           role: 'Calendar Assistant',
           allowedToolNames: calendarTools,
-          targetModel: DartanticFirebaseAgent.defaultFlashModel,
+          targetModel: CloudInferenceAgent.defaultFastModel,
           onBuildToolLog: () => [],
         );
         final calendarToolsSeenByProvider =
@@ -383,7 +381,7 @@ void main() {
         await agentEngine.buildScopedAgent(
           role: 'Mail Assistant',
           allowedToolNames: mailTools,
-          targetModel: DartanticFirebaseAgent.defaultHydrogenModel,
+          targetModel: CloudInferenceAgent.defaultPrimaryModel,
           onBuildToolLog: () => [],
         );
         final mailToolsSeenByProvider =
@@ -401,15 +399,13 @@ void main() {
 
         // Model routing: calendar used Flash (max_steps ≤ 2 triggers flash),
         // mail used Hydrogen
-        expect(calendarModelUsed,
-            equals(DartanticFirebaseAgent.defaultFlashModel));
-        expect(
-            mailModelUsed, equals(DartanticFirebaseAgent.defaultHydrogenModel));
+        expect(calendarModelUsed, equals(CloudInferenceAgent.defaultFastModel));
+        expect(mailModelUsed, equals(CloudInferenceAgent.defaultPrimaryModel));
       },
     );
 
     test(
-      'Calendar agent runs full Dartantic agentic loop via Firebase AI Logic — '
+      'Calendar agent runs full agentic loop via the cloud provider — '
       'executes remember tool and writes to DB',
       () async {
         // Instruct mock to call 'remember' when triggered
@@ -438,7 +434,7 @@ void main() {
           storedValue,
           equals('agent_test_value'),
           reason: 'Calendar agent loop must have executed the remember tool '
-              'via its own Firebase AI Logic Agent instance',
+              'via its own cloud agent instance',
         );
 
         // DB record should reflect completed or running state
@@ -449,7 +445,7 @@ void main() {
     );
 
     test(
-      'Short sub-agent (max_steps ≤ 2) auto-routes to gemini-3.8-flash',
+      'Short sub-agent (max_steps ≤ 2) auto-routes to the fast model',
       () async {
         final res = await dispatcher.dispatch(
           toolName: 'spawn_agent',
@@ -469,15 +465,15 @@ void main() {
         // Mock provider records the last model used by any buildScopedAgent call
         expect(
           mockProvider.lastModelRequested,
-          equals(DartanticFirebaseAgent.defaultFlashModel),
+          equals(CloudInferenceAgent.defaultFastModel),
           reason:
-              'max_steps ≤ 2 must route to gemini-3.8-flash (cost optimization)',
+              'max_steps ≤ 2 must route to the fast model (cost optimization)',
         );
       },
     );
 
     test(
-      'Deep sub-agent (max_steps > 2) uses gemini-4-hydrogen',
+      'Deep sub-agent (max_steps > 2) uses the primary model',
       () async {
         final res = await dispatcher.dispatch(
           toolName: 'spawn_agent',
@@ -495,7 +491,7 @@ void main() {
 
         expect(
           mockProvider.lastModelRequested,
-          equals(DartanticFirebaseAgent.defaultHydrogenModel),
+          equals(CloudInferenceAgent.defaultPrimaryModel),
         );
       },
     );
@@ -701,7 +697,7 @@ void main() {
         final agent = await agentEngine.buildScopedAgent(
           role: 'Ghost MCP Agent',
           allowedToolNames: ['remember'],
-          targetModel: DartanticFirebaseAgent.defaultFlashModel,
+          targetModel: CloudInferenceAgent.defaultFastModel,
           onBuildToolLog: () => [],
           mcpServerNames: ['ghost_server_does_not_exist'],
         );
@@ -731,7 +727,7 @@ void main() {
         final agent = await agentEngine.buildScopedAgent(
           role: 'Calendar Agent with MCP',
           allowedToolNames: ['remember', 'set_alarm'],
-          targetModel: DartanticFirebaseAgent.defaultHydrogenModel,
+          targetModel: CloudInferenceAgent.defaultPrimaryModel,
           onBuildToolLog: () => [],
           mcpServerNames: ['mock_calendar_mcp'],
         );

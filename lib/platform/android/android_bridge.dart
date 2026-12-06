@@ -393,6 +393,32 @@ class AndroidBridge {
     await _channel.invokeMethod('stopForegroundService');
   }
 
+  /// Whether the SYSTEM_ALERT_WINDOW (draw over other apps) permission is granted
+  Future<bool> canDrawOverlays() async {
+    if (!_isAndroid) return false;
+    try {
+      return await _invoke<bool>('canDrawOverlays') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Opens the system "Display over other apps" permission screen
+  Future<void> openOverlayPermissionSettings() async {
+    if (!_isAndroid) return;
+    try {
+      await _channel.invokeMethod('openOverlayPermissionSettings');
+    } catch (_) {}
+  }
+
+  /// Shows or hides the floating onscreen assistant button overlay
+  Future<void> setFloatingButton(bool enabled) async {
+    if (!_isAndroid) return;
+    try {
+      await _channel.invokeMethod('setFloatingButton', {'enabled': enabled});
+    } catch (_) {}
+  }
+
   /// Checks if the application is exempt from Android battery optimization / Doze mode
   Future<bool> isBatteryOptimizationIgnored() async {
     if (!_isAndroid) return true;
@@ -1217,61 +1243,6 @@ class AndroidBridge {
     try {
       await _invoke<bool>('setVolumeShortcutEnabled', {'enabled': enabled});
     } catch (_) {}
-  }
-
-  /// Queries Android AICore for on-device Gemini Nano availability & metadata.
-  Future<Map<String, dynamic>> getGeminiNanoStatus() async {
-    if (!_isAndroid) {
-      return const {
-        'available': false,
-        'aicore_installed': false,
-        'reason': 'Non-Android platform',
-      };
-    }
-    try {
-      final raw = await _invoke<Map<dynamic, dynamic>>(
-        'getGeminiNanoStatus',
-      );
-      if (raw == null) {
-        return const {'available': false, 'aicore_installed': false};
-      }
-      return Map<String, dynamic>.from(raw);
-    } catch (_) {
-      return const {'available': false, 'aicore_installed': false};
-    }
-  }
-
-  /// Returns true when on-device Gemini Nano (Android AICore) is ready.
-  Future<bool> isGeminiNanoAvailable() async {
-    final status = await getGeminiNanoStatus();
-    return status['available'] == true;
-  }
-
-  /// Executes a prompt locally on-device using Gemini Nano via Android AICore.
-  /// Returns null if Gemini Nano is unavailable or declines the prompt,
-  /// allowing hybrid inference to fall back seamlessly to Gemini 3.8 Flash.
-  Future<String?> generateWithGeminiNano({
-    required String prompt,
-    String? systemInstruction,
-    double temperature = 0.2,
-  }) async {
-    if (!_isAndroid) return null;
-    try {
-      final output = await _invoke<String>(
-        'generateWithGeminiNano',
-        {
-          'prompt': prompt,
-          'systemInstruction': systemInstruction,
-          'temperature': temperature,
-        },
-      );
-      if (output == null || output.trim().isEmpty) {
-        return null;
-      }
-      return output.trim();
-    } catch (_) {
-      return null;
-    }
   }
 
   // --- HARDWARE & SYSTEM DEVICE OPERATIONS ---

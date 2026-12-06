@@ -207,7 +207,7 @@ void main() {
     test(
         'isComputerUseRequest and isScreenVisionRequest accurately route requests',
         () {
-      // Screen vision requests (Gemini 4 Hydrogen)
+      // Screen vision requests
       expect(ToolDispatcher.isScreenVisionRequest('What is on my screen?'),
           isTrue);
       expect(
@@ -223,7 +223,7 @@ void main() {
       expect(
           ToolDispatcher.isScreenVisionRequest('Inspect the screen'), isTrue);
 
-      // Computer Use requests (Gemini 4 Hydrogen via Firebase AI Logic)
+      // Computer Use requests
       expect(ToolDispatcher.isComputerUseRequest('Click on the Login button'),
           isTrue);
       expect(

@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dartantic_ai/dartantic_ai.dart';
 import 'package:http/http.dart' as http;
 
 import '../security/key_vault.dart';
+import 'llm_client.dart';
 
 /// Describes a Bring-Your-Own-Key cloud provider that speaks the
 /// OpenAI-compatible Chat Completions API (`/chat/completions`, `/models`).
@@ -41,20 +41,20 @@ class ByokProviderSpec {
   });
 }
 
-/// A resolved BYOK provider ready to be injected into
-/// [DartanticFirebaseAgent] via its `byokProvider` parameter.
-class ByokSelection {
-  final Provider provider;
-  final String model;
-
-  const ByokSelection({required this.provider, required this.model});
-}
-
 /// Registry + helpers for OpenAI-compatible BYOK providers
 /// (OpenRouter, NVIDIA NIM). Handles API-key lookup, live model-catalog
 /// fetching from each provider's `/models` endpoint, and construction of
 /// Dartantic [OpenAIProvider] instances.
 class ByokProviderCatalog {
+  static const nvidiaNim = ByokProviderSpec(
+    id: 'nvidia_nim',
+    displayName: 'NVIDIA NIM',
+    baseUrl: 'https://integrate.api.nvidia.com/v1',
+    envApiKey: 'NVIDIA_API_KEY',
+    envApiKeyAlt: 'NIM_API_KEY',
+    fallbackModel: 'meta/llama-3.3-70b-instruct',
+  );
+
   static const openRouter = ByokProviderSpec(
     id: 'openrouter',
     displayName: 'OpenRouter',
@@ -64,22 +64,26 @@ class ByokProviderCatalog {
     extraHeaders: {'X-Title': 'Zen Device Assistant'},
   );
 
-  static const nvidiaNim = ByokProviderSpec(
-    id: 'nvidia_nim',
-    displayName: 'NVIDIA NIM',
-    baseUrl: 'https://integrate.api.nvidia.com/v1',
-    envApiKey: 'NVIDIA_API_KEY',
-    envApiKeyAlt: 'NIM_API_KEY',
-    fallbackModel: 'meta/llama-3.1-70b-instruct',
-  );
+  /// NVIDIA NIM is the default inference provider. OpenRouter remains
+  /// available as an alternative BYOK provider.
+  static const List<ByokProviderSpec> all = [nvidiaNim, openRouter];
 
-  static const List<ByokProviderSpec> all = [openRouter, nvidiaNim];
+  /// Provider ids that historically meant "the built-in cascade". With the
+  /// Gemini cascade removed they resolve to the default NVIDIA NIM provider.
+  static const Set<String> legacyCascadeIds = {
+    'hybrid',
+    'google',
+    'firebase_ai',
+    'gemini',
+  };
 
-  /// Returns the spec for [id], or null for unknown/disabled providers
-  /// ('hybrid', 'firebase_ai', 'google', etc.).
+  /// Returns the spec for [id]. Legacy cascade ids ('hybrid', 'google',
+  /// 'firebase_ai', unset) resolve to [nvidiaNim]; unknown ids return null.
   static ByokProviderSpec? byId(String? id) {
-    if (id == null) return null;
-    final clean = id.trim().toLowerCase();
+    final clean = id?.trim().toLowerCase() ?? '';
+    if (clean.isEmpty || legacyCascadeIds.contains(clean)) {
+      return nvidiaNim;
+    }
     for (final spec in all) {
       if (spec.id == clean) return spec;
     }
@@ -143,36 +147,26 @@ class ByokProviderCatalog {
     return ids;
   }
 
-  /// Builds a Dartantic [OpenAIProvider] bound to [spec]'s endpoint.
-  static OpenAIProvider buildProvider(ByokProviderSpec spec, String apiKey) {
-    return OpenAIProvider(
-      apiKey: apiKey,
-      name: spec.id,
-      displayName: spec.displayName,
-      baseUrl: Uri.parse(spec.baseUrl),
-      defaultModelNames: {ModelKind.chat: spec.fallbackModel},
-      headers: spec.extraHeaders,
-    );
-  }
-
-  /// Resolves the currently selected BYOK provider from [KeyVault].
-  ///
-  /// Returns null when the active provider is the default Gemini cascade
-  /// ('hybrid'/unset), or when the provider's API key or model selection
-  /// is missing — callers should then fall back to the Gemini paths.
-  static Future<ByokSelection?> resolveActive(KeyVault vault) async {
+  /// Resolves the active provider as a raw-HTTP [LlmClient] used by the
+  /// REST fallback paths (planning, vision, knowledge synthesis, skills,
+  /// memory extraction). Returns null when no API key is configured.
+  static Future<LlmClient?> resolveActiveClient(KeyVault vault) async {
     final providerId = await vault.getActiveProvider();
     final spec = byId(providerId);
     if (spec == null) return null;
 
     final apiKey = await _apiKeyFor(vault, spec);
+    if (apiKey == null || apiKey.isEmpty) return null;
+
     final model = await _modelFor(vault, spec);
-    if (apiKey == null || apiKey.isEmpty || model == null || model.isEmpty) {
-      return null;
-    }
-    return ByokSelection(
-      provider: buildProvider(spec, apiKey),
-      model: model,
+    return LlmClient(
+      apiKey: apiKey,
+      baseUrl: spec.baseUrl,
+      model: (model == null || model.isEmpty) ? spec.fallbackModel : model,
+      providerId: spec.id,
+      displayName: spec.displayName,
+      fastModel: spec.fallbackModel,
+      extraHeaders: spec.extraHeaders,
     );
   }
 

@@ -1,6 +1,6 @@
 import 'dart:convert';
-import '../network/dartantic_firebase_agent.dart';
-import '../network/gemini_live_client.dart';
+import '../network/cloud_inference_agent.dart';
+import '../network/llm_client.dart';
 
 /// A dynamically generated, parameterized workflow skill.
 class SkillDefinition {
@@ -112,15 +112,15 @@ Return ONLY the JSON object, no markdown or extra text.
 /// into parameterized, reusable workflow skill definitions that can be saved
 /// and run via the existing WorkflowSchedulerService.
 class DynamicSkillGenerator {
-  final DartanticFirebaseAgent? dartanticAgent;
-  final GeminiLiveClient? geminiClient;
+  final CloudInferenceAgent? dartanticAgent;
+  final LlmClient? llmClient;
 
   const DynamicSkillGenerator({
     this.dartanticAgent,
-    this.geminiClient,
+    this.llmClient,
   });
 
-  bool get _hasLlm => dartanticAgent != null || geminiClient != null;
+  bool get _hasLlm => dartanticAgent != null || llmClient != null;
 
   /// Generates a skill from a natural language [description].
   ///
@@ -226,7 +226,6 @@ Synthesize these into a reusable workflow skill.
         temperature: temperature,
         thinkingLevel: 'medium',
         responseMimeType: 'application/json',
-        modeOverride: HybridInferenceMode.preferInCloud,
         agentId: 'skill_synthesizer',
         agentRole: 'Skill Synthesizer',
       );
@@ -234,12 +233,11 @@ Synthesize these into a reusable workflow skill.
         return out;
       }
     }
-    if (geminiClient != null) {
-      return geminiClient!.generateContent(
+    if (llmClient != null) {
+      return llmClient!.generateContent(
         prompt: userMessage,
         systemInstruction: systemPrompt,
         temperature: temperature,
-        modelOverride: GeminiLiveClient.defaultHydrogenModel,
         thinkingLevel: 'medium',
         responseMimeType: 'application/json',
       );

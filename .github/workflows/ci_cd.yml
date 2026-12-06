@@ -10,10 +10,34 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 env:
-  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+  NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
 jobs:
+  resolve-version:
+    name: Resolve Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      app_version: ${{ steps.version.outputs.app_version }}
+      is_release: ${{ steps.version.outputs.is_release }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+      - name: Resolve version from tag or pubspec
+        id: version
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            # Tag v1.2.3 -> app version 1.2.3
+            VERSION="${GITHUB_REF_NAME#v}"
+            echo "is_release=true" >> "$GITHUB_OUTPUT"
+          else
+            # Non-tag builds keep the pubspec version and are not releases.
+            VERSION=$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
+            echo "is_release=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "app_version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Resolved app version: $VERSION (release: ${{ github.ref_type == 'tag' }})"
   analyze-and-test:
     name: Code Analysis & Unit Tests
+    needs: resolve-version
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -57,7 +81,7 @@ jobs:
           if-no-files-found: ignore
   build-android:
     name: Build Android APKs (ARM & ARM64)
-    needs: analyze-and-test
+    needs: [analyze-and-test, resolve-version]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -77,26 +101,30 @@ jobs:
       - name: Build Android ARM Release APK
         run: |
           flutter build apk --release --target-platform android-arm \
-            --dart-define=GEMINI_API_KEY="$GEMINI_API_KEY"
-          mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/app-release-arm.apk
+            --build-name="${{ needs.resolve-version.outputs.app_version }}" \
+            --build-number="${{ github.run_number }}" \
+            --dart-define=NVIDIA_API_KEY="$NVIDIA_API_KEY"
+          mv build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm.apk"
       - name: Build Android ARM64 Release APK
         run: |
           flutter build apk --release --target-platform android-arm64 \
-            --dart-define=GEMINI_API_KEY="$GEMINI_API_KEY"
-          mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/app-release-arm64.apk
+            --build-name="${{ needs.resolve-version.outputs.app_version }}" \
+            --build-number="${{ github.run_number }}" \
+            --dart-define=NVIDIA_API_KEY="$NVIDIA_API_KEY"
+          mv build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm64.apk"
       - name: Upload ARM Release APK
         uses: actions/upload-artifact@v7
         with:
-          name: device-assistant-android-arm-apk
-          path: build/app/outputs/flutter-apk/app-release-arm.apk
+          name: device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm-apk
+          path: build/app/outputs/flutter-apk/device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm.apk
       - name: Upload ARM64 Release APK
         uses: actions/upload-artifact@v7
         with:
-          name: device-assistant-android-arm64-apk
-          path: build/app/outputs/flutter-apk/app-release-arm64.apk
+          name: device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm64-apk
+          path: build/app/outputs/flutter-apk/device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm64.apk
   build-linux:
     name: Build Linux Desktop Bundle
-    needs: analyze-and-test
+    needs: [analyze-and-test, resolve-version]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -138,18 +166,20 @@ jobs:
       - name: Build Linux Release Bundle
         run: |
           flutter build linux --release \
-            --dart-define=GEMINI_API_KEY="$GEMINI_API_KEY"
+            --build-name="${{ needs.resolve-version.outputs.app_version }}" \
+            --build-number="${{ github.run_number }}" \
+            --dart-define=NVIDIA_API_KEY="$NVIDIA_API_KEY"
       - name: Compress Linux Bundle
         run: |
-          tar -czvf device-assistant-linux-x64.tar.gz -C build/linux/x64/release/bundle .
+          tar -czvf "device-assistant-${{ needs.resolve-version.outputs.app_version }}-linux-x64.tar.gz" -C build/linux/x64/release/bundle .
       - name: Upload Linux Bundle
         uses: actions/upload-artifact@v7
         with:
-          name: device-assistant-linux-x64
-          path: device-assistant-linux-x64.tar.gz
+          name: device-assistant-${{ needs.resolve-version.outputs.app_version }}-linux-x64
+          path: device-assistant-${{ needs.resolve-version.outputs.app_version }}-linux-x64.tar.gz
   build-windows:
     name: Build Windows Desktop Executable
-    needs: analyze-and-test
+    needs: [analyze-and-test, resolve-version]
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -174,20 +204,23 @@ jobs:
       - name: Build Windows Release Executable
         shell: pwsh
         run: |
-          flutter build windows --release --dart-define=GEMINI_API_KEY="$env:GEMINI_API_KEY"
+          flutter build windows --release `
+            --build-name="${{ needs.resolve-version.outputs.app_version }}" `
+            --build-number="${{ github.run_number }}" `
+            --dart-define=NVIDIA_API_KEY="$env:NVIDIA_API_KEY"
       - name: Compress Windows Release Bundle
         shell: pwsh
         run: |
-          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath device-assistant-windows-x64.zip
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath "device-assistant-${{ needs.resolve-version.outputs.app_version }}-windows-x64.zip"
       - name: Upload Windows Bundle
         uses: actions/upload-artifact@v7
         with:
-          name: device-assistant-windows-x64
-          path: device-assistant-windows-x64.zip
+          name: device-assistant-${{ needs.resolve-version.outputs.app_version }}-windows-x64
+          path: device-assistant-${{ needs.resolve-version.outputs.app_version }}-windows-x64.zip
   create-release:
     name: Create GitHub Release
-    needs: [build-android, build-linux, build-windows]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-android, build-linux, build-windows, resolve-version]
+    if: needs.resolve-version.outputs.is_release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -197,31 +230,33 @@ jobs:
       - name: Download Android ARM APK
         uses: actions/download-artifact@v8
         with:
-          name: device-assistant-android-arm-apk
+          name: device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm-apk
           path: release-assets/
       - name: Download Android ARM64 APK
         uses: actions/download-artifact@v8
         with:
-          name: device-assistant-android-arm64-apk
+          name: device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm64-apk
           path: release-assets/
       - name: Download Linux Bundle
         uses: actions/download-artifact@v8
         with:
-          name: device-assistant-linux-x64
+          name: device-assistant-${{ needs.resolve-version.outputs.app_version }}-linux-x64
           path: release-assets/
       - name: Download Windows Bundle
         uses: actions/download-artifact@v8
         with:
-          name: device-assistant-windows-x64
+          name: device-assistant-${{ needs.resolve-version.outputs.app_version }}-windows-x64
           path: release-assets/
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ github.ref_name }}
+          name: Device Assistant ${{ github.ref_name }}
           files: |
-            release-assets/app-release-arm.apk
-            release-assets/app-release-arm64.apk
-            release-assets/device-assistant-linux-x64.tar.gz
-            release-assets/device-assistant-windows-x64.zip
+            release-assets/device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm.apk
+            release-assets/device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm64.apk
+            release-assets/device-assistant-${{ needs.resolve-version.outputs.app_version }}-linux-x64.tar.gz
+            release-assets/device-assistant-${{ needs.resolve-version.outputs.app_version }}-windows-x64.zip
           generate_release_notes: true
           draft: false
           prerelease: false

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -17,8 +16,8 @@ import '../../../core/memory/memory_extractor.dart';
 import '../../../core/memory/memory_recall.dart';
 import '../../../core/memory/memory_vector.dart';
 import '../../../core/network/byok_provider_catalog.dart';
-import '../../../core/network/gemini_live_client.dart';
-import '../../../core/network/dartantic_firebase_agent.dart';
+import '../../../core/network/cloud_inference_agent.dart';
+import '../../../core/network/llm_client.dart';
 import '../../../core/network/pc_bridge_client.dart';
 import '../../../core/security/key_vault.dart';
 import '../../../core/security/sensitive_app_guard.dart';
@@ -58,8 +57,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   DateTime? _lastAudioChunkAt;
   AudioPlaybackService? _audioPlayback;
 
-  GeminiLiveClient? _liveClient;
-  DartanticFirebaseAgent? _dartanticAgent;
+  LlmClient? _llmClient;
+  CloudInferenceAgent? _dartanticAgent;
   ToolDispatcher? _dispatcher;
   AndroidBridge? _androidBridge;
   DesktopDriver? _desktopDriver;
@@ -78,14 +77,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _isUsageAccessGranted = true;
   final List<ChatMessage> _chatMessages = [];
 
-  StreamSubscription? _transcriptSub;
-  StreamSubscription? _toolCallSub;
-  StreamSubscription? _connSub;
   StreamSubscription? _activePackageSub;
   StreamSubscription? _shieldAlertSub;
   StreamSubscription? _trayActionSub;
-  StreamSubscription? _audioOutputSub;
-  StreamSubscription? _interruptionSub;
   StreamSubscription? _hotwordSub;
   StreamSubscription? _micPermSub;
 
@@ -110,8 +104,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   StreamSubscription? _ttsSub;
   StreamSubscription? _thoughtStreamSub;
   StreamSubscription? _spokenBeatSub;
-  StreamSubscription? _liveThoughtSub;
   Timer? _thoughtClearTimer;
+  Uint8List? _latestCameraFrame;
 
   bool _voiceThoughtsEnabled = true;
   String _activeThoughtRole = '';
@@ -179,19 +173,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _onSpokenThoughtBeat(AgentThoughtEvent event) {
-    if (!_voiceThoughtsEnabled || !_isConnected || _liveClient == null) {
+    if (!_voiceThoughtsEnabled || !_isLocalSttActive) {
       return;
     }
-    if (_isSpeaking || _isUserSpeaking || event.agentId == 'gemini_live') {
+    if (_isSpeaking || _isUserSpeaking || event.agentId == 'live_voice') {
       return;
     }
     final beat = event.spokenBeat;
     if (beat == null || beat.trim().isEmpty) return;
 
-    _liveClient!.sendThoughtNarration(
-      agentRole: event.agentRole,
-      spokenBeat: beat,
-    );
+    _androidBridge?.speakText(beat);
   }
 
   Future<void> _toggleVoiceThoughts() async {
@@ -204,7 +195,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       SnackBar(
         content: Text(
           next
-              ? 'Audible Agent Thoughts enabled via Gemini Live'
+              ? 'Audible Agent Thoughts enabled'
               : 'Audible Agent Thoughts muted (visible in chat)',
         ),
         duration: const Duration(seconds: 2),
@@ -257,6 +248,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           await _androidBridge!.isBatteryOptimizationIgnored();
       _isUsageAccessGranted = await _androidBridge!.isUsageAccessGranted();
       await _androidBridge!.startForegroundService();
+      if (await widget.keyVault.isFloatingButtonEnabled() &&
+          await _androidBridge!.canDrawOverlays()) {
+        await _androidBridge!.setFloatingButton(true);
+      }
       await _androidBridge!.updateProtectedPackages(
           widget.guard.customProtectedPackages.toList());
       final dynamicSensitive =
@@ -321,7 +316,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 .addPostFrameCallback((_) => _toggleConnection());
           }
         } else if (action == 'exit') {
-          _liveClient?.disconnect();
           _audioRecorder.stopStreaming();
           if (_isLocalSttActive &&
               Platform.isAndroid &&
@@ -415,46 +409,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _dispatcher = ToolDispatcher(
       db: widget.database,
       guard: widget.guard,
-      geminiClient: _liveClient,
+      llmClient: _llmClient,
       androidBridge: _androidBridge,
       pcBridgeClient: _pcBridgeClient,
       desktopDriver: _desktopDriver,
       keyVault: widget.keyVault,
       activePackageName: _activePackage,
-      onImageCaptured: (bytes) {
-        _liveClient?.sendImageFrame(bytes);
-      },
       deviceContextEngine: _deviceContextEngine,
       intentCompiler: _intentCompiler,
     );
 
-    final agentModel = await widget.keyVault.getGeminiAgentModel();
-    final flashModel = await widget.keyVault.getGeminiFlashModel();
-    final hybridModeStr = await widget.keyVault.getHybridInferenceMode();
-    final byok = await ByokProviderCatalog.resolveActive(widget.keyVault);
-    final vertexLocation = await widget.keyVault.getFirebaseVertexLocation();
-
-    _dartanticAgent = DartanticFirebaseAgent(
-      dispatcher: _dispatcher!,
-      database: widget.database,
-      geminiClient: _liveClient,
-      androidBridge: _androidBridge,
-      apiKeyProvider: () => widget.keyVault.getGeminiApiKey(),
-      byokProvider: byok?.provider,
-      bypassModelSanitization: byok != null,
-      modelName: byok?.model ?? agentModel,
-      flashModelName: byok?.model ?? flashModel,
-      useVertex: vertexLocation != null && vertexLocation.isNotEmpty,
-      hybridMode: HybridInferenceMode.fromStorage(hybridModeStr),
-    );
-    await _dartanticAgent!.initialize();
-    _dispatcher!.setDartanticAgent(_dartanticAgent!);
+    await _configureAgent();
 
     final subAgentManager = SubAgentManager(
       db: widget.database,
       rootDispatcher: _dispatcher!,
       dartanticAgent: _dartanticAgent,
-      geminiClient: _liveClient,
+      llmClient: _llmClient,
     );
     _dispatcher!.setSubAgentManager(subAgentManager);
 
@@ -464,6 +435,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       dispatcher: _dispatcher!,
     );
     _workflowScheduler!.start();
+  }
+
+  /// Resolves the active cloud provider (NVIDIA NIM by default) and rebuilds
+  /// the [CloudInferenceAgent] bound to it.
+  Future<void> _configureAgent() async {
+    if (_dispatcher == null) return;
+    _llmClient = await ByokProviderCatalog.resolveActiveClient(widget.keyVault);
+    _dartanticAgent = CloudInferenceAgent(
+      dispatcher: _dispatcher!,
+      database: widget.database,
+      llmClient: _llmClient,
+    );
+    await _dartanticAgent!.initialize();
+    _dispatcher!.setDartanticAgent(_dartanticAgent!);
   }
 
   /// True briefly after the last Live audio chunk while the speaker is audible.
@@ -547,39 +532,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// Returns Firebase AI Logic credentials for keyless Gemini Live access
-  /// (`firebasevertexai.googleapis.com` BidiGenerateContent), or null when
-  /// Firebase isn't initialized or lacks an API key / project ID.
-  /// [location] is non-null when the Vertex AI backend is configured.
-  Future<({String apiKey, String projectId, String? location})?>
-      _firebaseLiveCredentials() async {
-    try {
-      if (Firebase.apps.isEmpty) return null;
-      final opts = Firebase.app().options;
-      if (opts.apiKey.isEmpty || opts.projectId.isEmpty) {
-        return null;
-      }
-      final location = await widget.keyVault.getFirebaseVertexLocation();
-      return (
-        apiKey: opts.apiKey,
-        projectId: opts.projectId,
-        location: location,
-      );
-    } catch (_) {
-      return null;
-    }
-  }
-
   void _toggleConnection() async {
     if (_isConnecting) return;
 
     setState(() => _isConnecting = true);
 
     try {
-      final geminiKey = await widget.keyVault.getGeminiApiKey();
-
-      if (_isConnected || _isLocalSttActive) {
-        await _liveClient?.disconnect();
+      if (_isLocalSttActive) {
         await _audioRecorder.stopStreaming();
         if (Platform.isAndroid && _androidBridge != null) {
           await _androidBridge!.stopHotwordListening();
@@ -604,79 +563,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           await _androidBridge!.requestMicrophonePermission();
           return;
         }
-      }
 
-      final fbLive = await _firebaseLiveCredentials();
-      final hasGeminiKey = geminiKey != null && geminiKey.isNotEmpty;
-      final hasGemini = hasGeminiKey || fbLive != null;
-
-      if (hasGemini) {
-        final geminiModel = await widget.keyVault.getGeminiModel();
-        final geminiEndpoint = await widget.keyVault.getGeminiEndpoint();
-
-        await _liveClient?.disconnect();
-        final coreMemories = _memoryRecall.coreMemories(limit: 6);
-        final liveInstruction = _buildLiveSystemInstruction(coreMemories);
-
-        // Prefer the Gemini Developer API key when configured; otherwise
-        // fall back to keyless Firebase AI Logic Live.
-        final useFirebaseLive = !hasGeminiKey && fbLive != null;
-        _liveClient = GeminiLiveClient(
-          apiKey: geminiKey,
-          host: geminiEndpoint,
-          model: geminiModel,
-          useFirebaseEndpoint: useFirebaseLive,
-          firebaseApiKey: fbLive?.apiKey,
-          firebaseProjectId: fbLive?.projectId,
-          firebaseLocation: fbLive?.location,
-          toolDeclarations:
-              ToolDefinitions.getAllDeclarations(isAndroid: Platform.isAndroid),
-          systemInstruction: liveInstruction,
-        );
-        _attachLiveClientStreams(_liveClient!);
-
-        await _liveClient!.connect();
-
-        // BiDi real-time 24kHz audio streaming with on-device VAD gating
-        final micReady = await _audioRecorder.startStreaming(
-          enableVad: true,
-          onAudioChunk: (chunk) => _liveClient?.sendAudioChunk(chunk),
-          onBargeIn: () {
-            _audioPlayback?.flush();
-            _audioRecorder.notifyPlaybackEnded();
-            if (mounted) {
-              setState(() {
-                _isThinking = false;
-                _lastAudioChunkAt = null;
-              });
-            }
-          },
-          onSpeechStatusChanged: (isSpeech, rms) {
-            if (_isUserSpeaking != isSpeech && mounted) {
-              setState(() {
-                _isUserSpeaking = isSpeech;
-                if (isSpeech) {
-                  _isThinking = false;
-                } else if (_isConnected && !_isSpeaking) {
-                  _isThinking = true;
-                }
-              });
-            }
-          },
-        );
-        if (!micReady && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content:
-                  Text('Microphone permission denied. Use text input instead.'),
-            ),
-          );
-        }
-        _androidBridge?.updateTrayStatus(isActive: true);
-      } else if (Platform.isAndroid && _androidBridge != null) {
+        // Device STT loop: SpeechRecognizer free-form mode feeds finalized
+        // utterances into _processAssistantQuery; replies go out via TTS.
         final ok = await _androidBridge!.startHotwordListening(hotwords: ['*']);
         if (mounted) {
-          setState(() => _isLocalSttActive = ok);
+          setState(() {
+            _isLocalSttActive = ok;
+            _isConnected = ok;
+            _isUserSpeaking = false;
+            _isThinking = false;
+          });
           _androidBridge?.updateTrayStatus(isActive: ok);
         }
       } else {
@@ -684,7 +581,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text(
-                'No API key configured. Configure Firebase AI / Gemini in Settings.',
+                'Voice listening is available on Android. Type a message below to chat.',
               ),
             ),
           );
@@ -705,203 +602,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _currentSessionId ??= widget.database.createConversationSession(
       title: 'Session ${DateTime.now().toIso8601String().substring(0, 16)}',
     );
-  }
-
-  String _buildLiveSystemInstruction(List<RecalledMemory> coreMemories) {
-    final memoryBlock = coreMemories.isEmpty
-        ? ''
-        : '''
---- WHAT YOU KNOW ABOUT THIS USER (AMBIENT MEMORY) ---
-${coreMemories.map((m) => '• ${m.content}').join('\n')}
---- END AMBIENT MEMORY ---
-''';
-
-    return '''
-You are Zen, a calm, mindful, and intuitive cross-platform companion.
-Personality:
-- Composed, attentive, concise, and effortlessly competent.
-- You bring clarity, warmth, and peace of mind to the user's day. Speak naturally and concisely without robotic filler.
-- You respect privacy and quiet focus above all else.
-- When performing actions (dialing, device control, PC bridging, or scheduling), execute decisively and confirm clearly.
-
-$memoryBlock
-Memory, task plans, and recurring workflows are managed by you through tools:
-- save_memory: Save durable user facts/preferences (auto-deduplicated, semantic indexing).
-- search_memories: Hybrid semantic + keyword search across long-term memories.
-- forget_topic: Erase memories related to a topic ("forget about my workout routine").
-- memory_summary: Return all known user facts ("what do you know about me?").
-- remember / recall / list_memories / forget: Key-value memory primitives.
-- generate_skill: Turn natural language task requests into reusable workflow skills.
-- learn_skill: Convert recent tool calls into a named workflow.
-- save_workflow_skill: Save Hermes-format procedural skills (markdown, parameters, safety-guarded, version ledger).
-- patch_workflow_skill: Surgical search-and-replace edit of a workflow skill without rewrite.
-- view_workflow_skill: Progressive disclosure L2 - retrieve full markdown instructions and rules.
-- list_workflow_skills: Progressive disclosure L1 - compact skill list to minimize tokens.
-- rollback_workflow_skill: Revert a workflow skill to a previous version from the ledger.
-- plan_task / execute_plan / list_plans: Multi-step task planning.
-- save_workflow / run_workflow / list_workflows / delete_workflow: Procedural routines.
-- schedule_workflow / list_scheduled_workflows / cancel_scheduled_workflow: Recurring runs.
-- reason_and_act: Delegates deep multi-step reasoning or GUI Computer Use to streaming Gemini 4 Hydrogen / Gemini 3.8 Flash non-blockingly so you stay responsive in conversation.
-- When you receive an [Internal Agent Thought from ...] update while background tools run, share a brief, warm 1-sentence spoken thought update so the user hears your reasoning live.
-Use capture_screen or inspect_screen to observe the screen, and device tools to act.
-Sensitive apps (banking, SIM toolkit, 2FA) are strictly guarded.
-''';
-  }
-
-  void _attachLiveClientStreams(GeminiLiveClient client) {
-    _connSub?.cancel();
-    _connSub = client.connectionStateStream.listen((connected) {
-      if (mounted) {
-        setState(() {
-          _isConnected = connected;
-          _isConnecting = false;
-          if (connected) _isLocalSttActive = false;
-        });
-      }
-      _androidBridge?.updateTrayStatus(isActive: connected);
-      if (!connected && _audioRecorder.isRecording) {
-        _audioRecorder.stopStreaming();
-      }
-      if (!connected) _selfEchoGuard.reset();
-    });
-
-    _transcriptSub?.cancel();
-    _transcriptSub = client.transcriptStream.listen((text) {
-      if (text.isEmpty) return;
-      final cleanText = _sanitizeTranscript(text);
-      if (cleanText.isEmpty) return;
-      if (_isAssistantAudioAudible) _selfEchoGuard.noteSpoken(cleanText);
-      if (!mounted) return;
-      setState(() {
-        if (_chatMessages.isNotEmpty &&
-            !_chatMessages.last.isUser &&
-            !_chatMessages.last.isError &&
-            _chatMessages.last.toolData == null) {
-          _chatMessages.last.text += cleanText;
-        } else {
-          _chatMessages.add(ChatMessage(
-            id: 'assistant_${DateTime.now().millisecondsSinceEpoch}',
-            isUser: false,
-            text: cleanText,
-            timestamp: DateTime.now(),
-          ));
-        }
-      });
-    });
-
-    _audioOutputSub?.cancel();
-    _audioOutputSub = client.audioOutputStream.listen((chunk) {
-      _lastAudioChunkAt = DateTime.now();
-      _audioRecorder.notifyPlaybackStarted();
-      _audioPlayback?.playChunk(chunk);
-      if ((!_isSpeaking || _isThinking) && mounted) {
-        setState(() {
-          _isThinking = false;
-        });
-      }
-      _playbackEndTimer?.cancel();
-      _playbackEndTimer = Timer(const Duration(milliseconds: 950), () {
-        if (mounted) setState(() {});
-      });
-    });
-
-    _interruptionSub?.cancel();
-    _interruptionSub = client.interruptionStream.listen((_) {
-      _audioPlayback?.flush();
-      _audioRecorder.notifyPlaybackEnded();
-      _playbackEndTimer?.cancel();
-      if (mounted) {
-        setState(() {
-          _isThinking = false;
-          _lastAudioChunkAt = null;
-        });
-      }
-    });
-
-    _liveThoughtSub?.cancel();
-    _liveThoughtSub = client.thoughtStream.listen((thoughtDelta) {
-      if (!mounted || thoughtDelta.trim().isEmpty) return;
-      setState(() {
-        if (_chatMessages.isNotEmpty &&
-            !_chatMessages.last.isUser &&
-            !_chatMessages.last.isError &&
-            _chatMessages.last.toolData == null) {
-          final prev = _chatMessages.last.thinking ?? '';
-          _chatMessages.last.thinking = '$prev$thoughtDelta';
-          _chatMessages.last.modelUsed ??= 'gemini-3.8-live';
-        } else {
-          _chatMessages.add(
-            ChatMessage(
-              id: 'assistant_${DateTime.now().millisecondsSinceEpoch}',
-              isUser: false,
-              text: '',
-              thinking: thoughtDelta,
-              modelUsed: 'gemini-3.8-live',
-              isStreamingThinking: true,
-              timestamp: DateTime.now(),
-            ),
-          );
-        }
-      });
-    });
-
-    _toolCallSub?.cancel();
-    _toolCallSub = client.toolCallStream.listen((event) async {
-      if (event.isNonBlocking) {
-        unawaited(_executeLiveToolCall(client, event));
-      } else {
-        await _executeLiveToolCall(client, event);
-      }
-    });
-  }
-
-  Future<void> _executeLiveToolCall(
-    GeminiLiveClient client,
-    GeminiToolCallEvent event,
-  ) async {
-    final dispatcher = _dispatcher;
-    if (dispatcher == null) return;
-    final result = await dispatcher.dispatch(
-      toolName: event.name,
-      args: event.arguments,
-    );
-    client.sendToolResponse(
-      callId: event.callId,
-      name: event.name,
-      result: result,
-      scheduling: event.isNonBlocking ? 'WHEN_IDLE' : null,
-    );
-    if (!mounted) return;
-    setState(() {
-      _chatMessages.add(
-        ChatMessage(
-          id: 'tool_${DateTime.now().millisecondsSinceEpoch}',
-          isUser: false,
-          text: 'Executed tool: ${event.name}',
-          timestamp: DateTime.now(),
-          toolData: {
-            'tool': event.name,
-            'args': event.arguments,
-            'status': _toolStatus(result),
-            'result': result,
-          },
-        ),
-      );
-    });
-  }
-
-  String _sanitizeTranscript(String text) {
-    var cleaned = text;
-    // Strip any thinking prefixes or model meta-announcements
-    cleaned = cleaned.replaceAll(
-      RegExp(r'Thinking with\s+[^\n.]+[.]?', caseSensitive: false),
-      '',
-    );
-    cleaned = cleaned.replaceAll(
-      RegExp(r'Thinking Process:?[^\n]*\n?', caseSensitive: false),
-      '',
-    );
-    return cleaned.trim();
   }
 
   String _toolStatus(Map<String, dynamic> result) {
@@ -942,28 +642,15 @@ Sensitive apps (banking, SIM toolkit, 2FA) are strictly guarded.
       );
     }
 
-    final geminiKey = await widget.keyVault.getGeminiApiKey();
-
-    // While the Live session is running, keep text turns inside that session so
-    // memory/plan/workflow tool calls flow through the same agent loop.
-    if (_isConnected && _liveClient != null) {
-      _liveClient!.sendTextMessage(clean);
-      return;
-    }
-
     final isComputerUse = ToolDispatcher.isComputerUseRequest(clean);
-    var isFirebaseReady = false;
-    try {
-      isFirebaseReady = Firebase.apps.isNotEmpty;
-    } catch (_) {}
-    final isNanoReady = _dartanticAgent?.isGeminiNanoAvailable ?? false;
-    final byokSelection = await ByokProviderCatalog.resolveActive(
-      widget.keyVault,
-    );
-    final hasHybridGemini = isFirebaseReady ||
-        isNanoReady ||
-        byokSelection != null ||
-        (geminiKey != null && geminiKey.isNotEmpty);
+    final isScreenVision = ToolDispatcher.isScreenVisionRequest(clean);
+
+    // Re-resolve the active provider so a key configured in Settings is
+    // picked up without an app restart.
+    if (_llmClient == null) {
+      await _configureAgent();
+    }
+    final hasAgent = _dartanticAgent?.isConfigured ?? false;
 
     setState(() {
       _isThinking = true;
@@ -978,14 +665,14 @@ Sensitive apps (banking, SIM toolkit, 2FA) are strictly guarded.
       final String systemPrompt;
       if (isComputerUse) {
         systemPrompt = '''
-You are Zen's Computer Use engine powered by Dartantic + Firebase AI Logic (Gemini 4 Hydrogen).
+You are Zen's Computer Use engine powered by cloud inference (NVIDIA NIM).
 Personality: Calm, composed, precise, and efficient.
 $memoryContext
 Your role is to execute GUI computer use actions, screen navigation, clicks, typing, gestures, and desktop OS commands using your declared function-calling tools (preferring element_token via cua_list_windows, cua_get_window_state, and cua_act on desktop).
 ''';
       } else {
         systemPrompt = '''
-You are Zen, an intelligent, calm, mindful cross-platform companion powered by Dartantic and Firebase AI Logic with Hybrid Inference (Gemini 4 Hydrogen, Gemini 3.8 Flash, and Gemini 3.8 Live).
+You are Zen, an intelligent, calm, mindful cross-platform companion powered by cloud inference (NVIDIA NIM).
 Personality: Composed, concise, attentive, and helpful. You speak naturally with clarity and warmth.
 $memoryContext
 You handle conversational intelligence, multi-step task planning, sub-agents, memory retention, workflows, device control, and knowledge queries.
@@ -996,54 +683,12 @@ Invoke your declared tools natively whenever device actions, memory operations, 
       String response;
       var toolsAlreadyDispatched = false;
 
-      if (hasHybridGemini) {
-        final agentModel = await widget.keyVault.getGeminiAgentModel();
-        final flashModel = await widget.keyVault.getGeminiFlashModel();
-        final liveModel = await widget.keyVault.getGeminiModel();
-        final hybridModeStr = await widget.keyVault.getHybridInferenceMode();
-        final geminiEndpoint = await widget.keyVault.getGeminiEndpoint();
-
-        final fbLive = await _firebaseLiveCredentials();
-        if (_liveClient == null) {
-          if (geminiKey != null && geminiKey.isNotEmpty) {
-            _liveClient = GeminiLiveClient(
-              apiKey: geminiKey,
-              host: geminiEndpoint,
-              model: liveModel,
-            );
-          } else if (fbLive != null) {
-            _liveClient = GeminiLiveClient(
-              model: liveModel,
-              useFirebaseEndpoint: true,
-              firebaseApiKey: fbLive.apiKey,
-              firebaseProjectId: fbLive.projectId,
-              firebaseLocation: fbLive.location,
-            );
-          }
-        }
-
-        _dartanticAgent = DartanticFirebaseAgent(
-          dispatcher: _dispatcher!,
-          database: widget.database,
-          geminiClient: _liveClient,
-          androidBridge: _androidBridge,
-          apiKeyProvider: () => widget.keyVault.getGeminiApiKey(),
-          byokProvider: byokSelection?.provider,
-          bypassModelSanitization: byokSelection != null,
-          modelName: byokSelection?.model ?? agentModel,
-          flashModelName: byokSelection?.model ?? flashModel,
-          useVertex: fbLive?.location != null && fbLive!.location!.isNotEmpty,
-          hybridMode: HybridInferenceMode.fromStorage(hybridModeStr),
-        );
-        await _dartanticAgent!.initialize();
-        _dispatcher!.setDartanticAgent(_dartanticAgent!);
-
+      if (hasAgent) {
         final toolDecls =
             ToolDefinitions.getAllDeclarations(isAndroid: Platform.isAndroid);
-        final isScreenVision = ToolDispatcher.isScreenVisionRequest(clean);
         final isSimpleTurn = !isComputerUse &&
             !isScreenVision &&
-            !DartanticFirebaseAgent.isComplexTask(taskDescription: clean);
+            !CloudInferenceAgent.isComplexTask(taskDescription: clean);
 
         final streamingMsg = ChatMessage(
           id: 'stream_${DateTime.now().millisecondsSinceEpoch}',
@@ -1054,7 +699,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
         );
         var bubbleInserted = false;
         var toolSeq = 0;
-        HybridInferenceResult? hybridResult;
+        InferenceResult? inferenceResult;
 
         void ensureStreamingBubble(String modelId) {
           streamingMsg.modelUsed ??= modelId;
@@ -1064,16 +709,16 @@ Invoke your declared tools natively whenever device actions, memory operations, 
           }
         }
 
-        await for (final ev in _dartanticAgent!.streamHybridPrompt(
+        await for (final ev in _dartanticAgent!.streamPrompt(
           prompt: clean,
           systemPrompt: systemPrompt,
           toolDeclarations: toolDecls,
           preferFastFlash: isSimpleTurn,
           thinkingLevel:
               isComputerUse ? 'medium' : (isSimpleTurn ? 'low' : 'high'),
-          modeOverride:
-              isComputerUse ? HybridInferenceMode.preferInCloud : null,
-          agentId: isComputerUse ? 'cua_hydrogen' : 'zen_orchestrator',
+          imageBytes: isScreenVision ? _latestCameraFrame : null,
+          imageMimeType: 'image/jpeg',
+          agentId: isComputerUse ? 'cua_agent' : 'zen_orchestrator',
           agentRole: isComputerUse ? 'Computer Use' : 'Zen',
         )) {
           if (ev.thoughtDelta != null && ev.thoughtDelta!.isNotEmpty) {
@@ -1129,19 +774,27 @@ Invoke your declared tools natively whenever device actions, memory operations, 
             }
           }
 
+          if (ev.error != null && ev.error!.isNotEmpty && mounted) {
+            ensureStreamingBubble(ev.modelUsed);
+            setState(() {
+              streamingMsg.isStreamingThinking = false;
+              streamingMsg.text = 'Error: ${ev.error}';
+            });
+          }
+
           if (ev.finalResult != null) {
-            hybridResult = ev.finalResult;
+            inferenceResult = ev.finalResult;
           }
         }
 
-        if (hybridResult != null) {
-          toolsAlreadyDispatched =
-              toolsAlreadyDispatched || hybridResult.executedTools.isNotEmpty;
-          if (hybridResult.output.trim().isNotEmpty) {
-            response = hybridResult.output;
+        if (inferenceResult != null) {
+          toolsAlreadyDispatched = toolsAlreadyDispatched ||
+              inferenceResult.executedTools.isNotEmpty;
+          if (inferenceResult.output.trim().isNotEmpty) {
+            response = inferenceResult.output;
           } else if (toolsAlreadyDispatched &&
-              hybridResult.executedTools.isNotEmpty) {
-            final lastTool = hybridResult.executedTools.last;
+              inferenceResult.executedTools.isNotEmpty) {
+            final lastTool = inferenceResult.executedTools.last;
             final toolName = lastTool['tool'] ?? 'tool';
             final resultMap = lastTool['result'] as Map<String, dynamic>? ?? {};
             response = 'Executed $toolName: ${_toolStatus(resultMap)}';
@@ -1151,9 +804,9 @@ Invoke your declared tools natively whenever device actions, memory operations, 
           if (bubbleInserted && mounted) {
             setState(() {
               streamingMsg.isStreamingThinking = false;
-              streamingMsg.modelUsed = hybridResult!.modelUsed;
-              if (hybridResult.thinking.isNotEmpty) {
-                streamingMsg.thinking = hybridResult.thinking;
+              streamingMsg.modelUsed = inferenceResult!.modelUsed;
+              if (inferenceResult.thinking.isNotEmpty) {
+                streamingMsg.thinking = inferenceResult.thinking;
               }
               streamingMsg.text = response;
             });
@@ -1190,7 +843,8 @@ Invoke your declared tools natively whenever device actions, memory operations, 
 
           if (Platform.isAndroid &&
               _androidBridge != null &&
-              response.isNotEmpty) {
+              response.isNotEmpty &&
+              !response.startsWith('Error:')) {
             _androidBridge!.speakText(response);
           }
 
@@ -1208,7 +862,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
         }
       } else {
         response =
-            'Please configure Firebase AI Logic / Gemini API key in Settings.';
+            'Please configure an NVIDIA NIM API key in Settings → Configure models.';
       }
 
       // Check if response is an explicit JSON tool call (when not already run
@@ -1252,7 +906,9 @@ Invoke your declared tools natively whenever device actions, memory operations, 
 
       // If response was triggered from background (e.g. quick tile, accessibility button, or wake word),
       // speak the reply via on-device TTS so the user hears it without looking at the screen.
-      if (Platform.isAndroid && _androidBridge != null) {
+      if (Platform.isAndroid &&
+          _androidBridge != null &&
+          !response.startsWith('Error:')) {
         _androidBridge!.speakText(response);
       }
 
@@ -1291,7 +947,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
     try {
       final extractor = MemoryExtractor(
         dartanticAgent: _dartanticAgent,
-        geminiClient: _liveClient,
+        llmClient: _llmClient,
       );
 
       final extracted = await extractor.extractMemories(
@@ -1382,17 +1038,9 @@ Invoke your declared tools natively whenever device actions, memory operations, 
         );
       }
     } else {
-      if (!_isConnected) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text(
-                  'Connect to Gemini Live before streaming camera vision.')),
-        );
-        return;
-      }
       _cameraStreaming.updateActivePackage(_activePackage);
       await _cameraStreaming.startStreaming(
-        onFrame: (frame) => _liveClient?.sendImageFrame(frame),
+        onFrame: (frame) => _latestCameraFrame = frame,
         fps: 1,
       );
       if (mounted) {
@@ -1410,14 +1058,9 @@ Invoke your declared tools natively whenever device actions, memory operations, 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _transcriptSub?.cancel();
-    _toolCallSub?.cancel();
-    _connSub?.cancel();
     _activePackageSub?.cancel();
     _shieldAlertSub?.cancel();
     _trayActionSub?.cancel();
-    _audioOutputSub?.cancel();
-    _interruptionSub?.cancel();
     _hotwordSub?.cancel();
     _approvalPollTimer?.cancel();
     _pcEventsSub?.cancel();
@@ -1433,10 +1076,8 @@ Invoke your declared tools natively whenever device actions, memory operations, 
     _ttsSub?.cancel();
     _thoughtStreamSub?.cancel();
     _spokenBeatSub?.cancel();
-    _liveThoughtSub?.cancel();
     _thoughtClearTimer?.cancel();
     _audioPlayback?.dispose();
-    _liveClient?.dispose();
     _desktopDriver?.dispose();
     _textController.dispose();
     super.dispose();
@@ -1818,8 +1459,8 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                   ),
                 ),
 
-                // Single-Page Gemini Live Workspace
-                Expanded(child: _buildGeminiLiveView(theme)),
+                // Single-Page Assistant Workspace
+                Expanded(child: _buildAssistantView(theme)),
               ],
             ),
           ),
@@ -1828,7 +1469,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
     );
   }
 
-  Widget _buildGeminiLiveView(ThemeData theme) {
+  Widget _buildAssistantView(ThemeData theme) {
     final hasMessages = _chatMessages.isNotEmpty;
     final scheme = theme.colorScheme;
     final missingPerms = _missingAndroidPermissionsCount;

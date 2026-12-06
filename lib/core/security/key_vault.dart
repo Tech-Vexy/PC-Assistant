@@ -1,25 +1,18 @@
 import 'dart:io';
 import 'dart:math';
 import 'package:crypto/crypto.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Secure hardware-backed vault for sensitive credentials and keys.
 /// Uses Android Keystore on Android, Windows DPAPI on Windows,
 /// and SecretService/Keyring on Linux.
 class KeyVault {
-  static const _geminiKey = 'KEY_GEMINI_API';
-  static const _geminiModelKey = 'KEY_GEMINI_MODEL';
-  static const _geminiAgentModelKey = 'KEY_GEMINI_AGENT_MODEL';
-  static const _geminiFlashModelKey = 'KEY_GEMINI_FLASH_MODEL';
-  static const _hybridInferenceModeKey = 'KEY_HYBRID_INFERENCE_MODE';
-  static const _geminiEndpointKey = 'KEY_GEMINI_ENDPOINT';
   static const _activeProviderKey = 'KEY_ACTIVE_PROVIDER';
   static const _openRouterKey = 'KEY_OPENROUTER_API';
   static const _openRouterModelKey = 'KEY_OPENROUTER_MODEL';
   static const _nvidiaNimKey = 'KEY_NVIDIA_NIM_API';
   static const _nvidiaNimModelKey = 'KEY_NVIDIA_NIM_MODEL';
-  static const _firebaseVertexLocationKey = 'KEY_FIREBASE_VERTEX_LOCATION';
+  static const _floatingButtonEnabledKey = 'KEY_FLOATING_BUTTON_ENABLED';
   static const _dbPassphraseKey = 'KEY_DB_PASSPHRASE';
   static const _pcServerUrlKey = 'KEY_PC_SERVER_URL';
   static const _pcRelayUrlKey = 'KEY_PC_RELAY_URL';
@@ -32,7 +25,7 @@ class KeyVault {
   final FlutterSecureStorage _storage;
 
   /// When true, env-variable and --dart-define fallbacks are skipped.
-  /// Set this in unit tests to prevent ambient CI env vars (`GEMINI_API_KEY`)
+  /// Set this in unit tests to prevent ambient CI env vars (`NVIDIA_API_KEY`)
   /// from leaking into `hasRequiredKeys()` assertions.
   final bool skipEnvFallback;
 
@@ -78,127 +71,6 @@ class KeyVault {
       await _storage.write(key: _pcSigningSecretKey, value: secret);
     }
     return secret;
-  }
-
-  /// Saves the Google Gemini API Key
-  Future<void> setGeminiApiKey(String key) async {
-    await _storage.write(key: _geminiKey, value: key.trim());
-  }
-
-  /// Retrieves the Google Gemini API Key
-  Future<String?> getGeminiApiKey() async {
-    final stored = await _storage.read(key: _geminiKey);
-    if (stored != null && stored.isNotEmpty) {
-      return stored;
-    }
-    if (!skipEnvFallback) {
-      try {
-        final env = Platform.environment['GEMINI_API_KEY'];
-        if (env != null && env.isNotEmpty) {
-          return env;
-        }
-      } catch (_) {}
-      const defineVal = String.fromEnvironment('GEMINI_API_KEY');
-      if (defineVal.isNotEmpty) {
-        return defineVal;
-      }
-    }
-    return null;
-  }
-
-  /// Saves the Gemini Live Model identifier (default: gemini-3.8-live)
-  Future<void> setGeminiModel(String model) async {
-    await _storage.write(key: _geminiModelKey, value: model.trim());
-  }
-
-  /// Retrieves the Gemini Live Model identifier (default: gemini-3.8-live)
-  Future<String> getGeminiModel() async {
-    final custom = await _storage.read(key: _geminiModelKey);
-    if (custom != null && custom.isNotEmpty) {
-      final lower = custom.trim().toLowerCase();
-      if (lower.startsWith('gemini-1.') || lower.startsWith('gemini-2.')) {
-        return 'gemini-3.8-live';
-      }
-      return custom;
-    }
-    return 'gemini-3.8-live';
-  }
-
-  /// Saves the primary Gemini 4 Agentic Model identifier
-  /// (default: gemini-4-hydrogen)
-  Future<void> setGeminiAgentModel(String model) async {
-    await _storage.write(key: _geminiAgentModelKey, value: model.trim());
-  }
-
-  /// Retrieves the primary Gemini 4 Agentic Model identifier
-  /// (default: gemini-4-hydrogen). Automatically upgrades deprecated 2.x IDs.
-  Future<String> getGeminiAgentModel() async {
-    final custom = await _storage.read(key: _geminiAgentModelKey);
-    if (custom != null && custom.isNotEmpty) {
-      final lower = custom.trim().toLowerCase();
-      if (lower.startsWith('gemini-1.') || lower.startsWith('gemini-2.')) {
-        return 'gemini-4-hydrogen';
-      }
-      return custom;
-    }
-    return 'gemini-4-hydrogen';
-  }
-
-  /// Saves the Gemini Flash Model identifier for fast Hybrid Inference
-  /// (default: gemini-3.8-flash)
-  Future<void> setGeminiFlashModel(String model) async {
-    await _storage.write(key: _geminiFlashModelKey, value: model.trim());
-  }
-
-  /// Retrieves the Gemini Flash Model identifier (default: gemini-3.8-flash).
-  /// Automatically upgrades deprecated 2.x IDs.
-  Future<String> getGeminiFlashModel() async {
-    final custom = await _storage.read(key: _geminiFlashModelKey);
-    if (custom != null && custom.isNotEmpty) {
-      final lower = custom.trim().toLowerCase();
-      if (lower.startsWith('gemini-1.') || lower.startsWith('gemini-2.')) {
-        return 'gemini-3.8-flash';
-      }
-      return custom;
-    }
-    return 'gemini-3.8-flash';
-  }
-
-  /// Saves the Hybrid Inference mode (`prefer_on_device`, `prefer_in_cloud`,
-  /// `only_on_device`, `only_in_cloud`).
-  Future<void> setHybridInferenceMode(String mode) async {
-    await _storage.write(key: _hybridInferenceModeKey, value: mode.trim());
-  }
-
-  /// Retrieves the Hybrid Inference mode (default: `prefer_on_device` so
-  /// Gemini Nano is preferred on-device when available).
-  Future<String> getHybridInferenceMode() async {
-    final custom = await _storage.read(key: _hybridInferenceModeKey);
-    if (custom != null && custom.isNotEmpty) {
-      return custom;
-    }
-    return 'prefer_on_device';
-  }
-
-  /// Saves the Gemini serverless inference endpoint / host
-  Future<void> setGeminiEndpoint(String endpoint) async {
-    await _storage.write(key: _geminiEndpointKey, value: endpoint.trim());
-  }
-
-  /// Retrieves the Gemini serverless inference endpoint / host
-  /// (defaults to generativelanguage.googleapis.com)
-  Future<String> getGeminiEndpoint() async {
-    final custom = await _storage.read(key: _geminiEndpointKey);
-    if (custom != null && custom.isNotEmpty) {
-      return custom;
-    }
-    try {
-      final env = Platform.environment['GEMINI_ENDPOINT'];
-      if (env != null && env.isNotEmpty) return env;
-    } catch (_) {}
-    const defineVal = String.fromEnvironment('GEMINI_ENDPOINT');
-    if (defineVal.isNotEmpty) return defineVal;
-    return 'generativelanguage.googleapis.com';
   }
 
   /// Saves the OpenRouter BYOK API key
@@ -283,41 +155,14 @@ class KeyVault {
     return null;
   }
 
-  /// Saves the Vertex AI location used for Firebase AI Logic Live/REST
-  /// calls (e.g. 'us-central1'). Empty string selects the default
-  /// Google AI backend instead of Vertex AI.
-  Future<void> setFirebaseVertexLocation(String location) async {
-    await _storage.write(
-      key: _firebaseVertexLocationKey,
-      value: location.trim(),
-    );
-  }
-
-  /// Retrieves the configured Vertex AI location (null/empty = Google AI
-  /// backend). Env fallback: FIREBASE_VERTEX_LOCATION.
-  Future<String?> getFirebaseVertexLocation() async {
-    final val = await _storage.read(key: _firebaseVertexLocationKey);
-    if (val != null && val.trim().isNotEmpty) return val.trim();
-    if (!skipEnvFallback) {
-      try {
-        final env = Platform.environment['FIREBASE_VERTEX_LOCATION'];
-        if (env != null && env.isNotEmpty) return env;
-      } catch (_) {}
-      const defineVal = String.fromEnvironment('FIREBASE_VERTEX_LOCATION');
-      if (defineVal.isNotEmpty) return defineVal;
-    }
-    return null;
-  }
-
   /// Saves the active AI model provider
-  /// ('hybrid', 'firebase_ai', 'google', 'openrouter', or 'nvidia_nim')
+  /// ('nvidia_nim' or 'openrouter'; legacy ids resolve to 'nvidia_nim')
   Future<void> setActiveProvider(String provider) async {
     await _storage.write(key: _activeProviderKey, value: provider.trim());
   }
 
   /// Retrieves the active AI model provider
-  /// ('hybrid', 'firebase_ai', 'google', 'openrouter', or 'nvidia_nim';
-  /// defaults to 'hybrid')
+  /// ('nvidia_nim' or 'openrouter'; defaults to 'nvidia_nim')
   Future<String> getActiveProvider() async {
     final val = await _storage.read(key: _activeProviderKey);
     if (val != null && val.isNotEmpty) return val;
@@ -329,7 +174,22 @@ class KeyVault {
     const defineVal = String.fromEnvironment('ACTIVE_LLM_PROVIDER');
     if (defineVal.isNotEmpty) return defineVal;
 
-    return 'hybrid';
+    return 'nvidia_nim';
+  }
+
+  /// Saves whether the Android floating onscreen assistant button is enabled
+  Future<void> setFloatingButtonEnabled(bool enabled) async {
+    await _storage.write(
+      key: _floatingButtonEnabledKey,
+      value: enabled ? 'true' : 'false',
+    );
+  }
+
+  /// Retrieves whether the Android floating onscreen assistant button is
+  /// enabled (defaults to false until overlay permission is granted)
+  Future<bool> isFloatingButtonEnabled() async {
+    final val = await _storage.read(key: _floatingButtonEnabledKey);
+    return val == 'true';
   }
 
   /// Retrieves or generates a persistent 256-bit passphrase for local DB encryption
@@ -347,29 +207,14 @@ class KeyVault {
   /// Checks if the selected provider's credentials are configured.
   Future<bool> hasRequiredKeys() async {
     final provider = await getActiveProvider();
-    final gemini = await getGeminiApiKey();
-
-    if (provider == 'google') {
-      return gemini != null && gemini.isNotEmpty;
-    }
 
     if (provider == 'openrouter') {
       final key = await getOpenRouterApiKey();
-      final model = await getOpenRouterModel();
-      return key != null && key.isNotEmpty && model != null && model.isNotEmpty;
+      return key != null && key.isNotEmpty;
     }
 
-    if (provider == 'nvidia_nim') {
-      final key = await getNvidiaNimApiKey();
-      final model = await getNvidiaNimModel();
-      return key != null && key.isNotEmpty && model != null && model.isNotEmpty;
-    }
-
-    var firebaseReady = false;
-    try {
-      firebaseReady = Firebase.apps.isNotEmpty;
-    } catch (_) {}
-    return firebaseReady || (gemini != null && gemini.isNotEmpty);
+    final key = await getNvidiaNimApiKey();
+    return key != null && key.isNotEmpty;
   }
 
   /// Saves whether continuous background hotword detection is enabled
@@ -396,8 +241,8 @@ class KeyVault {
     return 'hey assistant';
   }
 
-  /// Saves whether Gemini Live should voice agent Chain-of-Thought beats
-  /// while `gemini-4-hydrogen` / `gemini-3.8-flash` reason or operate UI.
+  /// Saves whether device TTS should voice agent Chain-of-Thought beats
+  /// while the cloud model reasons or operates UI.
   Future<void> setVoiceThoughtsEnabled(bool enabled) async {
     await _storage.write(
       key: _voiceThoughtsEnabledKey,

@@ -161,6 +161,45 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
 
+                    "canDrawOverlays" -> {
+                        result.success(Settings.canDrawOverlays(this@MainActivity))
+                    }
+
+                    "openOverlayPermissionSettings" -> {
+                        try {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:$packageName")
+                            ).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            val fallback = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                            startActivity(fallback)
+                            result.success(true)
+                        }
+                    }
+
+                    "setFloatingButton" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        val action = if (enabled) {
+                            AssistantForegroundService.ACTION_SHOW_FLOATING_BUTTON
+                        } else {
+                            AssistantForegroundService.ACTION_HIDE_FLOATING_BUTTON
+                        }
+                        val intent = Intent(this@MainActivity, AssistantForegroundService::class.java).apply {
+                            this.action = action
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(intent)
+                        } else {
+                            startService(intent)
+                        }
+                        result.success(true)
+                    }
+
                     "isBatteryOptimizationIgnored" -> {
                         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
                         val isIgnored = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -796,10 +835,6 @@ class MainActivity : FlutterActivity() {
                         }
                     }
 
-                    "getGeminiNanoStatus" -> {
-                        result.success(probeGeminiNanoStatus())
-                    }
-
                     "getBatteryStatus" -> {
                         result.success(queryBatteryStatus())
                     }
@@ -879,26 +914,6 @@ class MainActivity : FlutterActivity() {
                         val text = call.argument<String>("text") ?: ""
                         val subject = call.argument<String>("subject")
                         result.success(launchShareSheet(text, subject))
-                    }
-
-                    "generateWithGeminiNano" -> {
-                        val prompt = call.argument<String>("prompt") ?: ""
-                        val systemInstruction = call.argument<String>("systemInstruction")
-                        val temperature = (call.argument<Double>("temperature") ?: 0.2).toFloat()
-                        if (prompt.isBlank()) {
-                            result.success(null)
-                        } else {
-                            Executors.newSingleThreadExecutor().execute {
-                                val output = invokeGeminiNanoIfAvailable(
-                                    prompt = prompt,
-                                    systemInstruction = systemInstruction,
-                                    temperature = temperature
-                                )
-                                runOnUiThread {
-                                    result.success(output)
-                                }
-                            }
-                        }
                     }
 
                     else -> {
@@ -1464,78 +1479,6 @@ class MainActivity : FlutterActivity() {
             AssistantForegroundService.methodChannel = null
         }
         super.onDestroy()
-    }
-
-    private fun probeGeminiNanoStatus(): Map<String, Any> {
-        if (Build.VERSION.SDK_INT < 34) {
-            return mapOf(
-                "available" to false,
-                "aicore_installed" to false,
-                "reason" to "Android 14+ (API 34+) required for AICore Gemini Nano"
-            )
-        }
-        val aicoreInstalled = try {
-            val info = packageManager.getApplicationInfo("com.google.android.aicore", 0)
-            info.enabled
-        } catch (_: Exception) {
-            false
-        }
-        if (!aicoreInstalled) {
-            return mapOf(
-                "available" to false,
-                "aicore_installed" to false,
-                "reason" to "Android AICore system service not installed or disabled"
-            )
-        }
-        val sdkPresent = try {
-            Class.forName("com.google.mlkit.genai.prompt.Generation")
-            true
-        } catch (_: Throwable) {
-            try {
-                Class.forName("com.google.ai.edge.aicore.GenerativeModel")
-                true
-            } catch (_: Throwable) {
-                false
-            }
-        }
-        return mapOf(
-            "available" to sdkPresent,
-            "aicore_installed" to true,
-            "model" to "gemini-nano",
-            "reason" to if (sdkPresent) "ready" else "AICore present; awaiting GenAI client runtime"
-        )
-    }
-
-    private fun invokeGeminiNanoIfAvailable(
-        prompt: String,
-        systemInstruction: String?,
-        temperature: Float
-    ): String? {
-        val fullPrompt = if (!systemInstruction.isNullOrBlank()) {
-            "$systemInstruction\n\n$prompt"
-        } else {
-            prompt
-        }
-        return try {
-            val genClass = Class.forName("com.google.mlkit.genai.prompt.Generation")
-            val getClient = genClass.getMethod("getClient")
-            val client = getClient.invoke(null) ?: return null
-            val runMethod = client.javaClass.methods.firstOrNull {
-                it.name == "runInference" && it.parameterTypes.size == 1
-            } ?: return null
-            val future = runMethod.invoke(client, fullPrompt)
-            if (future is java.util.concurrent.Future<*>) {
-                val res = future.get(15, TimeUnit.SECONDS) ?: return null
-                val textGetter = res.javaClass.methods.firstOrNull {
-                    it.name == "getText" || it.name == "getCandidates"
-                }
-                textGetter?.invoke(res)?.toString()
-            } else {
-                null
-            }
-        } catch (_: Throwable) {
-            null
-        }
     }
 
     private fun resolveAudioStreamType(stream: String): Int {

@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 import 'core/database/local_database.dart';
@@ -7,19 +6,9 @@ import 'core/security/key_vault.dart';
 import 'core/security/sensitive_app_guard.dart';
 import 'features/ui/screens/home_screen.dart';
 import 'features/ui/theme/zen_theme.dart';
-import 'firebase_options.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Firebase Initialization with Dartantic
-  try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
-  } catch (e) {
-    debugPrint('Firebase initialization notice: $e');
-  }
 
   // Desktop Window Configuration
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {

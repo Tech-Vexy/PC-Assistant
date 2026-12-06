@@ -26,7 +26,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Gemini Hybrid On-Device Agent'), findsOneWidget);
+      expect(find.text('Cloud Inference Agent'), findsOneWidget);
       expect(find.text('System status'), findsOneWidget);
       expect(find.text('Take a screenshot'), findsOneWidget);
 

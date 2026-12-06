@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import '../security/sensitive_app_guard.dart';
 
 /// Service managing periodic camera frame streaming (1–2 FPS) into
-/// Google Gemini Live WebSocket API (`sendImageFrame`), giving the assistant
+/// the cloud vision model as inline image parts, giving the assistant
 /// real-time multimodal visual context ("eyes").
 class CameraStreamingService {
   final SensitiveAppGuard? _guard;

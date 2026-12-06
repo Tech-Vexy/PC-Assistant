@@ -1,6 +1,6 @@
 import 'dart:convert';
-import '../network/dartantic_firebase_agent.dart';
-import '../network/gemini_live_client.dart';
+import '../network/cloud_inference_agent.dart';
+import '../network/llm_client.dart';
 
 /// Smart distillation gate: determines whether the user's message is
 /// substantive enough to warrant an LLM extraction call.
@@ -85,18 +85,17 @@ Return at most 2 facts. Return {"memories": []} if nothing qualifies.
 ''';
 
 /// Auto-extraction pipeline: after every completed assistant turn, calls the
-/// LLM (preferring on-device Gemini Nano via Hybrid Inference, falling back to
-/// `gemini-3.8-flash`) to distill durable facts about the user.
+/// cloud LLM to distill durable facts about the user.
 class MemoryExtractor {
-  final DartanticFirebaseAgent? dartanticAgent;
-  final GeminiLiveClient? geminiClient;
+  final CloudInferenceAgent? dartanticAgent;
+  final LlmClient? llmClient;
 
   const MemoryExtractor({
     this.dartanticAgent,
-    this.geminiClient,
+    this.llmClient,
   });
 
-  bool get _hasLlm => dartanticAgent != null || geminiClient != null;
+  bool get _hasLlm => dartanticAgent != null || llmClient != null;
 
   /// Distills memories from a completed user/assistant exchange.
   ///
@@ -122,14 +121,13 @@ class MemoryExtractor {
           temperature: 0.2,
           preferFastFlash: true,
           responseMimeType: 'application/json',
-          modeOverride: HybridInferenceMode.preferOnDevice,
           agentId: 'memory_extractor',
           agentRole: 'Memory Extractor',
           silentThoughts: true,
         );
       }
-      if (raw.trim().isEmpty && geminiClient != null) {
-        raw = await geminiClient!.generateContent(
+      if (raw.trim().isEmpty && llmClient != null) {
+        raw = await llmClient!.generateContent(
           prompt: prompt,
           systemInstruction: _extractionSystemPrompt,
           temperature: 0.2,

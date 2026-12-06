@@ -1,15 +1,15 @@
 import 'dart:io';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../../../core/database/local_database.dart';
 import '../../../core/network/byok_provider_catalog.dart';
 import '../../../core/network/discovery_service.dart';
-import '../../../core/network/gemini_live_client.dart';
+import '../../../core/network/llm_client.dart';
 import '../../../core/network/pc_bridge_client.dart';
 import '../../../core/security/key_vault.dart';
 import '../../../platform/android/android_bridge.dart';
+import '../../../platform/common/device_operations_service.dart';
 import '../theme/zen_theme.dart';
 import '../widgets/adaptive_components.dart';
 
@@ -28,19 +28,13 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  final _geminiCtrl = TextEditingController();
-  final _geminiAgentModelCtrl = TextEditingController();
-  final _geminiFlashModelCtrl = TextEditingController();
-  final _geminiModelCtrl = TextEditingController();
-  final _geminiEndpointCtrl = TextEditingController();
-  final _firebaseVertexLocationCtrl = TextEditingController();
   final _pcUrlCtrl = TextEditingController();
   final _pcRelayUrlCtrl = TextEditingController();
   final _hotwordPhraseCtrl = TextEditingController();
   final _openRouterCtrl = TextEditingController();
   final _nvidiaCtrl = TextEditingController();
 
-  String _activeProvider = 'hybrid';
+  String _activeProvider = 'nvidia_nim';
   String? _openRouterModel;
   String? _nvidiaModel;
   List<String> _openRouterModels = const [];
@@ -48,11 +42,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isFetchingOpenRouter = false;
   bool _isFetchingNvidia = false;
 
-  String _hybridInferenceMode = 'prefer_on_device';
-  bool _isGeminiNanoAvailable = false;
-  String _geminiNanoReason = '';
-  bool _isFirebaseInitialized = false;
-  bool _obscureApiKey = true;
   bool _hasUnsavedChanges = false;
   bool _isInitialLoadComplete = false;
 
@@ -63,8 +52,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isTestingPc = false;
   Map<String, dynamic>? _pcHealthResult;
 
-  bool _isTestingGemini = false;
-  Map<String, dynamic>? _geminiTestResult;
+  bool _isTestingProvider = false;
+  Map<String, dynamic>? _providerTestResult;
 
   bool _isSaving = false;
   bool _hotwordEnabled = false;
@@ -74,15 +63,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isNotificationListenerActive = false;
   bool _isVolumeShortcutEnabled = false;
   bool _voiceThoughtsEnabled = true;
+  bool _floatingButtonEnabled = false;
+  bool _canDrawOverlays = false;
   final AndroidBridge _androidBridge = AndroidBridge();
 
   List<TextEditingController> get _allControllers => [
-        _geminiCtrl,
-        _geminiAgentModelCtrl,
-        _geminiFlashModelCtrl,
-        _geminiModelCtrl,
-        _geminiEndpointCtrl,
-        _firebaseVertexLocationCtrl,
         _pcUrlCtrl,
         _pcRelayUrlCtrl,
         _hotwordPhraseCtrl,
@@ -105,27 +90,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _loadCurrentValues() async {
-    _geminiCtrl.text = (await widget.keyVault.getGeminiApiKey()) ?? '';
-    _geminiAgentModelCtrl.text = await widget.keyVault.getGeminiAgentModel();
-    _geminiFlashModelCtrl.text = await widget.keyVault.getGeminiFlashModel();
-    _geminiModelCtrl.text = await widget.keyVault.getGeminiModel();
-    _hybridInferenceMode = await widget.keyVault.getHybridInferenceMode();
-    _geminiEndpointCtrl.text = await widget.keyVault.getGeminiEndpoint();
-    _firebaseVertexLocationCtrl.text =
-        (await widget.keyVault.getFirebaseVertexLocation()) ?? '';
-
-    try {
-      _isFirebaseInitialized = Firebase.apps.isNotEmpty;
-    } catch (_) {
-      _isFirebaseInitialized = false;
-    }
-
-    if (Platform.isAndroid) {
-      final nanoStatus = await _androidBridge.getGeminiNanoStatus();
-      _isGeminiNanoAvailable = nanoStatus['available'] == true;
-      _geminiNanoReason = (nanoStatus['reason'] ?? '').toString();
-    }
-
     _pcUrlCtrl.text = await widget.keyVault.getPcServerUrl();
     _pcRelayUrlCtrl.text = (await widget.keyVault.getPcRelayUrl()) ?? '';
     _hotwordEnabled = await widget.keyVault.isHotwordEnabled();
@@ -137,13 +101,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _isNotificationListenerActive =
           await _androidBridge.isNotificationListenerEnabled();
       _isVolumeShortcutEnabled = await _androidBridge.isVolumeShortcutEnabled();
+      _floatingButtonEnabled = await widget.keyVault.isFloatingButtonEnabled();
+      _canDrawOverlays = await _androidBridge.canDrawOverlays();
     }
 
     var activeProvider = await widget.keyVault.getActiveProvider();
-    if (activeProvider == 'firebase_ai') activeProvider = 'hybrid';
-    const knownProviders = {'hybrid', 'google', 'openrouter', 'nvidia_nim'};
+    const knownProviders = {'nvidia_nim', 'openrouter'};
     if (!knownProviders.contains(activeProvider)) {
-      activeProvider = 'hybrid';
+      activeProvider = 'nvidia_nim';
     }
     _activeProvider = activeProvider;
     _openRouterCtrl.text = (await widget.keyVault.getOpenRouterApiKey()) ?? '';
@@ -162,23 +127,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _saveAll() async {
     setState(() => _isSaving = true);
     try {
-      if (_geminiCtrl.text.trim().isNotEmpty) {
-        await widget.keyVault.setGeminiApiKey(_geminiCtrl.text.trim());
-      }
-      if (_geminiAgentModelCtrl.text.trim().isNotEmpty) {
-        await widget.keyVault.setGeminiAgentModel(
-          _geminiAgentModelCtrl.text.trim(),
-        );
-      }
-      if (_geminiFlashModelCtrl.text.trim().isNotEmpty) {
-        await widget.keyVault.setGeminiFlashModel(
-          _geminiFlashModelCtrl.text.trim(),
-        );
-      }
-      if (_geminiModelCtrl.text.trim().isNotEmpty) {
-        await widget.keyVault.setGeminiModel(_geminiModelCtrl.text.trim());
-      }
-      await widget.keyVault.setHybridInferenceMode(_hybridInferenceMode);
       if (_openRouterCtrl.text.trim().isNotEmpty) {
         await widget.keyVault.setOpenRouterApiKey(_openRouterCtrl.text.trim());
       }
@@ -194,14 +142,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         await widget.keyVault.setNvidiaNimModel(nvidiaModel);
       }
       await widget.keyVault.setActiveProvider(_activeProvider);
-      if (_geminiEndpointCtrl.text.trim().isNotEmpty) {
-        await widget.keyVault.setGeminiEndpoint(
-          _geminiEndpointCtrl.text.trim(),
-        );
-      }
-      await widget.keyVault.setFirebaseVertexLocation(
-        _firebaseVertexLocationCtrl.text.trim(),
-      );
       await widget.keyVault.setPcServerUrl(_pcUrlCtrl.text.trim());
       await widget.keyVault.setPcRelayUrl(_pcRelayUrlCtrl.text.trim());
       await widget.keyVault.setHotwordEnabled(_hotwordEnabled);
@@ -227,11 +167,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     HapticFeedback.selectionClick();
     setState(() => _hotwordEnabled = value);
     await widget.keyVault.setHotwordEnabled(value);
-  }
-
-  Future<void> _changeHybridMode(String mode) async {
-    setState(() => _hybridInferenceMode = mode);
-    await widget.keyVault.setHybridInferenceMode(mode);
   }
 
   Future<void> _changeActiveProvider(String provider) async {
@@ -317,44 +252,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
-  Future<void> _testGeminiConnection() async {
+  Future<void> _testActiveProvider() async {
     setState(() {
-      _isTestingGemini = true;
-      _geminiTestResult = null;
+      _isTestingProvider = true;
+      _providerTestResult = null;
     });
 
     try {
-      final key = _geminiCtrl.text.trim();
-      final endpoint = _geminiEndpointCtrl.text.trim();
-      final agentModel = _geminiAgentModelCtrl.text.trim();
-
-      if (key.isEmpty) {
+      final client = await ByokProviderCatalog.resolveActiveClient(
+        widget.keyVault,
+      );
+      if (client == null) {
         setState(() {
-          _geminiTestResult = {
+          _providerTestResult = {
             'success': false,
-            'error': 'Gemini API Key required to test direct endpoint.',
+            'error': 'No API key configured for the active provider.',
           };
         });
         return;
       }
 
-      final client = GeminiLiveClient(
-        apiKey: key,
-        host: endpoint.isNotEmpty ? endpoint : null,
-        model: agentModel.isNotEmpty ? agentModel : 'gemini-4-hydrogen',
-      );
-
-      final res = await client.testConnection();
-      if (mounted) setState(() => _geminiTestResult = res);
+      final res = await LlmClient(
+        apiKey: client.apiKey,
+        baseUrl: client.baseUrl,
+        model: client.model,
+      ).testConnection();
+      if (mounted) setState(() => _providerTestResult = res);
     } catch (e) {
       if (mounted) {
         setState(() {
-          _geminiTestResult = {'success': false, 'error': e.toString()};
+          _providerTestResult = {'success': false, 'error': e.toString()};
         });
       }
     } finally {
-      if (mounted) setState(() => _isTestingGemini = false);
+      if (mounted) setState(() => _isTestingProvider = false);
     }
+  }
+
+  Future<void> _openModelCatalog() async {
+    final spec = ByokProviderCatalog.byId(_activeProvider) ??
+        ByokProviderCatalog.nvidiaNim;
+    final url = spec.id == 'openrouter'
+        ? 'https://openrouter.ai/models'
+        : 'https://build.nvidia.com/models';
+    final ops = DeviceOperationsService(androidBridge: _androidBridge);
+    await ops.openUrl(url);
   }
 
   Future<void> _testPcConnection() async {
@@ -444,13 +386,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     await widget.keyVault.clearAllKeys();
     _isInitialLoadComplete = false;
-    _geminiCtrl.clear();
-    _geminiAgentModelCtrl.text = 'gemini-4-hydrogen';
-    _geminiFlashModelCtrl.text = 'gemini-3.8-flash';
-    _geminiModelCtrl.text = 'gemini-3.8-live';
-    _hybridInferenceMode = 'prefer_on_device';
-    _geminiEndpointCtrl.text = 'generativelanguage.googleapis.com';
+    _activeProvider = 'nvidia_nim';
+    _openRouterModel = null;
+    _nvidiaModel = null;
+    _openRouterModels = const [];
+    _nvidiaModels = const [];
     _pcUrlCtrl.clear();
+    _openRouterCtrl.clear();
+    _nvidiaCtrl.clear();
     _isInitialLoadComplete = true;
 
     if (mounted) {
@@ -608,7 +551,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ],
                       _buildVoiceSection(context),
                       const SizedBox(height: 24),
-                      _buildGeminiHybridSection(context, isDark),
+                      _buildInferenceSection(context, isDark),
                       const SizedBox(height: 24),
                       _buildByokSection(context),
                       const SizedBox(height: 24),
@@ -795,6 +738,66 @@ class _SettingsScreenState extends State<SettingsScreen> {
               }
             },
           ),
+          const Divider(height: 8),
+          ListTile(
+            leading: Icon(
+              Icons.picture_in_picture_alt_outlined,
+              color: _floatingButtonEnabled && _canDrawOverlays
+                  ? okColor
+                  : scheme.tertiary,
+            ),
+            title: const Text(
+              'Floating Onscreen Button',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+            ),
+            subtitle: Text(
+              _canDrawOverlays
+                  ? 'Draggable mic bubble over other apps — tap to toggle '
+                      'voice listening.'
+                  : 'Requires "Display over other apps" permission.',
+              style: const TextStyle(fontSize: 12),
+            ),
+            trailing: _floatingButtonEnabled && _canDrawOverlays
+                ? _buildActiveBadge(okColor)
+                : FilledButton.tonal(
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      if (!_canDrawOverlays) {
+                        await _androidBridge.openOverlayPermissionSettings();
+                      }
+                      setState(() => _floatingButtonEnabled = true);
+                      await widget.keyVault.setFloatingButtonEnabled(true);
+                      await _androidBridge.setFloatingButton(true);
+                      final granted = await _androidBridge.canDrawOverlays();
+                      if (mounted) {
+                        setState(() => _canDrawOverlays = granted);
+                        if (!granted) {
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Grant "Display over other apps" permission '
+                                'to enable the floating button.',
+                              ),
+                            ),
+                          );
+                        }
+                      }
+                    },
+                    child: const Text('Enable'),
+                  ),
+          ),
+          if (_floatingButtonEnabled && _canDrawOverlays)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () async {
+                  setState(() => _floatingButtonEnabled = false);
+                  await widget.keyVault.setFloatingButtonEnabled(false);
+                  await _androidBridge.setFloatingButton(false);
+                },
+                child: const Text('Disable'),
+              ),
+            ),
         ],
       ),
     );
@@ -873,7 +876,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 prefixIcon: Icon(
                   isCupertino ? CupertinoIcons.mic : Icons.mic_none_rounded,
                 ),
-                helperText: 'Processed on-device before routing to Gemini AI.',
+                helperText: 'Detected on-device, then sent to the cloud model.',
               ),
             ),
           ],
@@ -882,46 +885,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildGeminiHybridSection(BuildContext context, bool isDark) {
+  Widget _buildInferenceSection(BuildContext context, bool isDark) {
     final isCupertino = ZenAdaptive.isCupertino(context);
     final scheme = Theme.of(context).colorScheme;
-    final okColor = isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
-
     return AdaptiveSection(
       icon: isCupertino ? CupertinoIcons.sparkles : Icons.auto_awesome_outlined,
-      title: 'Firebase AI Logic & Gemini Hybrid AI',
-      subtitle: 'gemini-4-hydrogen, gemini-3.8-flash & gemini-3.8-live',
+      title: 'Cloud Inference & Voice',
+      subtitle: 'NVIDIA NIM cloud inference + on-device speech',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: (_isFirebaseInitialized ? okColor : scheme.primary)
-                  .withValues(alpha: 0.12),
+              color: scheme.primary.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: (_isFirebaseInitialized ? okColor : scheme.primary)
-                    .withValues(alpha: 0.35),
+                color: scheme.primary.withValues(alpha: 0.35),
               ),
             ),
             child: Row(
               children: [
                 Icon(
-                  _isFirebaseInitialized
-                      ? Icons.check_circle_outline_rounded
-                      : Icons.info_outline_rounded,
-                  color: _isFirebaseInitialized ? okColor : scheme.primary,
+                  Icons.info_outline_rounded,
+                  color: scheme.primary,
                   size: 18,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    _isFirebaseInitialized
-                        ? 'Firebase AI Logic active (FirebaseAIProvider ready).'
-                        : 'Gemini Live BiDi & hybrid inference run key-free '
-                            'through Firebase AI Logic when initialized; a '
-                            'Gemini API Key enables the Developer API path.',
+                    'Cloud inference runs through the provider selected '
+                    'below (NVIDIA NIM by default). Voice uses on-device '
+                    'SpeechRecognizer + TextToSpeech — no live audio model.',
                     style: TextStyle(
                       fontSize: 12,
                       color: scheme.onSurface,
@@ -932,112 +927,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 14),
-          _buildSecureField(
-            controller: _geminiCtrl,
-            label: 'Gemini API Key (Developer API — optional w/ Firebase)',
-            hint: 'AIzaSy...',
-            icon: isCupertino ? CupertinoIcons.lock : Icons.key_rounded,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Hybrid Inference Routing',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 8),
-          AdaptiveSegmentedControl<String>(
-            selected: _hybridInferenceMode,
-            onChanged: _changeHybridMode,
-            segments: const [
-              AdaptiveSegment(
-                value: 'prefer_on_device',
-                label: 'On-Device',
-                icon: Icons.smartphone_rounded,
-              ),
-              AdaptiveSegment(
-                value: 'prefer_in_cloud',
-                label: 'Cloud Flash',
-                icon: Icons.bolt_rounded,
-              ),
-              AdaptiveSegment(
-                value: 'only_in_cloud',
-                label: 'Cloud Only',
-                icon: Icons.cloud_outlined,
-              ),
-            ],
-          ),
-          if (Platform.isAndroid) ...[
-            const SizedBox(height: 8),
-            Text(
-              _isGeminiNanoAvailable
-                  ? 'Gemini Nano (Android AICore): Ready on device'
-                  : _geminiNanoReason.isNotEmpty
-                      ? 'Cloud fallback ($_geminiNanoReason)'
-                      : 'Automatic cloud fallback to gemini-3.8-flash',
-              style: TextStyle(
-                fontSize: 11.5,
-                color:
-                    _isGeminiNanoAvailable ? okColor : scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-          const SizedBox(height: 14),
-          TextField(
-            controller: _geminiAgentModelCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Agentic Model (Tools / Vision / CUA)',
-              hintText: 'gemini-4-hydrogen',
-              prefixIcon: Icon(Icons.auto_awesome_outlined),
-              isDense: true,
-            ),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _geminiFlashModelCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Fast Flash Model (Chat / Distill)',
-              hintText: 'gemini-3.8-flash',
-              prefixIcon: Icon(Icons.bolt_rounded),
-              isDense: true,
-            ),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _geminiModelCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Live Voice Model (BiDi Audio)',
-              hintText: 'gemini-3.8-live',
-              prefixIcon: Icon(Icons.graphic_eq_rounded),
-              isDense: true,
-            ),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _geminiEndpointCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Gemini Endpoint Host',
-              hintText: 'generativelanguage.googleapis.com',
-              prefixIcon: Icon(Icons.cloud_outlined),
-              isDense: true,
-            ),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _firebaseVertexLocationCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Firebase Vertex AI Location (optional)',
-              hintText: 'Leave empty for Google AI backend',
-              helperText:
-                  'e.g. us-central1 — set only if your Firebase project '
-                  'uses the Vertex AI backend for AI Logic',
-              prefixIcon: Icon(Icons.place_outlined),
-              isDense: true,
-            ),
-          ),
           const SizedBox(height: 12),
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
@@ -1046,8 +935,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
             ),
             subtitle: Text(
-              'Let Gemini Live voice concise reasoning & Computer Use thoughts '
-              'from Gemini 4 Hydrogen and Gemini 3.8 Flash',
+              'Let device TTS voice concise reasoning & Computer Use '
+              'thoughts from the active cloud model',
               style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
             ),
             value: _voiceThoughtsEnabled,
@@ -1058,8 +947,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 8),
           FilledButton.tonalIcon(
-            onPressed: _isTestingGemini ? null : _testGeminiConnection,
-            icon: _isTestingGemini
+            onPressed: _isTestingProvider ? null : _testActiveProvider,
+            icon: _isTestingProvider
                 ? const SizedBox(
                     width: 14,
                     height: 14,
@@ -1067,16 +956,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   )
                 : const Icon(Icons.network_check_rounded, size: 18),
             label: Text(
-              _isTestingGemini ? 'Testing Gemini...' : 'Test Gemini 4 Hydrogen',
+              _isTestingProvider
+                  ? 'Testing ${ByokProviderCatalog.byId(_activeProvider)?.displayName ?? 'provider'}...'
+                  : 'Test Active Provider',
             ),
           ),
-          if (_geminiTestResult != null) ...[
+          if (_providerTestResult != null) ...[
             const SizedBox(height: 10),
             _buildStatusResultBanner(
               context,
-              success: _geminiTestResult!['success'] == true,
-              message: (_geminiTestResult!['message'] ??
-                      _geminiTestResult!['error'] ??
+              success: _providerTestResult!['success'] == true,
+              message: (_providerTestResult!['message'] ??
+                      _providerTestResult!['error'] ??
                       'Unknown response')
                   .toString(),
             ),
@@ -1092,15 +983,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return AdaptiveSection(
       icon: isCupertino ? CupertinoIcons.cloud : Icons.hub_outlined,
-      title: 'BYOK Cloud Providers',
-      subtitle: 'OpenRouter & NVIDIA NIM (OpenAI-compatible)',
+      title: 'Cloud Provider & Model',
+      subtitle: 'NVIDIA NIM (default) & OpenRouter (BYOK)',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Pick a provider for text and tool-calling turns. BYOK providers '
-            'replace the Gemini cascade; Gemini Live voice still uses your '
-            'Gemini key above.',
+            'Pick a provider for text, vision, and tool-calling turns. '
+            'NVIDIA NIM is the default; get a key and browse models at '
+            'build.nvidia.com/models.',
             style: TextStyle(
               fontSize: 12,
               color: scheme.onSurfaceVariant,
@@ -1122,28 +1013,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onChanged: _changeActiveProvider,
             segments: [
               AdaptiveSegment(
-                value: 'hybrid',
-                label: 'Gemini',
-                icon: Icons.auto_awesome_outlined,
-              ),
-              AdaptiveSegment(
-                value: 'google',
-                label: 'Gemini API',
-                icon: Icons.key_outlined,
+                value: 'nvidia_nim',
+                label: 'NVIDIA NIM',
+                icon: Icons.memory_outlined,
               ),
               AdaptiveSegment(
                 value: 'openrouter',
                 label: 'OpenRouter',
                 icon: Icons.hub_outlined,
               ),
-              AdaptiveSegment(
-                value: 'nvidia_nim',
-                label: 'NVIDIA NIM',
-                icon: Icons.memory_outlined,
-              ),
             ],
           ),
-          const SizedBox(height: 18),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _openModelCatalog,
+              icon: const Icon(Icons.open_in_new_rounded, size: 16),
+              label: Text(
+                _activeProvider == 'openrouter'
+                    ? 'Browse models at openrouter.ai/models'
+                    : 'Browse models at build.nvidia.com/models',
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
           _buildByokProviderCard(
             context: context,
             spec: ByokProviderCatalog.openRouter,
@@ -1441,7 +1334,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _buildInfoRow(
             context,
             'AI Engine',
-            'Gemini 4 Hydrogen & 3.8 Hybrid',
+            'NVIDIA NIM (cloud)',
           ),
           const Divider(height: 16),
           _buildInfoRow(context, 'Version', '1.0.0+1'),
@@ -1532,22 +1425,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }) {
     return TextField(
       controller: controller,
-      obscureText: _obscureApiKey,
+      obscureText: true,
+      enableSuggestions: false,
+      autocorrect: false,
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
         prefixIcon: Icon(icon),
         isDense: true,
-        suffixIcon: IconButton(
-          icon: Icon(
-            _obscureApiKey
-                ? Icons.visibility_off_outlined
-                : Icons.visibility_outlined,
-            size: 18,
-          ),
-          tooltip: _obscureApiKey ? 'Show key' : 'Hide key',
-          onPressed: () => setState(() => _obscureApiKey = !_obscureApiKey),
-        ),
       ),
     );
   }

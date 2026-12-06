@@ -6,7 +6,7 @@ import 'package:device_assistant/core/memory/memory_recall.dart';
 import 'package:device_assistant/core/skills/skill_generator.dart';
 import 'package:device_assistant/core/workflow/workflow_guard.dart';
 import 'package:device_assistant/core/workflow/workflow_manager.dart';
-import 'package:device_assistant/core/network/dartantic_firebase_agent.dart';
+import 'package:device_assistant/core/network/cloud_inference_agent.dart';
 import 'package:device_assistant/core/security/sensitive_app_guard.dart';
 import 'package:device_assistant/features/tools/tool_dispatcher.dart';
 
@@ -279,7 +279,7 @@ void main() {
     });
   });
 
-  group('Dartantic Firebase Agent Adapter Tests', () {
+  group('Cloud Inference Agent Tests', () {
     late LocalDatabase db;
     late Directory tempDir;
     late ToolDispatcher dispatcher;
@@ -302,27 +302,24 @@ void main() {
       }
     });
 
-    test('DartanticFirebaseAgent initializes and executes tool-aware prompts',
+    test('CloudInferenceAgent surfaces an error when no provider is configured',
         () async {
-      final agent = DartanticFirebaseAgent(
+      final agent = CloudInferenceAgent(
         dispatcher: dispatcher,
         database: db,
-        modelName: 'gemini-4-hydrogen',
-        flashModelName: 'gemini-3.8-flash',
+        modelName: 'meta/llama-3.3-70b-instruct',
+        flashModelName: 'meta/llama-3.3-70b-instruct',
       );
 
       await agent.initialize();
       expect(agent.isReady, isTrue);
+      expect(agent.isConfigured, isFalse);
 
       final result = await agent.sendPrompt(
         prompt:
             'Remember: User prefers Dartantic for Flutter agent orchestration',
       );
-      expect(result, contains('Memory stored via Dartantic'));
-
-      final memories = db.listRichMemories();
-      expect(memories.any((m) => m['content'].toString().contains('Dartantic')),
-          isTrue);
+      expect(result, startsWith('Error:'));
     });
   });
 

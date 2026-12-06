@@ -36,6 +36,8 @@ class AssistantForegroundService : Service() {
         const val ACTION_STOP = "ACTION_STOP"
         const val ACTION_TOGGLE_VOICE = "ACTION_TOGGLE_VOICE"
         const val ACTION_UPDATE_STATUS = "ACTION_UPDATE_STATUS"
+        const val ACTION_SHOW_FLOATING_BUTTON = "ACTION_SHOW_FLOATING_BUTTON"
+        const val ACTION_HIDE_FLOATING_BUTTON = "ACTION_HIDE_FLOATING_BUTTON"
 
         const val EXTRA_IS_ACTIVE = "EXTRA_IS_ACTIVE"
         const val EXTRA_STATUS_TEXT = "EXTRA_STATUS_TEXT"
@@ -66,7 +68,7 @@ class AssistantForegroundService : Service() {
     private val audioExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    // Gemini Live speaker output gating for the STT microphone: while the
+    // Assistant speaker output gating for the STT microphone: while the
     // assistant is audible, continuous recognition would transcribe its own
     // voice and feed it back as a user command.
     @Volatile private var isLivePlaybackActive = false
@@ -76,6 +78,15 @@ class AssistantForegroundService : Service() {
     // On-device hotword/STT detector owned by the service so it survives
     // when MainActivity is not in the foreground.
     private var hotwordDetector: HotwordDetector? = null
+
+    // Floating onscreen assistant button (system overlay window).
+    private var floatingButton: FloatingButtonOverlay? = null
+        get() {
+            if (field == null) {
+                field = FloatingButtonOverlay(this, this)
+            }
+            return field
+        }
 
     /** Returns the service-owned HotwordDetector so MainActivity can share it. */
     fun getHotwordDetector(): HotwordDetector? = hotwordDetector
@@ -270,6 +281,12 @@ class AssistantForegroundService : Service() {
                 val customStatus = intent.getStringExtra(EXTRA_STATUS_TEXT)
                 updateNotification(customStatus)
             }
+            ACTION_SHOW_FLOATING_BUTTON -> {
+                floatingButton?.show()
+            }
+            ACTION_HIDE_FLOATING_BUTTON -> {
+                floatingButton?.hide()
+            }
             else -> {
                 startForegroundService()
             }
@@ -372,7 +389,7 @@ class AssistantForegroundService : Service() {
         )
 
         val voiceActionTitle = if (isActive) "Pause Listening" else "Start Listening"
-        val subtitle = statusText ?: if (isActive) "Gemini Live Listening (Shield Active)" else "Idle - Tap to summon voice"
+        val subtitle = statusText ?: if (isActive) "Voice Assistant Listening (Shield Active)" else "Idle - Tap to summon voice"
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Device Assistant")
@@ -422,6 +439,10 @@ class AssistantForegroundService : Service() {
             hotwordDetector?.stopListening()
             hotwordDetector = null
         } catch (_: Exception) {}
+        try {
+            floatingButton?.hide()
+            floatingButton = null
+        } catch (_: Exception) {}
         if (instance == this) {
             instance = null
         }
@@ -437,7 +458,7 @@ class AssistantForegroundService : Service() {
                 "Device Assistant Top Bar & Tray",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Status bar tray controller for Gemini Live and Sensitive App Guard"
+                description = "Status bar tray controller for the voice assistant and Sensitive App Guard"
                 setShowBadge(false)
             }
             val manager = getSystemService(NotificationManager::class.java)

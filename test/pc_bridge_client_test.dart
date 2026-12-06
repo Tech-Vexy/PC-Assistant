@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:device_assistant/core/database/local_database.dart';
-import 'package:device_assistant/core/network/gemini_live_client.dart';
+import 'package:device_assistant/core/network/llm_client.dart';
 import 'package:device_assistant/core/network/pc_bridge_client.dart';
 import 'package:device_assistant/core/security/sensitive_app_guard.dart';
 import 'package:device_assistant/features/tools/tool_dispatcher.dart';
@@ -260,13 +260,12 @@ void main() {
       expect(delegRes['executed'], isTrue);
     });
 
-    test('web_search performs knowledge synthesis using GeminiLiveClient',
-        () async {
+    test('web_search performs knowledge synthesis using LlmClient', () async {
       final mockClient = MockClient((request) async {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
-        final contents = body['contents'] as List;
-        final first = contents.first as Map<String, dynamic>;
-        final parts = first['parts'] as List;
+        final messages = body['messages'] as List;
+        final last = messages.last as Map<String, dynamic>;
+        final parts = last['content'] as List;
         expect(
           (parts.first as Map<String, dynamic>)['text'],
           equals('What is Flutter?'),
@@ -274,15 +273,12 @@ void main() {
 
         return http.Response(
           jsonEncode({
-            'candidates': [
+            'choices': [
               {
-                'content': {
-                  'parts': [
-                    {
-                      'text':
-                          'Flutter is an open-source UI software development kit created by Google.',
-                    }
-                  ]
+                'message': {
+                  'role': 'assistant',
+                  'content':
+                      'Flutter is an open-source UI software development kit created by Google.',
                 }
               }
             ]
@@ -291,10 +287,13 @@ void main() {
         );
       });
 
-      final gemini =
-          GeminiLiveClient(apiKey: 'test-key', httpClient: mockClient);
-      final dispatcher =
-          ToolDispatcher(db: db, guard: guard, geminiClient: gemini);
+      final llm = LlmClient(
+        apiKey: 'test-key',
+        baseUrl: 'https://integrate.api.nvidia.com/v1',
+        model: 'meta/llama-3.3-70b-instruct',
+        httpClient: mockClient,
+      );
+      final dispatcher = ToolDispatcher(db: db, guard: guard, llmClient: llm);
 
       final res = await dispatcher.dispatch(
         toolName: 'web_search',
@@ -304,8 +303,11 @@ void main() {
       expect(res['status'], equals('success'));
       expect(res['answer'], contains('Flutter is an open-source UI'));
       expect(res['complexity'], equals('simple'));
-      expect(res['model_used'], equals('gemini-3.8-flash'));
-      expect(res['source'], equals('gemini-3.8-flash'));
+      expect(
+        res['model_used'],
+        equals('meta/llama-3.3-70b-instruct'),
+      );
+      expect(res['source'], equals('meta/llama-3.3-70b-instruct'));
     });
   });
 }

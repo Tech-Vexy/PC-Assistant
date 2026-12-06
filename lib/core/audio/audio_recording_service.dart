@@ -4,7 +4,7 @@ import 'package:record/record.dart';
 import 'voice_activity_detector.dart';
 
 /// Audio recording service that streams microphone audio in raw PCM16 mono format
-/// (24kHz native for Gemini Multimodal Live API), enhanced with on-device VAD
+/// (16kHz PCM), enhanced with on-device VAD
 /// (Voice Activity Detection) and acoustic echo ducking.
 class AudioRecordingService {
   final AudioRecorder _recorder;

@@ -9,8 +9,8 @@ import '../../core/memory/memory_extractor.dart';
 import '../../core/memory/memory_recall.dart';
 import '../../core/memory/memory_vector.dart';
 import '../../core/messaging/notification_messaging_service.dart';
-import '../../core/network/dartantic_firebase_agent.dart';
-import '../../core/network/gemini_live_client.dart';
+import '../../core/network/cloud_inference_agent.dart';
+import '../../core/network/llm_client.dart';
 import '../../core/network/pc_bridge_client.dart';
 import '../../core/security/key_vault.dart';
 import '../../core/device_context/device_context_engine.dart';
@@ -30,7 +30,7 @@ import 'tool_definition.dart';
 class ToolDispatcher {
   final LocalDatabase db;
   final SensitiveAppGuard guard;
-  final GeminiLiveClient? geminiClient;
+  final LlmClient? llmClient;
   final AndroidBridge? androidBridge;
   final PcBridgeClient? pcBridgeClient;
   final DesktopDriver? desktopDriver;
@@ -38,7 +38,7 @@ class ToolDispatcher {
   String? activePackageName; // Tracked foreground app on Android
   final void Function(Uint8List jpegBytes)? onImageCaptured;
   SubAgentManager? subAgentManager;
-  DartanticFirebaseAgent? dartanticAgent;
+  CloudInferenceAgent? dartanticAgent;
 
   /// Rate-limit window for `unlock_device` to prevent wake/bouncer spam.
   static const int maxUnlockPromptsPerMinute = 3;
@@ -92,7 +92,7 @@ class ToolDispatcher {
   ToolDispatcher({
     required this.db,
     required this.guard,
-    this.geminiClient,
+    this.llmClient,
     this.dartanticAgent,
     this.androidBridge,
     this.pcBridgeClient,
@@ -113,11 +113,11 @@ class ToolDispatcher {
     _recall = MemoryRecallEngine(db);
     _extractor = MemoryExtractor(
       dartanticAgent: dartanticAgent,
-      geminiClient: geminiClient,
+      llmClient: llmClient,
     );
     _skillGen = DynamicSkillGenerator(
       dartanticAgent: dartanticAgent,
-      geminiClient: geminiClient,
+      llmClient: llmClient,
     );
     _hermesWorkflow = HermesWorkflowManager(db);
     _notifService = NotificationMessagingService(
@@ -130,7 +130,7 @@ class ToolDispatcher {
       desktopDriver: desktopDriver,
       db: db,
       hermesManager: _hermesWorkflow,
-      geminiClient: geminiClient,
+      llmClient: llmClient,
       dispatchStep: (toolName, args) =>
           dispatch(toolName: toolName, args: args),
     );
@@ -138,7 +138,7 @@ class ToolDispatcher {
 
   /// Evaluates whether a prompt is a screen visual perception request
   /// ("what is on my screen", "explain this image", "read my screen")
-  /// processed by multimodal `gemini-4-hydrogen`.
+  /// processed by the multimodal cloud model.
   static bool isScreenVisionRequest(String prompt) {
     final lower = prompt.toLowerCase().trim();
     if (lower.isEmpty) return false;
@@ -166,7 +166,7 @@ class ToolDispatcher {
 
   /// Evaluates whether a prompt is an action-oriented Computer Use request
   /// (GUI control: clicks, coordinates, typing, scrolling, gestures, OS automation)
-  /// which is processed by Google Gemini.
+  /// which is processed by the cloud model.
   static bool isComputerUseRequest(String prompt) {
     final lower = prompt.toLowerCase().trim();
     if (lower.isEmpty) return false;
@@ -229,15 +229,15 @@ class ToolDispatcher {
     subAgentManager = manager;
   }
 
-  void setDartanticAgent(DartanticFirebaseAgent agent) {
+  void setDartanticAgent(CloudInferenceAgent agent) {
     dartanticAgent = agent;
     _extractor = MemoryExtractor(
       dartanticAgent: agent,
-      geminiClient: geminiClient,
+      llmClient: llmClient,
     );
     _skillGen = DynamicSkillGenerator(
       dartanticAgent: agent,
-      geminiClient: geminiClient,
+      llmClient: llmClient,
     );
   }
 
@@ -1080,9 +1080,9 @@ class ToolDispatcher {
     ];
 
     List<Map<String, dynamic>>? steps;
-    var plannerUsed = GeminiLiveClient.defaultHydrogenModel;
+    var plannerUsed = CloudInferenceAgent.defaultPrimaryModel;
 
-    if (dartanticAgent != null || geminiClient != null) {
+    if (dartanticAgent != null || llmClient != null) {
       final planPrompt = '''
 Decompose this goal into a JSON array of executable tool steps for ${Platform.operatingSystem}.
 Goal: "$goal"
@@ -1093,27 +1093,26 @@ Return ONLY a JSON array:
       try {
         String raw = '';
         if (dartanticAgent != null) {
-          final res = await dartanticAgent!.sendHybridPrompt(
+          final res = await dartanticAgent!.sendPromptResult(
             prompt: planPrompt,
             temperature: 0.2,
             thinkingLevel: 'high',
             responseMimeType: 'application/json',
-            modeOverride: HybridInferenceMode.preferInCloud,
             agentId: 'task_planner',
             agentRole: 'Task Planner',
           );
           raw = res.output;
           plannerUsed = '${res.modelUsed} (${res.providerUsed})';
         }
-        if (raw.trim().isEmpty && geminiClient != null) {
-          raw = await geminiClient!.generateContent(
+        if (raw.trim().isEmpty && llmClient != null) {
+          raw = await llmClient!.generateContent(
             prompt: planPrompt,
             temperature: 0.2,
-            modelOverride: GeminiLiveClient.defaultHydrogenModel,
+            modelOverride: CloudInferenceAgent.defaultPrimaryModel,
             thinkingLevel: 'high',
             responseMimeType: 'application/json',
           );
-          plannerUsed = GeminiLiveClient.defaultHydrogenModel;
+          plannerUsed = CloudInferenceAgent.defaultPrimaryModel;
         }
         final start = raw.indexOf('[');
         final end = raw.lastIndexOf(']');
@@ -1127,8 +1126,7 @@ Return ONLY a JSON array:
 
     if (steps == null) {
       return {
-        'error':
-            'No AI planner configured (configure Firebase AI Logic / Gemini 4 Hydrogen)',
+        'error': 'No AI planner configured (configure NVIDIA NIM)',
       };
     }
 
@@ -1158,7 +1156,7 @@ Return ONLY a JSON array:
     final planSession = AgentThoughtBus.instance.startSession(
       agentId: 'plan_executor',
       agentRole: 'Plan Executor',
-      model: DartanticFirebaseAgent.defaultHydrogenModel,
+      model: CloudInferenceAgent.defaultPrimaryModel,
       phase: AgentThoughtPhase.planning,
     );
 
@@ -1710,18 +1708,17 @@ Return ONLY a JSON array:
     }
 
     String? visualAnalysis;
-    var visionEngine = GeminiLiveClient.defaultHydrogenModel;
-    // Multimodal visual perception via Dartantic + Firebase AI Logic
-    // (`gemini-4-hydrogen` / `gemini-3.8-flash`), with REST fallback.
+    var visionEngine = CloudInferenceAgent.defaultPrimaryModel;
+    // Multimodal visual perception via NVIDIA NIM
+    // cloud tiers, with REST fallback.
     if (screenBytes != null) {
       if (dartanticAgent != null) {
         try {
-          final res = await dartanticAgent!.sendHybridPrompt(
+          final res = await dartanticAgent!.sendPromptResult(
             prompt: query,
             imageBytes: screenBytes,
             thinkingLevel: 'medium',
             temperature: 0.2,
-            modeOverride: HybridInferenceMode.onlyInCloud,
           );
           if (res.output.isNotEmpty) {
             visualAnalysis = res.output;
@@ -1729,18 +1726,18 @@ Return ONLY a JSON array:
           }
         } catch (_) {}
       }
-      if (visualAnalysis == null && geminiClient != null) {
+      if (visualAnalysis == null && llmClient != null) {
         try {
-          final out = await geminiClient!.generateContent(
+          final out = await llmClient!.generateContent(
             prompt: query,
             imageBytes: screenBytes,
             temperature: 0.2,
             thinkingLevel: 'medium',
-            modelOverride: GeminiLiveClient.defaultHydrogenModel,
+            modelOverride: CloudInferenceAgent.defaultPrimaryModel,
           );
           if (out.isNotEmpty) {
             visualAnalysis = out;
-            visionEngine = GeminiLiveClient.defaultHydrogenModel;
+            visionEngine = CloudInferenceAgent.defaultPrimaryModel;
           }
         } catch (e) {
           visualAnalysis = 'Visual perception failed: $e';
@@ -1980,12 +1977,12 @@ Return ONLY a JSON array:
         'You are the knowledge synthesis engine of Zen. '
         'Answer the user query accurately, concisely, calmly, and factually.';
 
-    if (dartanticAgent != null || geminiClient != null) {
+    if (dartanticAgent != null || llmClient != null) {
       final isComplexQuery =
-          DartanticFirebaseAgent.isComplexTask(taskDescription: query);
+          CloudInferenceAgent.isComplexTask(taskDescription: query);
       try {
         if (dartanticAgent != null) {
-          final res = await dartanticAgent!.sendHybridPrompt(
+          final res = await dartanticAgent!.sendPromptResult(
             prompt: query,
             systemPrompt: synthesisSystemPrompt,
             temperature: 0.2,
@@ -1999,15 +1996,15 @@ Return ONLY a JSON array:
               'answer': res.output,
               'complexity': isComplexQuery ? 'complex' : 'simple',
               'model_used': res.modelUsed,
-              'source': 'dartantic hybrid (${res.providerUsed})',
+              'source': 'cloud (${res.providerUsed})',
             };
           }
         }
-        if (geminiClient != null) {
+        if (llmClient != null) {
           final targetModel = isComplexQuery
-              ? GeminiLiveClient.defaultHydrogenModel
-              : GeminiLiveClient.defaultFlashModel;
-          final answer = await geminiClient!.generateContent(
+              ? CloudInferenceAgent.defaultPrimaryModel
+              : CloudInferenceAgent.defaultFastModel;
+          final answer = await llmClient!.generateContent(
             prompt: query,
             systemInstruction: synthesisSystemPrompt,
             temperature: 0.2,
@@ -2028,8 +2025,7 @@ Return ONLY a JSON array:
     }
 
     return {
-      'error':
-          'AI synthesis client (Dartantic Firebase AI / Gemini 4 Hydrogen) is not configured',
+      'error': 'AI synthesis client (NVIDIA NIM) is not configured',
     };
   }
 
@@ -2082,7 +2078,7 @@ Return ONLY a JSON array:
     return await pcBridgeClient!.delegateTool(tool: tool, args: toolArgs);
   }
 
-  // --- COMPUTER USE (POWERED EXCLUSIVELY BY GOOGLE GEMINI) ---
+  // --- COMPUTER USE (POWERED BY THE CLOUD AGENT) ---
 
   Future<Map<String, dynamic>> _handleComputerUse(
       Map<String, dynamic> args) async {
@@ -2271,7 +2267,7 @@ Return ONLY a JSON array:
       db: db,
       rootDispatcher: this,
       dartanticAgent: dartanticAgent,
-      geminiClient: geminiClient,
+      llmClient: llmClient,
     );
 
     return await subAgentManager!.spawnAgent(
@@ -2306,7 +2302,7 @@ Return ONLY a JSON array:
       db: db,
       rootDispatcher: this,
       dartanticAgent: dartanticAgent,
-      geminiClient: geminiClient,
+      llmClient: llmClient,
     );
 
     final status = subAgentManager!.getAgentStatus(agentId);
@@ -2329,7 +2325,7 @@ Return ONLY a JSON array:
       db: db,
       rootDispatcher: this,
       dartanticAgent: dartanticAgent,
-      geminiClient: geminiClient,
+      llmClient: llmClient,
     );
 
     final cancelled = subAgentManager!.cancelAgent(agentId);
@@ -2351,7 +2347,7 @@ Return ONLY a JSON array:
       db: db,
       rootDispatcher: this,
       dartanticAgent: dartanticAgent,
-      geminiClient: geminiClient,
+      llmClient: llmClient,
     );
 
     subAgentManager!.sendToAgent(agentId, 'user', message);
@@ -2367,7 +2363,7 @@ Return ONLY a JSON array:
   Map<String, dynamic> _handleRegisterMcpServer(Map<String, dynamic> args) {
     if (dartanticAgent == null) {
       return {
-        'error': 'No DartanticFirebaseAgent available to register MCP servers.',
+        'error': 'No CloudInferenceAgent available to register MCP servers.',
       };
     }
 
@@ -2424,7 +2420,7 @@ Return ONLY a JSON array:
 
   Map<String, dynamic> _handleUnregisterMcpServer(Map<String, dynamic> args) {
     if (dartanticAgent == null) {
-      return {'error': 'No DartanticFirebaseAgent available.'};
+      return {'error': 'No CloudInferenceAgent available.'};
     }
 
     final name = args['name'] as String?;
@@ -3362,13 +3358,12 @@ Return ONLY a JSON array:
       ).where((d) => d['name'] != 'reason_and_act').toList();
 
       final isCua = isComputerUseRequest(goal);
-      final res = await dartanticAgent!.sendHybridPrompt(
+      final res = await dartanticAgent!.sendPromptResult(
         prompt: goal,
         toolDeclarations: nestedDecls,
         preferFastFlash: preferFast && !isCua,
         thinkingLevel: preferFast ? 'medium' : 'high',
-        modeOverride: HybridInferenceMode.preferInCloud,
-        agentId: isCua ? 'cua_hydrogen' : 'reasoning_hydrogen',
+        agentId: isCua ? 'cua_agent' : 'reasoning_agent',
         agentRole: isCua ? 'Computer Use' : 'Deep Reasoning',
       );
       return {
@@ -3380,21 +3375,21 @@ Return ONLY a JSON array:
       };
     }
 
-    if (geminiClient != null) {
+    if (llmClient != null) {
       final outBuf = StringBuffer();
       final thoughtSession = AgentThoughtBus.instance.startSession(
         agentId: 'reasoning_sse',
         agentRole: 'Deep Reasoning',
         model: preferFast
-            ? GeminiLiveClient.defaultFlashModel
-            : GeminiLiveClient.defaultHydrogenModel,
+            ? CloudInferenceAgent.defaultFastModel
+            : CloudInferenceAgent.defaultPrimaryModel,
       );
       try {
-        await for (final chunk in geminiClient!.streamGenerateContent(
+        await for (final chunk in llmClient!.streamGenerateContent(
           prompt: goal,
           modelOverride: preferFast
-              ? GeminiLiveClient.defaultFlashModel
-              : GeminiLiveClient.defaultHydrogenModel,
+              ? CloudInferenceAgent.defaultFastModel
+              : CloudInferenceAgent.defaultPrimaryModel,
           thinkingLevel: preferFast ? 'medium' : 'high',
         )) {
           if (chunk.thoughtDelta != null) {
@@ -3597,7 +3592,7 @@ Return ONLY a JSON array:
   /// 2. Pre-action structural UI tree hash capture
   /// 3. `TYPE_WINDOW_CONTENT_CHANGED` debounced settling gate (150–300ms quiet)
   /// 4. Post-action tree/hash delta assertion with 1x auto-retry and
-  ///    `gemini-4-hydrogen` (`thinkingLevel: 'xhigh'`) re-planning escalation.
+  ///    primary model (`thinkingLevel: 'high'`) re-planning escalation.
   Future<Map<String, dynamic>> _executeMobileUiMutationWithSettling({
     required String actionName,
     required Map<String, dynamic> args,
@@ -3685,7 +3680,7 @@ Return ONLY a JSON array:
         args['replan_on_noop'] == true &&
         dartanticAgent != null) {
       try {
-        final recovery = await dartanticAgent!.sendHybridPrompt(
+        final recovery = await dartanticAgent!.sendPromptResult(
           prompt: 'UI action "$actionName" ($basePayload) produced no state '
               'delta (hash $preHash). Suggest the next recovery action from '
               '${postNodes.length} visible nodes.',
