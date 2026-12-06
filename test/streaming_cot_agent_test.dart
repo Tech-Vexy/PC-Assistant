@@ -221,6 +221,19 @@ void main() {
         prompt: 'Check disk space and remember my theme',
         modelOverride: 'meta/llama-3.3-70b-instruct',
         thinkingLevel: 'high',
+        toolDeclarations: const [
+          {
+            'name': 'remember',
+            'description': 'Store a key/value memory',
+            'parameters': {
+              'type': 'object',
+              'properties': {
+                'key': {'type': 'string'},
+                'value': {'type': 'string'},
+              },
+            },
+          },
+        ],
         httpClient: sseHttp,
       )) {
         if (chunk.textDelta != null) texts.add(chunk.textDelta!);

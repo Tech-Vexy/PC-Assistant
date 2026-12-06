@@ -299,6 +299,10 @@ void main() {
           onBuildToolLog: () => [],
         );
 
+        // Agent.forProvider creates the chat model lazily on first send —
+        // run one turn so the mock provider records tools + model.
+        await agent.send('ping');
+
         // Verify: mock provider recorded only the allowed tool subset
         expect(
           mockProvider.registeredToolNames,
@@ -347,6 +351,8 @@ void main() {
           onBuildToolLog: () => [],
         );
 
+        await agent.send('ping');
+
         expect(
           mockProvider.registeredToolNames,
           unorderedEquals(mailTools),
@@ -368,22 +374,24 @@ void main() {
         final calendarTools = ['set_alarm', 'remember'];
         final mailTools = ['send_sms', 'get_sms_messages'];
 
-        await agentEngine.buildScopedAgent(
+        final calAgent = await agentEngine.buildScopedAgent(
           role: 'Calendar Assistant',
           allowedToolNames: calendarTools,
           targetModel: CloudInferenceAgent.defaultFastModel,
           onBuildToolLog: () => [],
         );
+        await calAgent.send('ping');
         final calendarToolsSeenByProvider =
             List<String>.from(mockProvider.registeredToolNames);
         final calendarModelUsed = mockProvider.lastModelRequested;
 
-        await agentEngine.buildScopedAgent(
+        final mailAgent = await agentEngine.buildScopedAgent(
           role: 'Mail Assistant',
           allowedToolNames: mailTools,
           targetModel: CloudInferenceAgent.defaultPrimaryModel,
           onBuildToolLog: () => [],
         );
+        await mailAgent.send('ping');
         final mailToolsSeenByProvider =
             List<String>.from(mockProvider.registeredToolNames);
         final mailModelUsed = mockProvider.lastModelRequested;
@@ -704,6 +712,7 @@ void main() {
 
         // Should still produce a valid agent using only dispatcher tools
         expect(agent, isNotNull);
+        await agent.send('ping');
         expect(mockProvider.registeredToolNames, contains('remember'));
       },
     );
@@ -734,6 +743,7 @@ void main() {
 
         // Agent is built even if the MCP server is unreachable
         expect(agent, isNotNull);
+        await agent.send('ping');
         // Dispatcher tools still registered
         expect(mockProvider.registeredToolNames,
             containsAll(['remember', 'set_alarm']));
