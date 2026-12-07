@@ -672,8 +672,8 @@ class LocalDatabase {
   }
 
   List<Map<String, dynamic>> getRecentAudits({int limit = 50}) {
-    final stmt = _db!
-        .prepare('SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT ?');
+    final stmt = _db!.prepare(
+        'SELECT * FROM audit_logs ORDER BY timestamp DESC, id DESC LIMIT ?');
     final result = stmt.select([limit]);
     stmt.close();
     return result.map((row) => Map<String, dynamic>.from(row)).toList();
