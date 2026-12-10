@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:device_assistant/core/database/local_database.dart';
+import 'package:device_assistant/core/network/cloud_inference_agent.dart';
 import 'package:device_assistant/core/network/llm_client.dart';
 import 'package:device_assistant/core/network/pc_bridge_client.dart';
 import 'package:device_assistant/core/security/sensitive_app_guard.dart';
@@ -305,9 +306,9 @@ void main() {
       expect(res['complexity'], equals('simple'));
       expect(
         res['model_used'],
-        equals('meta/llama-3.3-70b-instruct'),
+        equals(CloudInferenceAgent.defaultFastModel),
       );
-      expect(res['source'], equals('meta/llama-3.3-70b-instruct'));
+      expect(res['source'], equals(CloudInferenceAgent.defaultFastModel));
     });
   });
 }
