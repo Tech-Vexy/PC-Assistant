@@ -13,23 +13,22 @@ namespace {
 using TaskbarPinResult =
     flutter::MethodResult<flutter::EncodableValue>;
 
-winrt::fire_and_forget RequestTaskbarPin(
+void RequestTaskbarPin(
     std::unique_ptr<TaskbarPinResult> result) {
   try {
     const auto taskbar =
         winrt::Windows::UI::Shell::TaskbarManager::GetDefault();
     if (!taskbar.IsPinningAllowed()) {
       result->Success(flutter::EncodableValue(false));
-      co_return;
+      return;
     }
 
-    const bool already_pinned = co_await taskbar.IsCurrentAppPinnedAsync();
-    if (already_pinned) {
+    if (taskbar.IsCurrentAppPinnedAsync().get()) {
       result->Success(flutter::EncodableValue(true));
-      co_return;
+      return;
     }
 
-    const bool pinned = co_await taskbar.RequestPinCurrentAppAsync();
+    const bool pinned = taskbar.RequestPinCurrentAppAsync().get();
     result->Success(flutter::EncodableValue(pinned));
   } catch (const winrt::hresult_error& error) {
     result->Error("taskbar_pin_unavailable", winrt::to_string(error.message()));
