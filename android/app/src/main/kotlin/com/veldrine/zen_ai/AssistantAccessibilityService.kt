@@ -1,6 +1,7 @@
 package com.veldrine.zen_ai
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityButtonController
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
 import android.content.Context
@@ -129,6 +130,12 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     private val screenshotExecutor = Executors.newSingleThreadExecutor()
     private val settlingExecutor = Executors.newSingleThreadExecutor()
+    private val accessibilityButtonCallback =
+        object : AccessibilityButtonController.AccessibilityButtonCallback() {
+            override fun onClicked(controller: AccessibilityButtonController) {
+                triggerVoiceToggle()
+            }
+        }
 
     @Volatile
     private var lastVolumeDownUpAtMs: Long = 0L
@@ -149,18 +156,23 @@ class AssistantAccessibilityService : AccessibilityService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
                 val info = serviceInfo ?: AccessibilityServiceInfo()
-                // Intercept key events so the Volume Down double-tap shortcut
-                // can toggle voice listening. Power/Home/Recents are
-                // system-reserved and can never reach this callback.
+                // Request the system accessibility button and key events for
+                // the one-handed voice shortcuts.
                 info.flags = info.flags or
-                    AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+                    AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS or
+                    AccessibilityServiceInfo.FLAG_REQUEST_ACCESSIBILITY_BUTTON
                 serviceInfo = info
+            } catch (_: Exception) {}
+            try {
+                accessibilityButtonController.registerAccessibilityButtonCallback(
+                    accessibilityButtonCallback
+                )
             } catch (_: Exception) {}
         }
     }
 
     // Toggles assistant voice listening without bringing the app to the
-    // foreground. Called by the Volume Down double-tap shortcut.
+    // foreground. Used by the accessibility button and Volume Down shortcut.
     private fun triggerVoiceToggle() {
         val svc = AssistantForegroundService.instance
         if (svc != null) {

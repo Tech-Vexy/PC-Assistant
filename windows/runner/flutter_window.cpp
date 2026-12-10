@@ -3,6 +3,42 @@
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.UI.Shell.h>
+
+#include <utility>
+
+namespace {
+
+using TaskbarPinResult =
+    flutter::MethodResult<flutter::EncodableValue>;
+
+winrt::fire_and_forget RequestTaskbarPin(
+    std::unique_ptr<TaskbarPinResult> result) {
+  try {
+    const auto taskbar =
+        winrt::Windows::UI::Shell::TaskbarManager::GetDefault();
+    if (!taskbar.IsPinningAllowed()) {
+      result->Success(flutter::EncodableValue(false));
+      co_return;
+    }
+
+    const bool already_pinned = co_await taskbar.IsCurrentAppPinnedAsync();
+    if (already_pinned) {
+      result->Success(flutter::EncodableValue(true));
+      co_return;
+    }
+
+    const bool pinned = co_await taskbar.RequestPinCurrentAppAsync();
+    result->Success(flutter::EncodableValue(pinned));
+  } catch (const winrt::hresult_error& error) {
+    result->Error("taskbar_pin_unavailable", winrt::to_string(error.message()));
+  } catch (...) {
+    result->Error("taskbar_pin_unavailable", "Windows could not pin Zen.");
+  }
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -25,6 +61,23 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+
+  taskbar_channel_ = std::make_unique<
+      flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(),
+      "com.veldrine.zen_ai/taskbar",
+      &flutter::StandardMethodCodec::GetInstance());
+  taskbar_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+             result) {
+        if (call.method_name() != "requestPinToTaskbar") {
+          result->NotImplemented();
+          return;
+        }
+        RequestTaskbarPin(std::move(result));
+      });
+
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -40,6 +93,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  taskbar_channel_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

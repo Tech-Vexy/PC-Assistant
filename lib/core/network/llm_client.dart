@@ -42,12 +42,17 @@ class LlmClient {
   /// Bearer API key.
   final String apiKey;
 
-  /// Primary chat model identifier (e.g. 'meta/llama-3.3-70b-instruct').
+  /// Primary chat model identifier (e.g. 'nvidia/nemotron-3-ultra-550b-a55b').
   final String model;
 
   /// Optional fast/tier model used for lightweight turns. Falls back to
   /// [model] when unset.
   final String? fastModel;
+
+  /// Ordered fallback model ids tried after [model] (and any resolved
+  /// override) when a request fails. Provider-level catalog, e.g. the NIM
+  /// model list.
+  final List<String> modelFallbacks;
 
   /// Extra headers merged into every request (e.g. provider attribution).
   final Map<String, String> extraHeaders;
@@ -62,6 +67,7 @@ class LlmClient {
     this.providerId = 'openai_compatible',
     this.displayName = 'LLM',
     this.fastModel,
+    this.modelFallbacks = const [],
     this.extraHeaders = const {},
     http.Client? httpClient,
   }) : _httpClient = httpClient;
@@ -96,6 +102,21 @@ class LlmClient {
       return model;
     }
     return raw.startsWith('models/') ? raw.substring(7) : raw;
+  }
+
+  /// Ordered, de-duplicated list of model ids to attempt for a request:
+  /// the resolved primary/override model first, then each entry of
+  /// [modelFallbacks] not already present.
+  List<String> modelCandidates([String? modelOverride]) {
+    final primary = resolveModel(modelOverride);
+    final candidates = <String>[primary];
+    for (final raw in modelFallbacks) {
+      final id = raw.trim();
+      if (id.isNotEmpty && !candidates.contains(id)) {
+        candidates.add(id);
+      }
+    }
+    return candidates;
   }
 
   Map<String, String> get _headers => {
@@ -160,7 +181,7 @@ class LlmClient {
     String? systemInstruction,
     List<Map<String, dynamic>>? toolDeclarations,
     required double temperature,
-    String? modelOverride,
+    required String modelId,
     String? responseMimeType,
     Uint8List? imageBytes,
     String imageMimeType = 'image/png',
@@ -171,7 +192,7 @@ class LlmClient {
         responseMimeType.contains('json') &&
         tools == null;
     return {
-      'model': resolveModel(modelOverride),
+      'model': modelId,
       'messages': _buildMessages(
         prompt: prompt,
         systemInstruction: systemInstruction,
@@ -205,71 +226,81 @@ class LlmClient {
   }) async {
     final client = httpClient ?? _httpClient ?? http.Client();
     try {
-      final response = await client
-          .post(
-            _chatCompletionsUri,
-            headers: _headers,
-            body: jsonEncode(_buildRequestBody(
-              prompt: prompt,
-              systemInstruction: systemInstruction,
-              toolDeclarations: toolDeclarations,
-              temperature: temperature,
-              modelOverride: modelOverride,
-              responseMimeType: responseMimeType,
-              imageBytes: imageBytes,
-              imageMimeType: imageMimeType,
-            )),
-          )
-          .timeout(const Duration(seconds: 90));
+      Object? lastError;
+      for (final candidate in modelCandidates(modelOverride)) {
+        try {
+          final response = await client
+              .post(
+                _chatCompletionsUri,
+                headers: _headers,
+                body: jsonEncode(_buildRequestBody(
+                  prompt: prompt,
+                  systemInstruction: systemInstruction,
+                  toolDeclarations: toolDeclarations,
+                  temperature: temperature,
+                  modelId: candidate,
+                  responseMimeType: responseMimeType,
+                  imageBytes: imageBytes,
+                  imageMimeType: imageMimeType,
+                )),
+              )
+              .timeout(const Duration(seconds: 90));
 
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw StateError(
-          'LLM inference (${resolveModel(modelOverride)}) failed '
-          '(${response.statusCode}): ${response.body}',
-        );
-      }
-
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final choices = data['choices'] as List<dynamic>?;
-      if (choices == null || choices.isEmpty) return '';
-      final message = choices.first['message'] as Map<String, dynamic>?;
-      if (message == null) return '';
-
-      final toolCalls = message['tool_calls'] as List<dynamic>?;
-      if (toolCalls != null && toolCalls.isNotEmpty) {
-        final first = toolCalls.first as Map<String, dynamic>;
-        final fn = first['function'] as Map<String, dynamic>? ?? {};
-        final argsRaw = fn['arguments'];
-        Map<String, dynamic> args = const {};
-        if (argsRaw is String && argsRaw.trim().isNotEmpty) {
-          try {
-            final decoded = jsonDecode(argsRaw);
-            if (decoded is Map<String, dynamic>) args = decoded;
-          } catch (_) {}
-        } else if (argsRaw is Map<String, dynamic>) {
-          args = argsRaw;
-        }
-        return jsonEncode({
-          'action': 'tool_call',
-          'tool': fn['name']?.toString() ?? '',
-          'args': args,
-        });
-      }
-
-      final content = message['content'];
-      if (content is String) return content.trim();
-      if (content is List) {
-        final buf = StringBuffer();
-        for (final part in content) {
-          if (part is Map && part['text'] is String) {
-            buf.write(part['text']);
-          } else if (part is String) {
-            buf.write(part);
+          if (response.statusCode < 200 || response.statusCode >= 300) {
+            lastError = StateError(
+              'LLM inference ($candidate) failed '
+              '(${response.statusCode}): ${response.body}',
+            );
+            continue;
           }
+
+          final data = jsonDecode(response.body) as Map<String, dynamic>;
+          final choices = data['choices'] as List<dynamic>?;
+          if (choices == null || choices.isEmpty) return '';
+          final message = choices.first['message'] as Map<String, dynamic>?;
+          if (message == null) return '';
+
+          final toolCalls = message['tool_calls'] as List<dynamic>?;
+          if (toolCalls != null && toolCalls.isNotEmpty) {
+            final first = toolCalls.first as Map<String, dynamic>;
+            final fn = first['function'] as Map<String, dynamic>? ?? {};
+            final argsRaw = fn['arguments'];
+            Map<String, dynamic> args = const {};
+            if (argsRaw is String && argsRaw.trim().isNotEmpty) {
+              try {
+                final decoded = jsonDecode(argsRaw);
+                if (decoded is Map<String, dynamic>) args = decoded;
+              } catch (_) {}
+            } else if (argsRaw is Map<String, dynamic>) {
+              args = argsRaw;
+            }
+            return jsonEncode({
+              'action': 'tool_call',
+              'tool': fn['name']?.toString() ?? '',
+              'args': args,
+            });
+          }
+
+          final content = message['content'];
+          if (content is String) return content.trim();
+          if (content is List) {
+            final buf = StringBuffer();
+            for (final part in content) {
+              if (part is Map && part['text'] is String) {
+                buf.write(part['text']);
+              } else if (part is String) {
+                buf.write(part);
+              }
+            }
+            return buf.toString().trim();
+          }
+          return '';
+        } catch (e) {
+          lastError = e;
         }
-        return buf.toString().trim();
       }
-      return '';
+      throw lastError ??
+          StateError('LLM inference failed: no candidate models.');
     } finally {
       if (httpClient == null && _httpClient == null) {
         client.close();
@@ -297,32 +328,49 @@ class LlmClient {
   }) async* {
     final client = httpClient ?? _httpClient ?? http.Client();
     try {
-      final request = http.Request('POST', _chatCompletionsUri)
-        ..headers.addAll({
-          'Content-Type': 'application/json',
-          'Accept': 'text/event-stream',
-          'Authorization': 'Bearer $apiKey',
-          ...extraHeaders,
-        })
-        ..body = jsonEncode(_buildRequestBody(
-          prompt: prompt,
-          systemInstruction: systemInstruction,
-          toolDeclarations: toolDeclarations,
-          temperature: temperature,
-          modelOverride: modelOverride,
-          responseMimeType: responseMimeType,
-          imageBytes: imageBytes,
-          imageMimeType: imageMimeType,
-          stream: true,
-        ));
+      // Try each candidate model until one accepts the stream request. Once a
+      // 2xx response arrives, mid-stream failures surface as errors on the
+      // yielded chunks rather than retrying (partial output can't be replayed).
+      http.StreamedResponse? streamed;
+      Object? lastError;
+      for (final candidate in modelCandidates(modelOverride)) {
+        final request = http.Request('POST', _chatCompletionsUri)
+          ..headers.addAll({
+            'Content-Type': 'application/json',
+            'Accept': 'text/event-stream',
+            'Authorization': 'Bearer $apiKey',
+            ...extraHeaders,
+          })
+          ..body = jsonEncode(_buildRequestBody(
+            prompt: prompt,
+            systemInstruction: systemInstruction,
+            toolDeclarations: toolDeclarations,
+            temperature: temperature,
+            modelId: candidate,
+            responseMimeType: responseMimeType,
+            imageBytes: imageBytes,
+            imageMimeType: imageMimeType,
+            stream: true,
+          ));
 
-      final streamed = await client.send(request);
-      if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
-        final errBody = await streamed.stream.bytesToString();
-        throw StateError(
-          'LLM stream (${resolveModel(modelOverride)}) failed '
-          '(${streamed.statusCode}): $errBody',
-        );
+        try {
+          final res = await client.send(request);
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            streamed = res;
+            break;
+          }
+          final errBody = await res.stream.bytesToString();
+          lastError = StateError(
+            'LLM stream ($candidate) failed '
+            '(${res.statusCode}): $errBody',
+          );
+        } catch (e) {
+          lastError = e;
+        }
+      }
+      if (streamed == null) {
+        throw lastError ??
+            StateError('LLM stream failed: no candidate models.');
       }
 
       // Accumulate streamed tool_calls keyed by their `index` slot.

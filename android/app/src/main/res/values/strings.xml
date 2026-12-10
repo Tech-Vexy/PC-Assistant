@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Device Assistant</string>
-    <string name="accessibility_service_description">Enables Device Assistant to inspect UI nodes, click elements, and navigate apps with security shielding on banking, SIM Toolkit, and the OS lockscreen.</string>
+    <string name="accessibility_service_description">Enables the Device Assistant accessibility button to toggle voice listening, inspect UI nodes, click elements, and navigate apps with security shielding on banking, SIM Toolkit, and the OS lockscreen.</string>
     <string name="device_admin_description">Least-privilege Device Administrator: locks the screen on command, freezes assistant unlock after failed passcode attempts, and checks storage encryption. Never wipes data or alters your PIN.</string>
 </resources>

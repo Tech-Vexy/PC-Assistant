@@ -71,8 +71,10 @@ abstract class AgentEngine {
 /// [Provider] / [LlmClient] injections).
 class CloudInferenceAgent implements AgentEngine {
   /// Fallback cloud model used when no provider model is configured.
-  static const String defaultPrimaryModel = 'meta/llama-3.3-70b-instruct';
-  static const String defaultFastModel = 'meta/llama-3.3-70b-instruct';
+  /// Mirrors the head of the NVIDIA NIM fallback chain in
+  /// `ByokProviderCatalog.nvidiaNim`.
+  static const String defaultPrimaryModel = 'nvidia/nemotron-3-ultra-550b-a55b';
+  static const String defaultFastModel = 'z-ai/glm-5.3-flash';
 
   /// Evaluates prompt and context to determine whether a task requires deep
   /// multi-step reasoning vs. fast handling.
@@ -182,6 +184,12 @@ class CloudInferenceAgent implements AgentEngine {
   /// True when a cloud provider (NIM key, BYOK key, or injected client) is
   /// configured and inference can be attempted.
   bool get isConfigured => cloudProvider != null;
+
+  bool _supportsExtendedThinking(Provider provider) {
+    const unsupportedProviderIds = {'nvidia_nim', 'openrouter'};
+    return provider is! OpenAIProvider &&
+        !unsupportedProviderIds.contains(provider.name.toLowerCase());
+  }
 
   /// Metadata from the most recent [sendPromptResult] / [streamPrompt].
   InferenceResult? get lastResult => _lastResult;
@@ -326,12 +334,25 @@ class CloudInferenceAgent implements AgentEngine {
     final secondaryModel =
         primaryModel == modelName ? flashModelName : modelName;
 
+    // Ordered, de-duplicated model candidates: the selected primary/secondary
+    // pair first, then any provider-level fallback chain (e.g. the NIM model
+    // list) carried by the LlmClient.
+    final targets = <String>[];
+    final seen = <String>{};
+    void addTarget(String raw) {
+      final id = raw.trim();
+      if (id.isNotEmpty && seen.add(id)) targets.add(id);
+    }
+
+    addTarget(primaryModel);
+    addTarget(secondaryModel);
+    for (final fallback in llmClient?.modelFallbacks ?? const <String>[]) {
+      addTarget(fallback);
+    }
+
     InferenceResult? cloudRes;
     String? cloudError;
-    for (final target in <String>[
-      primaryModel,
-      if (secondaryModel != primaryModel) secondaryModel,
-    ]) {
+    for (final target in targets) {
       await for (final ev in _streamCloudModel(
         targetModel: target,
         prompt: prompt,
@@ -448,8 +469,9 @@ class CloudInferenceAgent implements AgentEngine {
           chatModelName: cleanTarget,
           tools: tools,
           temperature: temperature,
-          enableThinking:
-              thinkingLevel != null && thinkingLevel.trim().isNotEmpty,
+          enableThinking: thinkingLevel != null &&
+              thinkingLevel.trim().isNotEmpty &&
+              _supportsExtendedThinking(provider),
         ),
         providerLabel: 'dartantic_${provider.name}',
         cleanTarget: cleanTarget,
@@ -879,6 +901,7 @@ class CloudInferenceAgent implements AgentEngine {
       chatModelName: cleanModel,
       tools: allTools.isEmpty ? null : allTools,
       temperature: temperature,
+      enableThinking: enableThinking && _supportsExtendedThinking(provider),
     );
   }
 }

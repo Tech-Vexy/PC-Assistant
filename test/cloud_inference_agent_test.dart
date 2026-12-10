@@ -20,6 +20,7 @@ class _MockNimProvider extends Provider<OpenAIChatOptions,
     EmbeddingsModelOptions, MediaGenerationModelOptions> {
   String? lastModelRequested;
   double? lastTemperatureRequested;
+  bool? lastThinkingRequested;
   int registeredToolCount = 0;
   String? mockResponse;
 
@@ -45,6 +46,7 @@ class _MockNimProvider extends Provider<OpenAIChatOptions,
   }) {
     lastModelRequested = name;
     lastTemperatureRequested = temperature;
+    lastThinkingRequested = enableThinking;
     registeredToolCount = tools?.length ?? 0;
     return _MockChatModel(
       name: name ?? CloudInferenceAgent.defaultPrimaryModel,
@@ -217,11 +219,11 @@ void main() {
       () async {
         expect(
           CloudInferenceAgent.defaultPrimaryModel,
-          equals('meta/llama-3.3-70b-instruct'),
+          equals('nvidia/nemotron-3-ultra-550b-a55b'),
         );
         expect(
           CloudInferenceAgent.defaultFastModel,
-          equals('meta/llama-3.3-70b-instruct'),
+          equals('z-ai/glm-5.3-flash'),
         );
 
         final llm = LlmClient(
@@ -234,13 +236,14 @@ void main() {
         // configured NIM model; explicit provider ids pass through.
         expect(
           llm.resolveModel('gemini-2.5-flash'),
-          equals('meta/llama-3.3-70b-instruct'),
+          equals('nvidia/nemotron-3-ultra-550b-a55b'),
         );
         expect(
           llm.resolveModel('models/gemini-4-hydrogen'),
-          equals('meta/llama-3.3-70b-instruct'),
+          equals('nvidia/nemotron-3-ultra-550b-a55b'),
         );
-        expect(llm.resolveModel(null), equals('meta/llama-3.3-70b-instruct'));
+        expect(llm.resolveModel(null),
+            equals('nvidia/nemotron-3-ultra-550b-a55b'));
         expect(llm.resolveModel('qwen/qwen3-32b'), equals('qwen/qwen3-32b'));
         expect(
           llm.resolveModel('models/qwen/qwen3-32b'),
@@ -252,7 +255,7 @@ void main() {
           database: db,
           llmClient: llm,
         );
-        expect(nimAgent.modelName, equals('meta/llama-3.3-70b-instruct'));
+        expect(nimAgent.modelName, equals('nvidia/nemotron-3-ultra-550b-a55b'));
         expect(nimAgent.flashModelName, equals('qwen/qwen3-32b'));
 
         final vault = KeyVault(skipEnvFallback: true);
@@ -267,7 +270,7 @@ void main() {
     test(
       'Routes fast turns to the flash model and agentic/vision/tool turns to the primary model',
       () async {
-        const primary = 'meta/llama-3.3-70b-instruct';
+        const primary = 'nvidia/nemotron-3-ultra-550b-a55b';
         const flash = 'qwen/qwen3-32b';
         final mockProvider = _MockNimProvider();
         final agent = CloudInferenceAgent(
@@ -299,11 +302,22 @@ void main() {
 
         expect(toolTurn.modelUsed, equals(primary));
         expect(mockProvider.lastModelRequested, equals(primary));
+        expect(mockProvider.lastThinkingRequested, isFalse);
         expect(mockProvider.registeredToolCount, equals(allDecls.length));
         expect(toolTurn.executedTools, hasLength(1));
         expect(toolTurn.executedTools.first['tool'], equals('remember'));
         expect(db.recall('ui_theme'), equals('dark'));
         expect(toolTurn.output, equals('Handled by $primary.'));
+
+        final scopedAgent = await agent.buildScopedAgent(
+          role: 'NIM sub-agent',
+          allowedToolNames: const [],
+          targetModel: primary,
+          onBuildToolLog: () => [],
+          enableThinking: true,
+        );
+        await scopedAgent.send('Reply briefly.');
+        expect(mockProvider.lastThinkingRequested, isFalse);
 
         // 3. Multimodal vision turn -> primary model
         final visionTurn = await agent.sendPromptResult(
@@ -340,7 +354,7 @@ void main() {
         final client = LlmClient(
           apiKey: 'test_key',
           baseUrl: 'https://integrate.api.nvidia.com/v1',
-          model: 'meta/llama-3.3-70b-instruct',
+          model: 'nvidia/nemotron-3-ultra-550b-a55b',
         );
         final out = await client.generateContent(
           prompt: 'Plan system architecture',
@@ -353,7 +367,7 @@ void main() {
         expect(capturedUri.toString(), endsWith('/chat/completions'));
         expect(
           capturedPayload!['model'],
-          equals('meta/llama-3.3-70b-instruct'),
+          equals('nvidia/nemotron-3-ultra-550b-a55b'),
         );
         expect(capturedPayload!['temperature'], equals(0.7));
         expect(capturedPayload!['stream'], isFalse);

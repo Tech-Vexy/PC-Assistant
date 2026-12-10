@@ -24,8 +24,14 @@ class ByokProviderSpec {
   /// Secondary environment variable also consulted for the API key.
   final String? envApiKeyAlt;
 
-  /// Model used when the caller does not specify one explicitly.
-  final String fallbackModel;
+  /// Ordered chat model fallback chain used when the caller does not specify
+  /// one explicitly. The first entry is the primary default; subsequent
+  /// entries are tried in order when a request fails.
+  final List<String> fallbackModels;
+
+  /// Optional fast/tier model used for lightweight turns. Falls back to
+  /// [fallbackModels]' first entry when unset.
+  final String? fastFallbackModel;
 
   /// Optional extra headers (e.g. OpenRouter attribution).
   final Map<String, String> extraHeaders;
@@ -36,9 +42,13 @@ class ByokProviderSpec {
     required this.baseUrl,
     required this.envApiKey,
     this.envApiKeyAlt,
-    required this.fallbackModel,
+    required this.fallbackModels,
+    this.fastFallbackModel,
     this.extraHeaders = const {},
   });
+
+  /// Primary default model (first entry of [fallbackModels]).
+  String get fallbackModel => fallbackModels.first;
 }
 
 /// Registry + helpers for OpenAI-compatible BYOK providers
@@ -52,7 +62,16 @@ class ByokProviderCatalog {
     baseUrl: 'https://integrate.api.nvidia.com/v1',
     envApiKey: 'NVIDIA_API_KEY',
     envApiKeyAlt: 'NIM_API_KEY',
-    fallbackModel: 'meta/llama-3.3-70b-instruct',
+    fallbackModels: [
+      'nvidia/nemotron-3-ultra-550b-a55b',
+      'nvidia/nemotron-3.5-super-vl-120b-a12b',
+      'moonshotai/kimi-k3.1-pro',
+      'minimaxai/minimax-m3.1-flash',
+      'mistralai/mistral-large-4-1t-a52b',
+      'z-ai/glm-5.3-flash',
+      'google/gemma-3-12b-it',
+    ],
+    fastFallbackModel: 'z-ai/glm-5.3-flash',
   );
 
   static const openRouter = ByokProviderSpec(
@@ -60,7 +79,7 @@ class ByokProviderCatalog {
     displayName: 'OpenRouter',
     baseUrl: 'https://openrouter.ai/api/v1',
     envApiKey: 'OPENROUTER_API_KEY',
-    fallbackModel: 'openai/gpt-4o-mini',
+    fallbackModels: ['openai/gpt-4o-mini'],
     extraHeaders: {'X-Title': 'Zen Device Assistant'},
   );
 
@@ -165,7 +184,8 @@ class ByokProviderCatalog {
       model: (model == null || model.isEmpty) ? spec.fallbackModel : model,
       providerId: spec.id,
       displayName: spec.displayName,
-      fastModel: spec.fallbackModel,
+      fastModel: spec.fastFallbackModel ?? spec.fallbackModel,
+      modelFallbacks: spec.fallbackModels,
       extraHeaders: spec.extraHeaders,
     );
   }

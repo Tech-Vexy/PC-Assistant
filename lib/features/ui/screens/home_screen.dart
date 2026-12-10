@@ -365,7 +365,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
       });
     } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-      _desktopDriver = DesktopDriver(onToggleVoice: _toggleConnection);
+      _desktopDriver = DesktopDriver(
+        onToggleVoice: _toggleConnection,
+        onMessage: (message) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(message)),
+          );
+        },
+      );
       await _desktopDriver!.initialize();
     }
 
@@ -1138,8 +1146,8 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Grant optional Android capabilities for hands-free '
-                      'automation and background voice.',
+                      'Enable Android services for hands-free controls and '
+                      'the Zen accessibility button.',
                       style: TextStyle(
                         fontSize: 12.5,
                         color: scheme.onSurfaceVariant,
@@ -1169,8 +1177,12 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                     _buildPermissionRow(
                       ctx,
                       icon: Icons.accessibility_new_rounded,
-                      title: 'Accessibility UI Automation',
-                      subtitle: 'Inspect layouts and operate apps hands-free',
+                      title: 'Zen Accessibility Button',
+                      subtitle: _isAccessibilityEnabled
+                          ? 'Enabled. Tap Android’s Accessibility button to '
+                              'toggle voice listening.'
+                          : 'Enable Zen in Android Accessibility settings to '
+                              'add the voice button.',
                       granted: _isAccessibilityEnabled,
                       actionLabel: 'Enable',
                       onTap: () {

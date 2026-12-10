@@ -6,6 +6,7 @@ import 'package:tray_manager/legacy.dart';
 import 'package:window_manager/window_manager.dart';
 import 'cua_driver_client.dart';
 import 'desktop_automation_service.dart';
+import 'desktop_shell_integration.dart';
 
 // Re-export types for convenience
 export 'cua_driver_client.dart' show CuaDriverClient, CuaToolResult;
@@ -16,22 +17,31 @@ export 'desktop_automation_service.dart' show MouseButton;
 /// across Windows and Linux.
 class DesktopDriver with TrayListener, WindowListener {
   final VoidCallback onToggleVoice;
+  final void Function(String message)? onMessage;
 
   HotKey? _summonHotKey;
   bool _isInitialized = false;
+  bool _trayAvailable = false;
   DesktopAutomationService? _automationService;
+  final DesktopShellIntegration _shellIntegration;
 
   DesktopDriver({
     required this.onToggleVoice,
+    this.onMessage,
     DesktopAutomationService? automationService,
-  }) : _automationService = automationService;
+    DesktopShellIntegration? shellIntegration,
+  })  : _automationService = automationService,
+        _shellIntegration = shellIntegration ?? DesktopShellIntegration();
 
   /// Creates a headless `DesktopDriver` wired to a specific [DesktopAutomationService]
   /// without initializing native Flutter tray/window plugins (for unit testing or CLI runners).
   DesktopDriver.headless({
     required DesktopAutomationService automationService,
     VoidCallback? onToggleVoice,
+    this.onMessage,
+    DesktopShellIntegration? shellIntegration,
   })  : _automationService = automationService,
+        _shellIntegration = shellIntegration ?? DesktopShellIntegration(),
         onToggleVoice = onToggleVoice ?? (() {});
 
   /// Initializes system tray, hotkeys, window listeners, and CUA Driver sidecar.
@@ -66,14 +76,24 @@ class DesktopDriver with TrayListener, WindowListener {
       },
     );
 
-    // Initialize System Tray
-    await _initSystemTray();
+    // Keep the process alive on close only when a tray icon is available.
+    _trayAvailable = await _initSystemTray();
+    if (_trayAvailable) {
+      try {
+        await windowManager.setPreventClose(true);
+      } catch (_) {
+        _trayAvailable = false;
+      }
+    }
     _isInitialized = true;
   }
 
-  Future<void> _initSystemTray() async {
+  Future<bool> _initSystemTray() async {
     try {
-      await trayManager.setToolTip('Device Assistant');
+      final iconPath = DesktopShellIntegration.bundledIconPath;
+      if (iconPath == null) return false;
+      await trayManager.setIcon(iconPath);
+      await trayManager.setToolTip('Zen Assistant');
 
       final menu = Menu(
         items: [
@@ -85,6 +105,12 @@ class DesktopDriver with TrayListener, WindowListener {
             key: 'toggle_voice',
             label: 'Toggle Voice Assistant',
           ),
+          if (Platform.isWindows || Platform.isLinux)
+            MenuItem(
+              key: 'pin_to_taskbar',
+              label:
+                  Platform.isWindows ? 'Pin to taskbar' : 'Add to app launcher',
+            ),
           MenuItem.separator(),
           MenuItem(
             key: 'exit_app',
@@ -93,8 +119,10 @@ class DesktopDriver with TrayListener, WindowListener {
         ],
       );
       await trayManager.setContextMenu(menu);
+      return true;
     } catch (_) {
       // Tray setup fallback
+      return false;
     }
   }
 
@@ -123,6 +151,11 @@ class DesktopDriver with TrayListener, WindowListener {
       case 'toggle_voice':
         onToggleVoice();
         break;
+      case 'pin_to_taskbar':
+        await windowManager.show();
+        await windowManager.focus();
+        onMessage?.call(await _shellIntegration.pinToTaskbar());
+        break;
       case 'exit_app':
         await dispose();
         exit(0);
@@ -136,13 +169,15 @@ class DesktopDriver with TrayListener, WindowListener {
 
   @override
   void onTrayIconRightMouseDown() async {
-    await trayManager.popUpContextMenu();
+    if (!Platform.isLinux) await trayManager.popUpContextMenu();
   }
 
   @override
   void onWindowClose() async {
-    // Minimize to tray instead of quitting
-    await windowManager.hide();
+    if (_trayAvailable) {
+      // Minimize to tray instead of quitting.
+      await windowManager.hide();
+    }
   }
 
   Future<void> dispose() async {
