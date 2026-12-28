@@ -335,20 +335,32 @@ class LocalBridgeDaemon {
 
   Future<HttpServer?> _bind(int port, [SecurityContext? context]) async {
     try {
-      return await HttpServer.bind(
-        InternetAddress.anyIPv4,
-        port,
-        shared: true,
-        securityContext: context,
-      );
+      return context != null
+          ? await HttpServer.bindSecure(
+              InternetAddress.anyIPv4,
+              port,
+              context,
+              shared: true,
+            )
+          : await HttpServer.bind(
+              InternetAddress.anyIPv4,
+              port,
+              shared: true,
+            );
     } catch (_) {
       try {
-        return await HttpServer.bind(
-          InternetAddress.anyIPv4,
-          0,
-          shared: true,
-          securityContext: context,
-        );
+        return context != null
+            ? await HttpServer.bindSecure(
+                InternetAddress.anyIPv4,
+                0,
+                context,
+                shared: true,
+              )
+            : await HttpServer.bind(
+                InternetAddress.anyIPv4,
+                0,
+                shared: true,
+              );
       } catch (_) {
         return null;
       }
@@ -594,7 +606,7 @@ class LocalBridgeDaemon {
 
   Future<void> _handleEventStream(HttpRequest request) async {
     final response = request.response;
-    _applyCors(response);
+    _applyCors(request, response);
     response.statusCode = HttpStatus.ok;
     response.headers.contentType = ContentType('text', 'event-stream');
     response.headers.set('Cache-Control', 'no-cache');
@@ -641,7 +653,7 @@ class LocalBridgeDaemon {
   }
 
   Future<void> _handleTestTool(HttpRequest request) async {
-    final Map<String, dynamic> body;
+    Map<String, dynamic> body;
     try {
       final raw = await utf8.decoder.bind(request).join();
       final decoded = jsonDecode(raw.isEmpty ? '{}' : raw);
@@ -771,7 +783,7 @@ class LocalBridgeDaemon {
     HttpRequest request,
     String approvalId,
   ) async {
-    final Map<String, dynamic> body;
+    Map<String, dynamic> body;
     try {
       final raw = await utf8.decoder.bind(request).join();
       final decoded = jsonDecode(raw.isEmpty ? '{}' : raw);
@@ -1035,10 +1047,10 @@ class LocalBridgeDaemon {
             ? const SecurityDecision(isBlocked: false)
             : privacyGuard.evaluateDesktopWindows(desktopWindows);
         if (decision.isBlocked) {
-          bytes = privacyGuard.generateBlackoutJpeg();
+          bytes = SensitiveAppGuard.generateBlackoutJpeg();
         }
       }
-      if (bytes == null || bytes.isEmpty) return;
+      if (bytes.isEmpty) return;
       final payload = jsonEncode({
         'type': 'screen_frame',
         'data': base64Encode(bytes),
@@ -1066,7 +1078,6 @@ class LocalBridgeDaemon {
       final socket = await RawDatagramSocket.bind(
         InternetAddress.anyIPv4,
         discoveryPort,
-        shared: true,
       );
       socket.broadcastEnabled = true;
       _discoverySocket = socket;

@@ -16,7 +16,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-/// A JSON value: null, bool, num, String, List, or Map<String, dynamic>.
+/// A JSON value: null, bool, num, String, List, or `Map<String, dynamic>`.
 typedef Json = Object?;
 
 // The lenient RFC3339 form normalizeTs accepts: an optional fraction
@@ -92,7 +92,7 @@ String _expandExponent(String s) {
   final point = dot + exp;
   String out;
   if (point <= 0) {
-    out = '0.' + '0' * (-point) + digits;
+    out = '0.${'0' * (-point)}$digits';
   } else if (point >= digits.length) {
     out = digits + '0' * (point - digits.length);
   } else {

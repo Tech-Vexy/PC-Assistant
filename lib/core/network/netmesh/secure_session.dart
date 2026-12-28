@@ -14,7 +14,6 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 
 import 'admission.dart';
-import 'canonical.dart';
 import 'envelope.dart';
 import 'identity.dart';
 import 'secure.dart';
@@ -242,7 +241,7 @@ class Session {
     final key = _sessionKey;
     if (key != null) {
       final plaintext = Uint8List.fromList(
-        utf8.encode(jsonEncode(out.payload ?? null)),
+        utf8.encode(jsonEncode(out.payload)),
       );
       final payload = sealPayload(key, plaintext, _headerOf(out));
       out = out.copyWith(payload: payload.toJson());

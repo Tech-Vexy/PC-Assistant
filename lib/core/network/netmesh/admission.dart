@@ -263,7 +263,7 @@ AdmissionError admissionError(Verdict verdict) {
 }
 
 /// Whether an envelope addressed to [to] is for [self]. An envelope
-/// with no address is accepted; <broadcast> and <router> are for
+/// with no address is accepted; `<broadcast>` and `<router>` are for
 /// everybody.
 bool addressedToUs(String to, String self) =>
     to.isEmpty || to == self || to == addressBroadcast || to == addressRouter;

@@ -83,5 +83,12 @@ WebSocketChannel connectWebSocketPinned(
       customClient: inner,
     );
   }
-  return WebSocketChannel.connect(uri, headers: headers, protocols: protocols);
+  if (headers != null && headers.isNotEmpty) {
+    return IOWebSocketChannel.connect(
+      uri,
+      headers: headers,
+      protocols: protocols,
+    );
+  }
+  return WebSocketChannel.connect(uri, protocols: protocols);
 }

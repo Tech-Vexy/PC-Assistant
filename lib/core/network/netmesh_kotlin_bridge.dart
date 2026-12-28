@@ -151,8 +151,8 @@ class NetMeshKotlinBridge {
   /// The peers the runtime currently knows (peerId/address/card info).
   static Future<List<Map<String, dynamic>>> peers() async {
     _requireAndroid();
-    final status = await status();
-    final list = status['peers'];
+    final info = await status();
+    final list = info['peers'];
     if (list is! List) return const [];
     return list
         .whereType<Map>()

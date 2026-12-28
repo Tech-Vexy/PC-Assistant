@@ -94,7 +94,7 @@ class PcRemoteSession {
       .map((m) {
         final data = m['data'];
         if (data is! String) {
-          return const PcScreenFrame(bytes: Uint8List(0), timestampMs: 0);
+          return PcScreenFrame(bytes: Uint8List(0), timestampMs: 0);
         }
         try {
           return PcScreenFrame(
@@ -102,7 +102,7 @@ class PcRemoteSession {
             timestampMs: (m['ts'] as num?)?.toInt() ?? 0,
           );
         } catch (_) {
-          return const PcScreenFrame(bytes: Uint8List(0), timestampMs: 0);
+          return PcScreenFrame(bytes: Uint8List(0), timestampMs: 0);
         }
       })
       .where((f) => f.bytes.isNotEmpty);

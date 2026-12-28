@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -193,13 +192,12 @@ void main() {
     test('synthesize streams PCM chunks aligned to 2 bytes', () async {
       // Odd-sized first chunk + even tail exercises the pending-byte carry.
       final pcm = Uint8List.fromList(List.generate(100, (i) => i % 256));
-      final client = MockClient((request) async {
+      final client = MockClient.streaming((request, bodyStream) async {
         expect(request.url.path, contains('text-to-speech/'));
         expect(request.url.queryParameters['output_format'], 'pcm_24000');
         expect(request.headers['xi-api-key'], 'el-key');
-        final body =
-            jsonDecode((request as http.Request).body)
-                as Map<String, dynamic>;
+        final raw = await bodyStream.bytesToString();
+        final body = jsonDecode(raw) as Map<String, dynamic>;
         expect(body['model_id'], 'eleven_flash_v2_5');
         // Split the body into awkward chunk sizes.
         return http.StreamedResponse(

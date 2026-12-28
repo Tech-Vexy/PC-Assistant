@@ -404,7 +404,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // required. The daemon exposes the same HTTP/SSE/UDP-discovery surface
       // that companion devices consume via PcBridgeClient.
       await _localBridgeDaemon?.stop();
-      _localBridgeDaemon = LocalBridgeDaemon(
+      final daemon = LocalBridgeDaemon(
         database: widget.database,
         authToken: daemonPairingToken,
         guard: widget.guard,
@@ -418,7 +418,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             _desktopDriver!.captureScreen(pid: pid)
         ..desktopWindowsProvider = () => _desktopDriver!.listWindows()
         ..inputHandler = _handleRemotePcInput;
-      final daemonUrl = await _localBridgeDaemon!.start();
+      _localBridgeDaemon = daemon;
+      final daemonUrl = await daemon.start();
       if (daemonUrl != null) {
         _pcBridgeClient = PcBridgeClient(
           serverUrl: daemonUrl,
@@ -993,9 +994,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
         InferenceResult? inferenceResult;
 
         void ensureStreamingBubble(String modelId) {
-          if (streamingMsg.modelUsed == null) {
-            streamingMsg.modelUsed = modelId;
-          }
+          streamingMsg.modelUsed ??= modelId;
         }
 
         await for (final ev in _dartanticAgent!.streamPrompt(
@@ -1040,13 +1039,9 @@ Invoke your declared tools natively whenever device actions, memory operations, 
               },
             );
             setState(() {
-              if (bubbleInserted) {
-                final idx = _chatMessages.indexOf(streamingMsg);
-                if (idx >= 0) {
-                  _chatMessages.insert(idx, toolCard);
-                } else {
-                  _chatMessages.add(toolCard);
-                }
+              final idx = _chatMessages.indexOf(streamingMsg);
+              if (idx >= 0) {
+                _chatMessages.insert(idx, toolCard);
               } else {
                 _chatMessages.add(toolCard);
               }

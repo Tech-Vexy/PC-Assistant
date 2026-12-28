@@ -484,7 +484,7 @@ void main() {
         }
         final result = runFn(c['fn'] as String, input);
         expect(
-          canonicalize(result as Json),
+          canonicalize(result),
           canonicalize(c['output']),
           reason: name,
         );

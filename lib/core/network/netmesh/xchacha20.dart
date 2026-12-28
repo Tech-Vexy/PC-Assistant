@@ -140,14 +140,14 @@ Uint8List poly1305(Uint8List msg, Uint8List key) {
   for (var offset = 0; offset < msg.length; offset += 16) {
     final end = offset + 16 > msg.length ? msg.length : offset + 16;
     var n = _leToBigInt(msg.sublist(offset, end));
-    n += BigInt.one << BigInt.from(8 * (end - offset));
+    n += BigInt.one << (8 * (end - offset));
     acc = ((acc + n) * r) % _p1305;
   }
 
   final tag = (acc + s) & ((BigInt.one << 128) - BigInt.one);
   final out = Uint8List(16);
   for (var i = 0; i < 16; i++) {
-    out[i] = ((tag >> BigInt.from(8 * i)) & BigInt.from(0xff)).toInt();
+    out[i] = ((tag >> (8 * i)) & BigInt.from(0xff)).toInt();
   }
   return out;
 }
@@ -183,9 +183,10 @@ Uint8List _macData(Uint8List aad, Uint8List ciphertext) {
 ({Uint8List nonce, Uint8List ciphertext}) seal(
   Uint8List key,
   Uint8List plaintext, {
-  Uint8List aad = const [],
+  Uint8List? aad,
   Uint8List? nonce,
 }) {
+  final effectiveAad = aad ?? Uint8List(0);
   if (key.length != keyLength) {
     throw ArgumentError('the key must be $keyLength bytes');
   }
@@ -209,7 +210,7 @@ Uint8List _macData(Uint8List aad, Uint8List ciphertext) {
 
   final otk = Uint8List.fromList(chacha20Block(subkey, 0, shortNonce).sublist(0, 32));
   final body = chacha20Xor(subkey, 1, shortNonce, plaintext);
-  final tag = poly1305(_macData(aad, body), otk);
+  final tag = poly1305(_macData(effectiveAad, body), otk);
 
   final ciphertext = Uint8List(body.length + tagLength);
   ciphertext.setRange(0, body.length, body);
@@ -223,8 +224,9 @@ Uint8List open(
   Uint8List key,
   Uint8List nonce,
   Uint8List ciphertext, {
-  Uint8List aad = const [],
+  Uint8List? aad,
 }) {
+  final effectiveAad = aad ?? Uint8List(0);
   if (key.length != keyLength) {
     throw ArgumentError('the key must be $keyLength bytes');
   }
@@ -243,7 +245,7 @@ Uint8List open(
   shortNonce.setRange(4, 12, nonce.sublist(16, 24));
 
   final otk = Uint8List.fromList(chacha20Block(subkey, 0, shortNonce).sublist(0, 32));
-  final expected = poly1305(_macData(aad, body), otk);
+  final expected = poly1305(_macData(effectiveAad, body), otk);
   if (!_equalBytes(expected, tag)) {
     throw StateError('the authentication tag does not match');
   }

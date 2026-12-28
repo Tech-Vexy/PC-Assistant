@@ -151,7 +151,7 @@ class ClipboardSyncHostLayer extends HostSyncLayer {
     final write = writeClipboard;
     if (read == null || write == null) return null;
     final engine = _engine ??= ClipboardSyncEngine(
-      readClipboard: () async => read() ?? '',
+      readClipboard: read,
       writeClipboard: write,
       pollInterval: pollInterval,
     );
@@ -232,7 +232,7 @@ class ClipboardSyncClientLayer extends SyncLayer {
     final write = writeClipboard;
     if (read == null || write == null) return;
     _engine = ClipboardSyncEngine(
-      readClipboard: () async => read() ?? '',
+      readClipboard: read,
       writeClipboard: write,
       pollInterval: pollInterval,
     )..onLocalChange = (text) {

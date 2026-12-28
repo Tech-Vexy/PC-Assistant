@@ -19,6 +19,7 @@
 import 'dart:async';
 
 import 'admission.dart';
+import 'dnssd.dart' show multicastPort;
 import 'envelope.dart';
 import 'identity.dart';
 import 'mdns_responder.dart';
@@ -312,7 +313,7 @@ class _ConnPool {
       _peers.putIfAbsent(peer, () => _PeerPool());
 
   Future<void> _waitFor(String peer, _PeerPool pp, int deadlineAt) {
-    final remaining = deadlineAt - Date.now().millisecondsSinceEpoch;
+    final remaining = deadlineAt - DateTime.now().millisecondsSinceEpoch;
     if (remaining <= 0) {
       return Future.error(
         StateError('mesh: no connection to $peer before the deadline'),
@@ -343,7 +344,7 @@ class _ConnPool {
 }
 
 class _PeerPool {
-  final List<_PooledConn> idle = [];
+  List<_PooledConn> idle = [];
   int live = 0;
   final List<void Function()> waiters = [];
 }

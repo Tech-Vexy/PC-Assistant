@@ -11,6 +11,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:cryptography/cryptography.dart' as cryptography show KeyPair;
 
 import 'canonical.dart';
 

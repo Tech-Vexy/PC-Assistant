@@ -5,7 +5,6 @@
 // many bytes of JSON envelope. Max envelope 16 MiB.
 
 import 'dart:convert';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'canonical.dart';

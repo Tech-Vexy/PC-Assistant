@@ -17,7 +17,7 @@ class DeepgramSttProvider extends StreamingSttProvider {
   final int sampleRate;
   final String baseUrl;
 
-  WebSocketChannel? _channel;
+  IOWebSocketChannel? _channel;
   StreamSubscription<dynamic>? _sub;
   final StreamController<SttEvent> _events =
       StreamController<SttEvent>.broadcast();

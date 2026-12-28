@@ -156,7 +156,9 @@ class Responder {
     if (_socket != null) return this;
     // Only a socket on the mDNS group needs to share its port.
     final socket = await RawDatagramSocket.bind(
-      InternetAddress(opts.host == '0.0.0.0' ? InternetAddress.anyIPv4 : InternetAddress(opts.host)),
+      opts.host == '0.0.0.0'
+          ? InternetAddress.anyIPv4
+          : InternetAddress(opts.host),
       opts.mdnsPort,
       reuseAddress: opts.multicast,
     );
@@ -182,7 +184,7 @@ class Responder {
         } catch (_) {
           // A malformed query is not fatal.
         }
-      } else if (event == RawSocketEvent.closed || event == RawSocketEvent.error) {
+      } else if (event == RawSocketEvent.closed) {
         // Keep whatever the socket can still do.
       }
     });
@@ -214,7 +216,7 @@ class Responder {
     await _sub?.cancel();
     _sub = null;
     try {
-      await socket?.close();
+      socket?.close();
     } catch (_) {
       // Already closed.
     }

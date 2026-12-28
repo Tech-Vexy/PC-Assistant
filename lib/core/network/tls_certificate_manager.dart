@@ -108,7 +108,6 @@ class TlsCertificateManager {
   }) async {
     try {
       final certPem = await File(certPath).readAsString();
-      final keyPem = await File(keyPath).readAsString();
       final fingerprint = sha256FingerprintForPem(certPem);
       if (fingerprint == null) return null;
       final context = SecurityContext()

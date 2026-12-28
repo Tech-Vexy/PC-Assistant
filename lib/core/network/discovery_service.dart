@@ -184,7 +184,7 @@ class DiscoveryService {
 
       return null;
     } finally {
-      await pinnedClient?.close();
+      pinnedClient?.close();
     }
   }
 }

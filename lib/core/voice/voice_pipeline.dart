@@ -56,12 +56,9 @@ class VoicePipeline {
   /// powers the "currently speaking" live caption.
   void Function(String text)? onSpeakChunk;
 
-  bool _muted = false;
-
   /// When true, mic audio is not forwarded to STT (capture keeps running
   /// so unmuting is instant). Barge-in is suppressed while muted.
-  bool get muted => _muted;
-  set muted(bool value) => _muted = value;
+  bool muted = false;
 
   VoicePipeline({
     required this.stt,
@@ -94,14 +91,14 @@ class VoicePipeline {
     try {
       ok = await recorder.startStreaming(
         onAudioChunk: (chunk) {
-          if (_running && !_muted) stt.addAudio(chunk);
+          if (_running && !muted) stt.addAudio(chunk);
         },
         onBargeIn: () {
-          if (_speaking && !_muted) unawaited(interruptSpeaking());
+          if (_speaking && !muted) unawaited(interruptSpeaking());
         },
         onSpeechStatusChanged: (isSpeaking, rms) {
-          onUserSpeech?.call(isSpeaking && !_muted);
-          onMicLevel?.call(_muted ? 0 : rms);
+          onUserSpeech?.call(isSpeaking && !muted);
+          onMicLevel?.call(muted ? 0 : rms);
         },
       );
     } catch (_) {

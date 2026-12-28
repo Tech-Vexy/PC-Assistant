@@ -29,7 +29,6 @@ abstract class NetStream implements ByteChannel {
   @override
   Future<void> write(Uint8List b);
 
-  @override
   Future<void> close();
 
   /// The remote peer's transport-level id (a hint, not identity).
@@ -186,11 +185,9 @@ Future<NetStream> dialTcp(
 /// A TCP listener that accepts connections and hands each a
 /// NetStream to [onConnect].
 class TcpListener {
-  TcpListener._(this._server, this._localPeerId, this._onConnect);
+  TcpListener._(this._server);
 
   final ServerSocket _server;
-  final String _localPeerId;
-  final void Function(NetStream) _onConnect;
 
   /// Binds a TCP listener. [port] 0 lets the OS pick.
   static Future<TcpListener> bind({
@@ -200,7 +197,7 @@ class TcpListener {
     required void Function(NetStream) onConnect,
   }) async {
     final server = await ServerSocket.bind(host, port);
-    final listener = TcpListener._(server, localPeerId, onConnect);
+    final listener = TcpListener._(server);
     server.listen((socket) {
       // The remote peer's transport-level id is unknown until the
       // handshake; the signed card is the real identity.

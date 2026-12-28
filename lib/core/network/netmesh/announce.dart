@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 // NetMesh — the announcement.
 //
 // Port of ts/src/peers.ts. An announcement is how an agent says what

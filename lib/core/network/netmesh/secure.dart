@@ -13,7 +13,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
-import 'package:cryptography/cryptography.dart';
+import 'package:cryptography/cryptography.dart' hide KeyPair;
 
 import 'canonical.dart';
 import 'identity.dart';

@@ -2080,7 +2080,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final scheme = Theme.of(context).colorScheme;
     return AdaptiveSection(
       icon: isCupertino
-          ? CupertinoIcons.arrow_left_arrow_right
+          ? CupertinoIcons.arrow_right_arrow_left
           : Icons.sync_alt_rounded,
       title: 'Cross-Device Sync',
       subtitle: 'Phone Link style layers over the paired-session channel',

@@ -419,10 +419,10 @@ class CloudInferenceAgent implements AgentEngine {
         }
         if (cloudRes != null) {
           journal.record(runId, 'final_result', {
-            'model': cloudRes!.modelUsed,
-            'provider': cloudRes!.providerUsed,
-            'tools_executed': cloudRes!.executedTools.length,
-            'output': cloudRes!.output,
+            'model': cloudRes.modelUsed,
+            'provider': cloudRes.providerUsed,
+            'tools_executed': cloudRes.executedTools.length,
+            'output': cloudRes.output,
           });
           journal.finishRun(runId, 'completed');
         } else {
