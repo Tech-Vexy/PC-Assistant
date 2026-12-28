@@ -138,7 +138,7 @@ class AgentPolicyEngine {
     RegExp(r'\bchmod\s+-R\s+0?777\s+/(?:\s|$)'),
     // Kill every process
     RegExp(r'\bkill(all)?\s+-9\s+-1\b'),
-    RegExp(r'\bpkill\s+-9\s+-f\s+["\']?\*'),
+    RegExp(r"""\bpkill\s+-9\s+-f\s+["']?\*"""),
   ];
 
   final Map<String, int> _rateLimits;

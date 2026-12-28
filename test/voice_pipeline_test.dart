@@ -243,32 +243,6 @@ void main() {
   });
 
   group('VoicePipeline', () {
-    /// Minimal fake STT provider — no transport, events driven by hand.
-    class FakeSttProvider implements StreamingSttProvider {
-      final _events = StreamController<SttEvent>.broadcast();
-      bool connected = false;
-
-      @override
-      Stream<SttEvent> get events => _events.stream;
-      @override
-      bool get isConnected => connected;
-      @override
-      Future<void> connect() async {
-        connected = true;
-      }
-
-      @override
-      void addAudio(Uint8List chunk) {}
-
-      void emit(SttEvent event) => _events.add(event);
-
-      @override
-      Future<void> close() async {
-        connected = false;
-        await _events.close();
-      }
-    }
-
     setUp(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(
@@ -316,4 +290,30 @@ void main() {
       await pipeline.dispose();
     });
   });
+}
+
+/// Minimal fake STT provider — no transport, events driven by hand.
+class FakeSttProvider implements StreamingSttProvider {
+  final _events = StreamController<SttEvent>.broadcast();
+  bool connected = false;
+
+  @override
+  Stream<SttEvent> get events => _events.stream;
+  @override
+  bool get isConnected => connected;
+  @override
+  Future<void> connect() async {
+    connected = true;
+  }
+
+  @override
+  void addAudio(Uint8List chunk) {}
+
+  void emit(SttEvent event) => _events.add(event);
+
+  @override
+  Future<void> close() async {
+    connected = false;
+    await _events.close();
+  }
 }
