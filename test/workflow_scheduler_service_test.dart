@@ -1,9 +1,28 @@
 import 'dart:io';
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:device_assistant/core/database/local_database.dart';
 import 'package:device_assistant/core/security/sensitive_app_guard.dart';
 import 'package:device_assistant/core/workflow/workflow_scheduler_service.dart';
 import 'package:device_assistant/features/tools/tool_dispatcher.dart';
+
+class _SlowDispatcher extends ToolDispatcher {
+  _SlowDispatcher({
+    required super.db,
+    required super.guard,
+  });
+
+  final Completer<Map<String, dynamic>> gate =
+      Completer<Map<String, dynamic>>();
+
+  @override
+  Future<Map<String, dynamic>> dispatch({
+    required String toolName,
+    required Map<String, dynamic> args,
+  }) {
+    return gate.future;
+  }
+}
 
 void main() {
   late Directory tempDir;
@@ -126,6 +145,37 @@ void main() {
       );
 
       expect(cancelRes['status'], equals('cancelled'));
+    });
+
+    test('overlapping scheduler ticks are serialized', () async {
+      db.saveWorkflow(
+        'slow_routine',
+        description: 'Slow routine',
+        steps: [
+          {'tool': 'system_status', 'args': {}},
+        ],
+      );
+      final slowDispatcher = _SlowDispatcher(db: db, guard: guard);
+      final slowScheduler = WorkflowSchedulerService(
+        database: db,
+        dispatcher: slowDispatcher,
+      );
+      slowScheduler.scheduleWorkflow(
+        workflowName: 'slow_routine',
+        intervalSeconds: 60,
+        customId: 'slow_sched',
+        firstRunDelaySeconds: 0,
+      );
+
+      final first = slowScheduler.checkAndExecuteDueWorkflows();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final overlap = await slowScheduler.checkAndExecuteDueWorkflows();
+
+      expect(overlap, isEmpty);
+      slowDispatcher.gate.complete({'status': 'completed', 'success': true});
+      final firstResult = await first;
+      expect(firstResult.length, equals(1));
+      slowScheduler.dispose();
     });
   });
 }

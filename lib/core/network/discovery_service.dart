@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 
+import 'tls_pinning.dart';
+
 /// Information about a discovered PC Assistant server on the local network.
 class DiscoveredPcServer {
   final String service;
@@ -12,6 +14,15 @@ class DiscoveredPcServer {
   final int port;
   final String ip;
   final String url;
+
+  /// SHA-256 fingerprint of the server's TLS certificate, advertised in
+  /// discovery beacons. Pass to `PcBridgeClient.serverCertFingerprint` /
+  /// `PcRemoteSession.connect(certFingerprint:)` when [url] is `https://`.
+  final String? tlsFingerprint;
+
+  /// Plaintext HTTP endpoint served alongside TLS for backward
+  /// compatibility, when advertised.
+  final String? plainUrl;
   final DateTime discoveredAt;
 
   DiscoveredPcServer({
@@ -22,19 +33,24 @@ class DiscoveredPcServer {
     required this.port,
     required this.ip,
     required this.url,
+    this.tlsFingerprint,
+    this.plainUrl,
     DateTime? discoveredAt,
   }) : discoveredAt = discoveredAt ?? DateTime.now();
 
   factory DiscoveredPcServer.fromJson(Map<String, dynamic> json) {
+    final port = (json['port'] as num?)?.toInt() ?? 3000;
+    final ip = json['ip'] as String? ?? '127.0.0.1';
     return DiscoveredPcServer(
       service: json['service'] as String? ?? 'pc-assistant',
       version: json['version'] as String? ?? '1.0.0',
       hostname: json['hostname'] as String? ?? 'PC Assistant',
       platform: json['platform'] as String? ?? 'unknown',
-      port: (json['port'] as num?)?.toInt() ?? 3000,
-      ip: json['ip'] as String? ?? '127.0.0.1',
-      url: json['url'] as String? ??
-          'http://${json['ip'] ?? '127.0.0.1'}:${json['port'] ?? 3000}',
+      port: port,
+      ip: ip,
+      url: json['url'] as String? ?? 'http://$ip:$port',
+      tlsFingerprint: json['tls_fingerprint'] as String?,
+      plainUrl: json['plain_url'] as String?,
     );
   }
 
@@ -46,6 +62,8 @@ class DiscoveredPcServer {
         'port': port,
         'ip': ip,
         'url': url,
+        if (tlsFingerprint != null) 'tls_fingerprint': tlsFingerprint,
+        if (plainUrl != null) 'plain_url': plainUrl,
         'discoveredAt': discoveredAt.toIso8601String(),
       };
 }
@@ -112,47 +130,61 @@ class DiscoveryService {
     return discoveredMap.values.toList();
   }
 
-  /// Verifies if a given HTTP URL is an active PC Assistant server by querying /api/discovery or /health.
-  Future<DiscoveredPcServer?> probeServer(String baseUrl) async {
+  /// Verifies if a given HTTP(S) URL is an active PC Assistant server by
+  /// querying /api/discovery or /health.
+  ///
+  /// [certFingerprint] is the server's advertised `tls_fingerprint`, needed
+  /// to probe `https://` endpoints that serve a self-signed certificate.
+  Future<DiscoveredPcServer?> probeServer(
+    String baseUrl, {
+    String? certFingerprint,
+  }) async {
     final cleanUrl = baseUrl.replaceAll(RegExp(r'/+$'), '');
+    final pinnedClient = createPinnedHttpClient(certFingerprint);
+    final probeClient = pinnedClient ?? _httpClient;
     try {
-      // Try /api/discovery first
-      final discRes = await _httpClient
-          .get(
-            Uri.parse('$cleanUrl/api/discovery'),
-          )
-          .timeout(const Duration(seconds: 3));
+      try {
+        // Try /api/discovery first
+        final discRes = await probeClient
+            .get(
+              Uri.parse('$cleanUrl/api/discovery'),
+            )
+            .timeout(const Duration(seconds: 3));
 
-      if (discRes.statusCode == 200) {
-        final json = jsonDecode(discRes.body) as Map<String, dynamic>;
-        if (json['service'] == 'pc-assistant') {
-          return DiscoveredPcServer.fromJson(json);
+        if (discRes.statusCode == 200) {
+          final json = jsonDecode(discRes.body) as Map<String, dynamic>;
+          if (json['service'] == 'pc-assistant') {
+            return DiscoveredPcServer.fromJson(json);
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
 
-    // Fallback: try /health
-    try {
-      final healthRes = await _httpClient
-          .get(
-            Uri.parse('$cleanUrl/health'),
-          )
-          .timeout(const Duration(seconds: 3));
+      // Fallback: try /health
+      try {
+        final healthRes = await probeClient
+            .get(
+              Uri.parse('$cleanUrl/health'),
+            )
+            .timeout(const Duration(seconds: 3));
 
-      if (healthRes.statusCode == 200) {
-        final parsedUri = Uri.parse(cleanUrl);
-        return DiscoveredPcServer(
-          service: 'pc-assistant',
-          version: '1.0.0',
-          hostname: parsedUri.host,
-          platform: 'desktop',
-          port: parsedUri.port > 0 ? parsedUri.port : 3000,
-          ip: parsedUri.host,
-          url: cleanUrl,
-        );
-      }
-    } catch (_) {}
+        if (healthRes.statusCode == 200) {
+          final parsedUri = Uri.parse(cleanUrl);
+          return DiscoveredPcServer(
+            service: 'pc-assistant',
+            version: '1.0.0',
+            hostname: parsedUri.host,
+            platform: 'desktop',
+            port: parsedUri.port > 0 ? parsedUri.port : 3000,
+            ip: parsedUri.host,
+            url: cleanUrl,
+            tlsFingerprint: certFingerprint,
+          );
+        }
+      } catch (_) {}
 
-    return null;
+      return null;
+    } finally {
+      await pinnedClient?.close();
+    }
   }
 }

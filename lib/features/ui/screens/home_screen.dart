@@ -8,7 +8,6 @@ import '../../../core/agent/agent_thought_bus.dart';
 import '../../../core/agent/dartantic_agent.dart';
 import '../../../core/audio/audio_playback_service.dart';
 import '../../../core/audio/audio_recording_service.dart';
-import '../../../core/audio/self_echo_guard.dart';
 import '../../../core/database/local_database.dart';
 import '../../../core/device_context/device_context_engine.dart';
 import '../../../core/intent/intent_compiler.dart';
@@ -18,22 +17,35 @@ import '../../../core/memory/memory_vector.dart';
 import '../../../core/network/byok_provider_catalog.dart';
 import '../../../core/network/cloud_inference_agent.dart';
 import '../../../core/network/llm_client.dart';
+import '../../../core/network/local_bridge_daemon.dart';
+import '../../../core/network/netmesh_kotlin_bridge.dart';
+import '../../../core/network/netmesh_node.dart';
+import '../../../core/network/network_adapter.dart';
 import '../../../core/network/pc_bridge_client.dart';
 import '../../../core/security/key_vault.dart';
 import '../../../core/security/sensitive_app_guard.dart';
+import '../../../core/sync/layers/clipboard_sync_layer.dart';
+import '../../../core/sync/layers/file_sync_layer.dart';
+import '../../../core/sync/layers/memory_sync_layer.dart';
+import '../../../core/sync/layers/notification_sync_layer.dart';
+import '../../../core/sync/sync_session.dart';
 import '../../../platform/android/android_bridge.dart';
 import '../../../platform/desktop/desktop_driver.dart';
 import '../../tools/tool_definition.dart';
 import '../../tools/tool_dispatcher.dart';
 import '../../../core/video/camera_streaming_service.dart';
+import '../../../core/voice/voice_session_controller.dart';
 import '../../../core/workflow/workflow_scheduler_service.dart';
+import '../../voice/voice_session_manager.dart';
 import '../theme/zen_theme.dart';
 import '../widgets/adaptive_components.dart';
 import '../widgets/animated_glass_orb.dart';
 import '../widgets/glass_container.dart';
+import '../widgets/markdown_text.dart';
 import 'chat_tab.dart';
 import 'security_shield_tab.dart';
 import 'settings_screen.dart';
+import 'voice_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final KeyVault keyVault;
@@ -53,8 +65,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final AudioRecordingService _audioRecorder = AudioRecordingService();
-  final SelfEchoGuard _selfEchoGuard = SelfEchoGuard();
-  DateTime? _lastAudioChunkAt;
+  late final VoiceSessionManager _voice;
   AudioPlaybackService? _audioPlayback;
 
   LlmClient? _llmClient;
@@ -63,13 +74,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   AndroidBridge? _androidBridge;
   DesktopDriver? _desktopDriver;
   PcBridgeClient? _pcBridgeClient;
+  LocalBridgeDaemon? _localBridgeDaemon;
+  NetMeshNode? _netMeshNode;
+  SyncSession? _syncSession;
 
-  bool _isConnecting = false;
-  bool _isConnected = false;
-  bool _isLocalSttActive = false;
   bool _isThinking = false;
-  bool _isWaitingForMicPermission = false;
-  bool _isUserSpeaking = false;
   Timer? _playbackEndTimer;
   String? _activePackage;
   bool _isAccessibilityEnabled = false;
@@ -80,8 +89,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   StreamSubscription? _activePackageSub;
   StreamSubscription? _shieldAlertSub;
   StreamSubscription? _trayActionSub;
-  StreamSubscription? _hotwordSub;
-  StreamSubscription? _micPermSub;
 
   List<Map<String, dynamic>> _pendingPcApprovals = [];
   Timer? _approvalPollTimer;
@@ -96,12 +103,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _isCameraStreaming = false;
   StreamSubscription? _cameraStreamSub;
 
-  String _currentVoiceTranscript = '';
-  bool _isTtsSpeaking = false;
   final TextEditingController _textController = TextEditingController();
+  final ScrollController _chatScrollController = ScrollController();
+  int _lastChatCount = 0;
+  int _chatUnseenCount = 0;
 
-  StreamSubscription? _partialTranscriptSub;
-  StreamSubscription? _ttsSub;
   StreamSubscription? _thoughtStreamSub;
   StreamSubscription? _spokenBeatSub;
   Timer? _thoughtClearTimer;
@@ -120,6 +126,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.initState();
     _memoryRecall = MemoryRecallEngine(widget.database);
     _ensureSession();
+    // Voice session owner — shared with VoiceScreen. The agent brain stays
+    // here: finalized utterances are dispatched as queries, replies go back
+    // through _speakResponse → _voice.speak.
+    _voice = VoiceSessionManager(
+      keyVault: widget.keyVault,
+      recorder: _audioRecorder,
+      playbackResolver: () => _audioPlayback,
+      onUtterance: (text) {
+        if (!mounted) return;
+        _processAssistantQuery(text);
+      },
+      onError: (message) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message)),
+        );
+      },
+      onSessionActiveChanged: (active) {
+        final bridge = _androidBridge;
+        if (Platform.isAndroid && bridge != null) {
+          bridge.updateTrayStatus(isActive: active);
+        }
+        if (!active && mounted) {
+          // Match the old disconnect behavior — don't leave a stale
+          // "Thinking" shimmer after the session ends.
+          setState(() => _isThinking = false);
+        }
+      },
+    );
+    _voice.addListener(_onVoiceChanged);
     WidgetsBinding.instance.addObserver(this);
     _cameraStreaming = CameraStreamingService(guard: widget.guard);
     _cameraStreamSub = _cameraStreaming.streamingStateStream.listen((active) {
@@ -132,6 +168,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     _initClients();
   }
+
+  void _onVoiceChanged() {
+    if (mounted) setState(() {});
+  }
+
+  // --- Voice state delegates (owned by VoiceSessionManager) ---
+  bool get _isConnecting => _voice.toggling;
+  bool get _isConnected => _voice.isActive;
+  bool get _isLocalSttActive => _voice.isActive;
+  bool get _isUserSpeaking => _voice.userSpeaking;
+  String get _currentVoiceTranscript => _voice.liveTranscript;
+  bool get _isCloudVoice => _voice.isCloud;
+
+  /// Agent thinking OR voice-pipeline thinking (utterance dispatched,
+  /// waiting for the first stream event).
+  bool get _isAnyThinking => _isThinking || _voice.isThinking;
 
   void _onAgentThoughtEvent(AgentThoughtEvent event) {
     if (!mounted) return;
@@ -182,7 +234,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final beat = event.spokenBeat;
     if (beat == null || beat.trim().isEmpty) return;
 
-    _androidBridge?.speakText(beat);
+    unawaited(_speakResponse(beat));
   }
 
   Future<void> _toggleVoiceThoughts() async {
@@ -232,10 +284,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final relayUrl = await widget.keyVault.getPcRelayUrl();
     final signingSecret =
         await widget.keyVault.getOrCreatePcBridgeSigningSecret();
+    final daemonPairingToken =
+        await widget.keyVault.getOrCreateDaemonPairingToken();
     _pcBridgeClient = PcBridgeClient(
       serverUrl: pcUrl,
       relayWebSocketUrl: relayUrl,
       signingSecret: signingSecret,
+      authToken: await widget.keyVault.getPcBridgeAuthToken(),
+      serverCertFingerprint:
+          await widget.keyVault.getPcServerCertFingerprint(),
       guard: widget.guard,
     );
     _startPcApprovalMonitoring();
@@ -243,6 +300,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Platform Driver setup
     if (Platform.isAndroid) {
       _androidBridge = AndroidBridge();
+      _voice.bindAndroidBridge(_androidBridge!);
       _isAccessibilityEnabled = await _androidBridge!.isAccessibilityEnabled();
       _isBatteryOptimizationIgnored =
           await _androidBridge!.isBatteryOptimizationIgnored();
@@ -316,54 +374,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 .addPostFrameCallback((_) => _toggleConnection());
           }
         } else if (action == 'exit') {
+          unawaited(_voice.stop());
           _audioRecorder.stopStreaming();
-          if (_isLocalSttActive &&
-              Platform.isAndroid &&
-              _androidBridge != null) {
-            _androidBridge!.stopHotwordListening();
-            if (mounted) setState(() => _isLocalSttActive = false);
-          }
         }
       });
 
       // Microphone stays dormant on app launch. Voice only activates on explicit user touch (orb tap).
+      // Voice streams (hotword, partials, TTS state, mic permission) are
+      // owned by VoiceSessionManager via bindAndroidBridge above.
+
       // Initialize telephony service
       await _androidBridge!.initializeTelephony();
-      _hotwordSub?.cancel();
-      _hotwordSub =
-          _androidBridge!.hotwordStream.listen(_handleHotwordDetected);
 
-      _micPermSub?.cancel();
-      _micPermSub =
-          _androidBridge!.microphonePermissionStream.listen((granted) {
-        if (granted && mounted) {
-          // If the user tapped the orb and was waiting for mic permission, proceed to connect now.
-          if (_isWaitingForMicPermission) {
-            _isWaitingForMicPermission = false;
-            _toggleConnection();
-          } else if (_isLocalSttActive) {
-            _androidBridge!.startHotwordListening(hotwords: ['*']);
-          }
-        }
-      });
-      _partialTranscriptSub?.cancel();
-      _partialTranscriptSub =
-          _androidBridge!.partialTranscriptStream.listen((partial) {
-        if (mounted && _isLocalSttActive) {
-          setState(() {
-            _currentVoiceTranscript = partial;
-          });
-        }
-      });
-
-      _ttsSub?.cancel();
-      _ttsSub = _androidBridge!.isSpeakingStream.listen((speaking) {
-        if (mounted) {
-          setState(() {
-            _isTtsSpeaking = speaking;
-          });
-        }
-      });
+      // Phone Link style sync session to the configured PC host.
+      unawaited(_initSyncSession(pcUrl));
     } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
       _desktopDriver = DesktopDriver(
         onToggleVoice: _toggleConnection,
@@ -375,6 +399,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         },
       );
       await _desktopDriver!.initialize();
+
+      // Desktop builds host the PC bridge in-process: no external server
+      // required. The daemon exposes the same HTTP/SSE/UDP-discovery surface
+      // that companion devices consume via PcBridgeClient.
+      await _localBridgeDaemon?.stop();
+      _localBridgeDaemon = LocalBridgeDaemon(
+        database: widget.database,
+        authToken: daemonPairingToken,
+        guard: widget.guard,
+        keyVault: widget.keyVault,
+      )
+        ..clipboardReader = () async =>
+            (await Clipboard.getData(Clipboard.kTextPlain))?.text
+        ..clipboardWriter = (text) =>
+            Clipboard.setData(ClipboardData(text: text))
+        ..screenFrameProvider = ({int? pid}) =>
+            _desktopDriver!.captureScreen(pid: pid)
+        ..desktopWindowsProvider = () => _desktopDriver!.listWindows()
+        ..inputHandler = _handleRemotePcInput;
+      final daemonUrl = await _localBridgeDaemon!.start();
+      if (daemonUrl != null) {
+        _pcBridgeClient = PcBridgeClient(
+          serverUrl: daemonUrl,
+          relayWebSocketUrl: relayUrl,
+          signingSecret: signingSecret,
+          authToken: daemonPairingToken,
+          serverCertFingerprint: _localBridgeDaemon!.tlsFingerprint,
+          guard: widget.guard,
+        );
+      }
     }
 
     _audioPlayback = AudioPlaybackService(androidBridge: _androidBridge);
@@ -420,12 +474,61 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       llmClient: _llmClient,
       androidBridge: _androidBridge,
       pcBridgeClient: _pcBridgeClient,
+      netMeshDelegate: _netMeshDelegate,
       desktopDriver: _desktopDriver,
       keyVault: widget.keyVault,
       activePackageName: _activePackage,
       deviceContextEngine: _deviceContextEngine,
       intentCompiler: _intentCompiler,
     );
+
+    _localBridgeDaemon?.toolExecutor = (toolName, args) =>
+        _dispatcher!.dispatch(toolName: toolName, args: args);
+
+    // Desktop NetMesh node: serves inbound SKILL_REQUESTs through the
+    // dispatcher and exposes outbound calls via NetMeshNetworkAdapter.
+    // (Android uses the Kotlin SDK inside the foreground service.)
+    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+      await _netMeshNode?.stop();
+      _netMeshNode = NetMeshNode(
+        keyVault: widget.keyVault,
+        displayName: 'device-assistant',
+        executor: (tool, args) =>
+            _dispatcher!.dispatch(toolName: tool, args: args),
+      );
+      try {
+        await _netMeshNode!.start();
+      } catch (_) {
+        // Mesh is best-effort: the bridge daemon remains the fallback.
+      }
+    }
+
+    // NetMesh inbound skill requests (Kotlin SDK server in the
+    // foreground service) route to the same dispatcher, so a paired
+    // peer can drive this device's capabilities remotely.
+    if (Platform.isAndroid) {
+      NetMeshKotlinBridge.init();
+      NetMeshKotlinBridge.skillHandler = (request) async {
+        final paramsRaw = request['params'];
+        Map<String, dynamic> params = <String, dynamic>{};
+        if (paramsRaw is String && paramsRaw.isNotEmpty) {
+          try {
+            final decoded = jsonDecode(paramsRaw);
+            if (decoded is Map) {
+              params = Map<String, dynamic>.from(decoded);
+            }
+          } catch (_) {}
+        }
+        final dispatcher = _dispatcher;
+        if (dispatcher == null) {
+          return {'status': 'error', 'error': 'dispatcher not ready'};
+        }
+        return dispatcher.dispatch(
+          toolName: request['skill']?.toString() ?? '',
+          args: params,
+        );
+      };
+    }
 
     await _configureAgent();
 
@@ -445,6 +548,220 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _workflowScheduler!.start();
   }
 
+  /// Opens the Phone Link style sync session to the configured PC host.
+  /// Runs on Android (the companion role); desktop builds act as the host
+  /// via [LocalBridgeDaemon.syncHost]. Failures are non-fatal — the bridge
+  /// client remains the fallback channel.
+  Future<void> _initSyncSession(String pcUrl) async {
+    try {
+      final token = await widget.keyVault.getPcBridgeAuthToken();
+      final fingerprint =
+          await widget.keyVault.getPcServerCertFingerprint();
+      final bridge = _androidBridge;
+      final notifSource = bridge?.notificationPostedStream.map((raw) {
+        final pkg = raw['packageName']?.toString() ?? '';
+        final title = raw['title']?.toString() ?? '';
+        final text = raw['text']?.toString() ?? '';
+        final scrubbed = widget.guard.scrubNotification(
+          packageName: pkg,
+          title: title,
+          text: text,
+        );
+        if (scrubbed == null) return <String, dynamic>{};
+        return {
+          'packageName': scrubbed['packageName'],
+          'title': scrubbed['title'],
+          'text': scrubbed['text'],
+        };
+      });
+      final session = await SyncSession.connect(
+        pcUrl,
+        authToken: token,
+        certFingerprint: fingerprint,
+        clientName: 'android',
+        layers: [
+          MemorySyncClientLayer(
+            database: widget.database,
+            keyVault: widget.keyVault,
+          ),
+          NotificationSyncClientLayer(
+            keyVault: widget.keyVault,
+            archive: widget.database,
+            notificationSource: notifSource,
+          ),
+          ClipboardSyncClientLayer(
+            keyVault: widget.keyVault,
+            readClipboard: () async =>
+                (await Clipboard.getData(Clipboard.kTextPlain))?.text,
+            writeClipboard: (text) =>
+                Clipboard.setData(ClipboardData(text: text)),
+          ),
+          FileSyncClientLayer(keyVault: widget.keyVault),
+        ],
+      );
+      await session.start();
+      _syncSession = session;
+    } catch (_) {
+      _syncSession = null;
+    }
+  }
+
+  /// Restarts the desktop NetMesh node (Settings "Restart" control).
+  /// The Ed25519 seed is persisted, so the peer id survives the restart.
+  Future<void> _restartNetMeshNode() async {
+    await _netMeshNode?.stop();
+    _netMeshNode = NetMeshNode(
+      keyVault: widget.keyVault,
+      displayName: 'device-assistant',
+      executor: (tool, args) =>
+          _dispatcher!.dispatch(toolName: tool, args: args),
+    );
+    try {
+      await _netMeshNode!.start();
+    } catch (_) {
+      // Mesh is best-effort: the bridge daemon remains the fallback.
+    }
+  }
+
+  /// NetMesh transport for `delegate_to_pc`: routes the tool call to the
+  /// first known mesh peer over the encrypted session. Returns `null`
+  /// when no peer is known or the call fails at the transport level, so
+  /// `ToolDispatcher` falls back to the HTTP/WS bridge.
+  Future<Map<String, dynamic>?> _netMeshDelegate(
+    String tool,
+    Map<String, dynamic> args,
+  ) async {
+    try {
+      if (Platform.isAndroid) {
+        if (!NetMeshKotlinBridge.isSupported) return null;
+        final peers = await NetMeshKotlinBridge.peers();
+        if (peers.isEmpty) return null;
+        final peerId = peers.first['peerId']?.toString() ?? '';
+        if (peerId.isEmpty) return null;
+        return await NetMeshKotlinBridge.callSkill(
+          peerId,
+          tool,
+          params: args,
+        );
+      }
+      final node = _netMeshNode;
+      if (node == null || !node.isRunning) return null;
+      final devices = await node.adapter.discoverDevices();
+      if (devices.isEmpty) return null;
+      final result = await node.adapter.executeRemote(
+        devices.first.id,
+        RemoteCommand(tool: tool, args: args),
+      );
+      return result.data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Handles remote input actions arriving over the local bridge daemon's
+  /// `/ws/session` WebSocket channel (Link-to-Windows style control).
+  Future<bool> _handleRemotePcInput(
+    String action,
+    Map<String, dynamic> args,
+  ) async {
+    final driver = _desktopDriver;
+    if (driver == null) return false;
+    double? d(String k) => (args[k] as num?)?.toDouble();
+    int? i(String k) => (args[k] as num?)?.toInt();
+    final pid = i('pid');
+    final windowId = args['window_id'] ?? args['windowId'];
+    final token = args['element_token'] as String?;
+    final modifier = args['modifier'] as String?;
+    try {
+      switch (action) {
+        case 'click':
+        case 'left_click':
+          return await driver.clickMouse(
+            x: d('x'),
+            y: d('y'),
+            pid: pid,
+            windowId: windowId,
+            elementToken: token,
+            modifier: modifier,
+          );
+        case 'right_click':
+          return await driver.clickMouse(
+            button: MouseButton.right,
+            x: d('x'),
+            y: d('y'),
+            pid: pid,
+            windowId: windowId,
+            elementToken: token,
+            modifier: modifier,
+          );
+        case 'double_click':
+          return await driver.doubleClick(
+            x: d('x'),
+            y: d('y'),
+            pid: pid,
+            windowId: windowId,
+            elementToken: token,
+          );
+        case 'move':
+          final x = d('x');
+          final y = d('y');
+          if (x == null || y == null) return false;
+          return await driver.moveMouse(x, y, pid: pid, windowId: windowId);
+        case 'type':
+          final text = args['text']?.toString() ?? '';
+          if (text.isEmpty) return false;
+          return await driver.typeText(
+            text,
+            elementToken: token,
+            pid: pid,
+            windowId: windowId,
+          );
+        case 'scroll':
+          return await driver.scrollMouse(
+            deltaX: i('delta_x') ?? i('dx') ?? 0,
+            deltaY: i('delta_y') ?? i('dy') ?? 0,
+            x: d('x'),
+            y: d('y'),
+            pid: pid,
+            windowId: windowId,
+          );
+        case 'key':
+          final key = args['key']?.toString() ?? '';
+          if (key.isEmpty) return false;
+          return await driver.pressKey(
+            key,
+            modifier: modifier,
+            pid: pid,
+            windowId: windowId,
+          );
+        case 'hotkey':
+          final keys = args['keys']?.toString() ?? '';
+          if (keys.isEmpty) return false;
+          return await driver.hotkey(keys, pid: pid, windowId: windowId);
+        case 'drag':
+          final sx = d('start_x');
+          final sy = d('start_y');
+          final ex = d('end_x');
+          final ey = d('end_y');
+          if (sx == null || sy == null || ex == null || ey == null) {
+            return false;
+          }
+          return await driver.dragMouse(
+            startX: sx,
+            startY: sy,
+            endX: ex,
+            endY: ey,
+            pid: pid,
+            windowId: windowId,
+          );
+        default:
+          return false;
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Resolves the active cloud provider (NVIDIA NIM by default) and rebuilds
   /// the [CloudInferenceAgent] bound to it.
   Future<void> _configureAgent() async {
@@ -459,19 +776,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _dispatcher!.setDartanticAgent(_dartanticAgent!);
   }
 
-  /// True briefly after the last Live audio chunk while the speaker is audible.
-  bool get _isAssistantAudioAudible =>
-      _lastAudioChunkAt != null &&
-      DateTime.now().difference(_lastAudioChunkAt!) <
-          const Duration(milliseconds: 900);
-
-  bool get _isSpeaking => _isTtsSpeaking || _isAssistantAudioAudible;
+  /// True while any voice path is producing assistant speech.
+  bool get _isSpeaking => _voice.isAssistantSpeaking;
 
   Color _statusColorFor(bool isDark) {
     if (_isConnecting) {
       return isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
     }
-    if (_isThinking) {
+    if (_isAnyThinking) {
       return isDark ? const Color(0xFFC084FC) : const Color(0xFF7C3AED);
     }
     if (_isSpeaking) {
@@ -491,7 +803,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   String get _statusLabel {
     if (_isConnecting) return 'Connecting';
-    if (_isThinking) return 'Thinking';
+    if (_isAnyThinking) return 'Thinking';
     if (_isSpeaking) return 'Speaking';
     if (_isUserSpeaking) return 'Listening';
     if (_isConnected) return 'Live';
@@ -501,109 +813,55 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   String get _heroStatusText {
     if (_isConnecting) return 'Connecting...';
-    if (_isThinking) return 'Thinking...';
+    if (_isAnyThinking) {
+      return _pendingQueries.isNotEmpty
+          ? 'Thinking... (+${_pendingQueries.length} queued)'
+          : 'Thinking...';
+    }
     if (_isSpeaking) return 'Speaking...';
     if (_isUserSpeaking) return 'Listening to you...';
-    if (_isConnected) return 'Live & listening';
-    if (_isLocalSttActive) return 'Listening on device';
+    if (_isConnected) {
+      return _isCloudVoice ? 'Live cloud session' : 'Live & listening';
+    }
+    if (_isLocalSttActive) {
+      return _isCloudVoice ? 'Listening (cloud voice)' : 'Listening on device';
+    }
     return 'Tap the orb to speak';
   }
 
-  void _handleHotwordDetected(Map<String, String?> data) {
-    final hotword = data['hotword'] ?? 'hey assistant';
-    final command = data['command'] ?? '';
+  /// Speaks a reply through the best available voice path — delegated to
+  /// [VoiceSessionManager] (cloud pipeline → standalone cloud TTS → device).
+  Future<void> _speakResponse(String text) => _voice.speak(text);
 
-    final heard = hotword == 'stt' ? command : '$hotword $command'.trim();
-    if (_selfEchoGuard.isLikelyEcho(heard) || _isAssistantAudioAudible) {
+  /// Orb tap: while the assistant is speaking, interrupt the reply
+  /// (barge-in); otherwise toggle the voice session.
+  void _toggleConnection() {
+    final voice = _voice;
+    if (voice.isCloud &&
+        voice.sessionState == VoiceSessionState.speaking) {
+      unawaited(voice.interruptSpeaking());
       return;
     }
-
-    if (mounted) {
-      setState(() {
-        _currentVoiceTranscript = command.isNotEmpty ? command : 'Listening...';
-      });
-    }
-
-    if (command.isNotEmpty) {
-      if (Platform.isAndroid && _androidBridge != null) {
-        _androidBridge!.stopHotwordListening();
-      }
-      if (mounted) {
-        setState(() => _isLocalSttActive = false);
-      }
-      _processAssistantQuery(command);
-      return;
-    }
-
-    if (Platform.isAndroid && _androidBridge != null && _isLocalSttActive) {
-      _androidBridge!.startHotwordListening(hotwords: ['*']);
-    }
+    unawaited(voice.toggle());
   }
 
-  void _toggleConnection() async {
-    if (_isConnecting) return;
-
-    setState(() => _isConnecting = true);
-
-    try {
-      if (_isLocalSttActive) {
-        await _audioRecorder.stopStreaming();
-        if (Platform.isAndroid && _androidBridge != null) {
-          await _androidBridge!.stopHotwordListening();
-          await _androidBridge!.updateTrayStatus(isActive: false);
-        }
-        if (mounted) {
-          setState(() {
-            _isConnected = false;
-            _isLocalSttActive = false;
-            _isUserSpeaking = false;
-            _isThinking = false;
-            _currentVoiceTranscript = '';
-          });
-        }
-        return;
-      }
-
-      if (Platform.isAndroid && _androidBridge != null) {
-        final hasMic = await _androidBridge!.isMicrophonePermissionGranted();
-        if (!hasMic) {
-          _isWaitingForMicPermission = true;
-          await _androidBridge!.requestMicrophonePermission();
-          return;
-        }
-
-        // Device STT loop: SpeechRecognizer free-form mode feeds finalized
-        // utterances into _processAssistantQuery; replies go out via TTS.
-        final ok = await _androidBridge!.startHotwordListening(hotwords: ['*']);
-        if (mounted) {
-          setState(() {
-            _isLocalSttActive = ok;
-            _isConnected = ok;
-            _isUserSpeaking = false;
-            _isThinking = false;
-          });
-          _androidBridge?.updateTrayStatus(isActive: ok);
-        }
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Voice listening is available on Android. Type a message below to chat.',
-              ),
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Connection error: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isConnecting = false);
+  /// Opens the immersive full-page voice mode. Auto-starts a session when
+  /// none is active so the screen opens ready to talk.
+  void _openVoice() {
+    if (!_voice.isActive && !_voice.toggling) {
+      unawaited(_voice.toggle());
     }
+    final isCupertino = ZenAdaptive.isCupertino(context);
+    unawaited(Navigator.push(
+      context,
+      isCupertino
+          ? CupertinoPageRoute<void>(
+              builder: (_) => VoiceScreen(voice: _voice),
+            )
+          : MaterialPageRoute<void>(
+              builder: (_) => VoiceScreen(voice: _voice),
+            ),
+    ));
   }
 
   void _ensureSession() {
@@ -624,7 +882,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return 'done';
   }
 
+  /// Serializes assistant queries: voice utterances, typed input, and
+  /// starter prompts funnel through a FIFO queue so a barge-in or fast
+  /// send can't launch concurrent agent runs that interleave chat bubbles.
+  final List<String> _pendingQueries = [];
+  bool _isDrainingQueries = false;
+
   Future<void> _processAssistantQuery(String userQuery) async {
+    final clean = userQuery.trim();
+    if (clean.isEmpty || _dispatcher == null) return;
+    _pendingQueries.add(clean);
+    if (_isDrainingQueries) return;
+    _isDrainingQueries = true;
+    try {
+      while (_pendingQueries.isNotEmpty) {
+        await _runAssistantQuery(_pendingQueries.removeAt(0));
+      }
+    } finally {
+      _isDrainingQueries = false;
+    }
+  }
+
+  Future<void> _runAssistantQuery(String userQuery) async {
     if (_dispatcher == null) return;
 
     final clean = userQuery.trim();
@@ -705,15 +984,17 @@ Invoke your declared tools natively whenever device actions, memory operations, 
           isStreamingThinking: true,
           timestamp: DateTime.now(),
         );
-        var bubbleInserted = false;
+        // Insert the bubble immediately so the chat acknowledges the turn
+        // during inference latency instead of sitting blank until the
+        // first stream event arrives.
+        var bubbleInserted = true;
+        setState(() => _chatMessages.add(streamingMsg));
         var toolSeq = 0;
         InferenceResult? inferenceResult;
 
         void ensureStreamingBubble(String modelId) {
-          streamingMsg.modelUsed ??= modelId;
-          if (!bubbleInserted && mounted) {
-            bubbleInserted = true;
-            setState(() => _chatMessages.add(streamingMsg));
+          if (streamingMsg.modelUsed == null) {
+            streamingMsg.modelUsed = modelId;
           }
         }
 
@@ -795,6 +1076,12 @@ Invoke your declared tools natively whenever device actions, memory operations, 
           }
         }
 
+        // Stream closed — stop the thinking shimmer even if no
+        // finalResult event arrived.
+        if (mounted) {
+          setState(() => streamingMsg.isStreamingThinking = false);
+        }
+
         if (inferenceResult != null) {
           toolsAlreadyDispatched = toolsAlreadyDispatched ||
               inferenceResult.executedTools.isNotEmpty;
@@ -824,6 +1111,12 @@ Invoke your declared tools natively whenever device actions, memory operations, 
         }
 
         if (bubbleInserted) {
+          // Drop the placeholder bubble if the turn produced no content.
+          if (streamingMsg.text.isEmpty &&
+              (streamingMsg.thinking?.isEmpty ?? true) &&
+              mounted) {
+            setState(() => _chatMessages.remove(streamingMsg));
+          }
           // Check explicit JSON tool call fallback when tools weren't invoked
           // directly by Dartantic's tool runner.
           if (!toolsAlreadyDispatched &&
@@ -849,12 +1142,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
             } catch (_) {}
           }
 
-          if (Platform.isAndroid &&
-              _androidBridge != null &&
-              response.isNotEmpty &&
-              !response.startsWith('Error:')) {
-            _androidBridge!.speakText(response);
-          }
+          unawaited(_speakResponse(response));
 
           if (_currentSessionId != null && response.isNotEmpty) {
             widget.database.addConversationMessage(
@@ -870,7 +1158,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
         }
       } else {
         response =
-            'Please configure an NVIDIA NIM API key in Settings → Configure models.';
+            'Please configure a cloud provider API key in Settings → Configure models.';
       }
 
       // Check if response is an explicit JSON tool call (when not already run
@@ -913,12 +1201,8 @@ Invoke your declared tools natively whenever device actions, memory operations, 
       });
 
       // If response was triggered from background (e.g. quick tile, accessibility button, or wake word),
-      // speak the reply via on-device TTS so the user hears it without looking at the screen.
-      if (Platform.isAndroid &&
-          _androidBridge != null &&
-          !response.startsWith('Error:')) {
-        _androidBridge!.speakText(response);
-      }
+      // speak the reply so the user hears it without looking at the screen.
+      unawaited(_speakResponse(response));
 
       if (_currentSessionId != null) {
         widget.database.addConversationMessage(
@@ -933,6 +1217,11 @@ Invoke your declared tools natively whenever device actions, memory operations, 
     } catch (e) {
       if (mounted) {
         setState(() {
+          // Remove empty thinking placeholders left by interrupted turns.
+          _chatMessages.removeWhere((m) =>
+              m.isStreamingThinking &&
+              m.text.isEmpty &&
+              (m.thinking?.isEmpty ?? true));
           _chatMessages.add(ChatMessage(
             id: DateTime.now().millisecondsSinceEpoch.toString(),
             isUser: false,
@@ -942,6 +1231,10 @@ Invoke your declared tools natively whenever device actions, memory operations, 
         });
       }
     } finally {
+      // Release the voice turn if the reply never reached speak() (error,
+      // empty response, tool-call JSON) — otherwise the session parks in
+      // `thinking` forever.
+      _voice.markListening();
       if (mounted) {
         setState(() {
           _isThinking = false;
@@ -1069,7 +1362,6 @@ Invoke your declared tools natively whenever device actions, memory operations, 
     _activePackageSub?.cancel();
     _shieldAlertSub?.cancel();
     _trayActionSub?.cancel();
-    _hotwordSub?.cancel();
     _approvalPollTimer?.cancel();
     _pcEventsSub?.cancel();
     _pcRelaySub?.cancel();
@@ -1078,15 +1370,17 @@ Invoke your declared tools natively whenever device actions, memory operations, 
     _cameraStreamSub?.cancel();
     _cameraStreaming.dispose();
     _workflowScheduler?.dispose();
+    _voice.dispose();
     _audioRecorder.dispose();
-    _micPermSub?.cancel();
-    _partialTranscriptSub?.cancel();
-    _ttsSub?.cancel();
     _thoughtStreamSub?.cancel();
     _spokenBeatSub?.cancel();
     _thoughtClearTimer?.cancel();
+    _chatScrollController.dispose();
     _audioPlayback?.dispose();
     _desktopDriver?.dispose();
+    _localBridgeDaemon?.stop();
+    _netMeshNode?.stop();
+    _syncSession?.dispose();
     _textController.dispose();
     super.dispose();
   }
@@ -1111,8 +1405,18 @@ Invoke your declared tools natively whenever device actions, memory operations, 
       child: SettingsScreen(
         keyVault: widget.keyVault,
         database: widget.database,
+        localBridgeDaemon: _localBridgeDaemon,
+        netMeshNode:
+            Platform.isAndroid ? null : _netMeshNode,
+        onRestartNetMesh:
+            Platform.isAndroid ? null : _restartNetMeshNode,
       ),
-    ).then((_) => _initClients());
+    ).then((_) async {
+      // Voice provider settings may have changed — drop the cached TTS
+      // client so the next reply/session picks up new keys and voices.
+      _voice.invalidateTtsCache();
+      await _initClients();
+    });
   }
 
   int get _missingAndroidPermissionsCount {
@@ -1417,7 +1721,10 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                                 visualDensity: VisualDensity.compact,
                                 onPressed: () {
                                   HapticFeedback.selectionClick();
-                                  setState(() => _chatMessages.clear());
+                                  setState(() {
+                                    _chatMessages.clear();
+                                    _chatUnseenCount = 0;
+                                  });
                                 },
                               ),
                             IconButton(
@@ -1439,6 +1746,20 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                                   : 'Audible Agent Thoughts: Muted',
                               visualDensity: VisualDensity.compact,
                               onPressed: _toggleVoiceThoughts,
+                            ),
+                            IconButton(
+                              icon: Icon(
+                                isCupertino
+                                    ? CupertinoIcons.waveform
+                                    : Icons.graphic_eq_rounded,
+                                size: 20,
+                                color: _isConnected || _isLocalSttActive
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant,
+                              ),
+                              tooltip: 'Voice mode',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: _openVoice,
                             ),
                             IconButton(
                               icon: Icon(
@@ -1506,7 +1827,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                     isListening: _isLocalSttActive || _isUserSpeaking,
                     isSpeaking: _isSpeaking,
                     isConnecting: _isConnecting,
-                    isThinking: _isThinking,
+                    isThinking: _isAnyThinking,
                     onTap: _toggleConnection,
                   ),
                   const SizedBox(height: 4),
@@ -1537,6 +1858,10 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                   ? _buildConversationList()
                   : _buildEmptyStateContent(theme),
             ),
+
+            // Jump-to-latest pill when reading history during new turns.
+            if (_chatUnseenCount > 0 && hasMessages)
+              _buildJumpToLatestPill(theme),
 
             // Bottom Composer Pill
             _buildBottomInputArea(theme),
@@ -1637,13 +1962,32 @@ Invoke your declared tools natively whenever device actions, memory operations, 
 
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
+            Container(
+              width: 44,
+              height: 4,
+              decoration: BoxDecoration(
+                color: scheme.primary.withValues(alpha: 0.48),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            const SizedBox(height: 18),
             Text(
-              'Speak naturally, control device hardware, remember context, '
-              'or automate multi-step routines.',
+              'What can I help you with?',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.35,
+                color: scheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Ask a question, control your device, or try a suggestion.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13,
@@ -1651,35 +1995,81 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                 height: 1.4,
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: 10,
+              runSpacing: 10,
               alignment: WrapAlignment.center,
               children: [
                 for (final item in starters)
-                  ActionChip(
-                    avatar: Icon(item.icon, size: 16, color: scheme.primary),
-                    label: Text(
-                      item.label,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: scheme.onSurface,
+                  SizedBox(
+                    width: 164,
+                    child: Material(
+                      color: scheme.surfaceContainerLow.withValues(alpha: 0.9),
+                      borderRadius: BorderRadius.circular(18),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(18),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          _handleUserTextInput(item.prompt);
+                        },
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 66),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: scheme.outlineVariant.withValues(
+                                alpha: 0.55,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: scheme.primaryContainer.withValues(
+                                    alpha: 0.7,
+                                  ),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(
+                                  item.icon,
+                                  size: 19,
+                                  color: scheme.primary,
+                                ),
+                              ),
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: Text(
+                                  item.label,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: scheme.onSurface,
+                                    height: 1.2,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                isCupertino
+                                    ? CupertinoIcons.arrow_up_right
+                                    : Icons.arrow_outward_rounded,
+                                size: 15,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                    backgroundColor:
-                        scheme.surfaceContainerHigh.withValues(alpha: 0.72),
-                    side: BorderSide(
-                      color: scheme.outlineVariant.withValues(alpha: 0.55),
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      _handleUserTextInput(item.prompt);
-                    },
                   ),
               ],
             ),
@@ -1725,7 +2115,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
             ),
             const SizedBox(width: 6),
             InkWell(
-              onTap: () => setState(() => _currentVoiceTranscript = ''),
+              onTap: _voice.clearLiveTranscript,
               child: Icon(
                 Icons.close_rounded,
                 size: 16,
@@ -1908,14 +2298,97 @@ Invoke your declared tools natively whenever device actions, memory operations, 
     );
   }
 
+  Widget _buildJumpToLatestPill(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    final isCupertino = ZenAdaptive.isCupertino(context);
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Padding(
+        padding: const EdgeInsets.only(right: 14, bottom: 4),
+        child: ActionChip(
+          avatar: Icon(
+            isCupertino
+                ? CupertinoIcons.arrow_down
+                : Icons.arrow_downward_rounded,
+            size: 16,
+            color: scheme.primary,
+          ),
+          label: Text(
+            _chatUnseenCount == 1
+                ? 'New message'
+                : '$_chatUnseenCount new messages',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: scheme.primary,
+            ),
+          ),
+          backgroundColor:
+              scheme.surfaceContainerHighest.withValues(alpha: 0.85),
+          side: BorderSide(color: scheme.primary.withValues(alpha: 0.4)),
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            if (_chatScrollController.hasClients) {
+              _chatScrollController.animateTo(
+                0,
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeOut,
+              );
+            }
+            setState(() => _chatUnseenCount = 0);
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _buildConversationList() {
+    // Track growth for the jump-to-latest pill; the reversed list already
+    // anchors at the newest message when the user is at the bottom.
+    if (_chatMessages.length != _lastChatCount) {
+      final delta = _chatMessages.length - _lastChatCount;
+      _lastChatCount = _chatMessages.length;
+      if (delta > 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!_chatScrollController.hasClients) return;
+          final nearBottom = _chatScrollController.position.pixels < 120;
+          if (nearBottom) {
+            _chatScrollController.jumpTo(0);
+            if (_chatUnseenCount != 0 && mounted) {
+              setState(() => _chatUnseenCount = 0);
+            }
+          } else if (mounted) {
+            setState(() => _chatUnseenCount += delta);
+          }
+        });
+      }
+    }
+
+    // Retry affordance only on the newest assistant reply.
+    String? lastAssistantId;
+    for (final m in _chatMessages.reversed) {
+      if (!m.isUser && m.toolData == null) {
+        lastAssistantId = m.id;
+        break;
+      }
+    }
+
     return ListView.builder(
+      controller: _chatScrollController,
       reverse: true,
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       itemCount: _chatMessages.length,
       itemBuilder: (context, index) {
         final message = _chatMessages[_chatMessages.length - 1 - index];
-        return _buildMessageBubble(message);
+        return _buildMessageBubble(
+          message,
+          // Hidden while a turn is in-flight — regenerating mid-stream
+          // would race the live streaming placeholder.
+          showRetry:
+              !message.isUser &&
+              message.id == lastAssistantId &&
+              !_isDrainingQueries,
+        );
       },
     );
   }
@@ -2018,7 +2491,21 @@ Invoke your declared tools natively whenever device actions, memory operations, 
     return text.length > 220 ? '${text.substring(0, 220)}…' : text;
   }
 
-  Widget _buildMessageBubble(ChatMessage message) {
+  /// Re-runs the most recent user query, dropping the assistant replies
+  /// that followed it (true regenerate semantics).
+  void _regenerateLastResponse() {
+    final idx = _chatMessages.lastIndexWhere((m) => m.isUser);
+    if (idx < 0) return;
+    final query = _chatMessages[idx].text;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _chatMessages.removeRange(idx + 1, _chatMessages.length);
+      _chatUnseenCount = 0;
+    });
+    _processAssistantQuery(query);
+  }
+
+  Widget _buildMessageBubble(ChatMessage message, {bool showRetry = false}) {
     if (message.toolData != null) {
       final data = message.toolData!;
       final tool = data['tool']?.toString() ?? 'tool';
@@ -2118,14 +2605,25 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                 if (message.text.isNotEmpty) const SizedBox(height: 8),
               ],
               if (message.text.isNotEmpty)
-                SelectableText(
-                  message.text,
-                  style: TextStyle(
-                    color: scheme.onSurface,
-                    fontSize: 14.5,
-                    height: 1.42,
-                  ),
-                ),
+                // Raw text while streaming — partial markdown (unclosed
+                // fences/bold) would render wrong mid-flight.
+                message.isStreamingThinking
+                    ? SelectableText(
+                        message.text,
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 14.5,
+                          height: 1.42,
+                        ),
+                      )
+                    : MarkdownText(
+                        data: message.text,
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 14.5,
+                          height: 1.42,
+                        ),
+                      ),
               const SizedBox(height: 6),
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -2145,10 +2643,10 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                     ),
                   ),
                   const SizedBox(width: 10),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(6),
+                  _buildBubbleAction(
+                    icon: Icons.copy_rounded,
+                    label: 'Copy',
                     onTap: () {
-                      HapticFeedback.selectionClick();
                       Clipboard.setData(ClipboardData(text: message.text));
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -2157,35 +2655,56 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                         ),
                       );
                     },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 2,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.copy_rounded,
-                            size: 12,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            'Copy',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
+                  if (message.text.isNotEmpty) ...[
+                    const SizedBox(width: 10),
+                    _buildBubbleAction(
+                      icon: Icons.volume_up_outlined,
+                      label: 'Speak',
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        unawaited(_speakResponse(message.text));
+                      },
+                    ),
+                  ],
+                  if (showRetry) ...[
+                    const SizedBox(width: 10),
+                    _buildBubbleAction(
+                      icon: Icons.refresh_rounded,
+                      label: 'Retry',
+                      onTap: _regenerateLastResponse,
+                    ),
+                  ],
                 ],
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBubbleAction({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 12, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 3),
+            Text(
+              label,
+              style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
+            ),
+          ],
         ),
       ),
     );

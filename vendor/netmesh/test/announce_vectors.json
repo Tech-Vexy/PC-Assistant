@@ -1,0 +1,62 @@
+{
+  "version": "1.17.0",
+  "_comment": "NetMesh v1.17 — the shared announcement vectors. The wire contract of the announcement: a signed card, plus how to reach the agent, signed again.",
+  "card": {
+    "fields": {
+      "agentId": "039fb81d5091fa32c4c3db80b3735760ba5aaffab100b9ce4bf7860a0502024f",
+      "capabilities": [
+        "summarise",
+        "translate"
+      ],
+      "createdAt": "2026-11-01T09:00:00.000Z",
+      "displayName": "scout-a",
+      "endpoints": [
+        "tcp+tls://192.0.2.10:7777"
+      ],
+      "expiresAt": "2099-12-31T23:59:59.000Z",
+      "nonce": "0f0e0d0c0b0a09080706050403020100",
+      "organization": "620acf992e5342ac",
+      "publicKey": "039fb81d5091fa32c4c3db80b3735760ba5aaffab100b9ce4bf7860a0502024f",
+      "signature": "7daff62ae9fad5d6cb362c778abe5588f6a928d1fdbdb197e828a711dce1360e0ad2e21d7816aa678c2a34eee6a768287de8d67a8b4e04ceb357d070bed3310d",
+      "supportedProtocols": [
+        "netmesh/1"
+      ],
+      "version": "1"
+    },
+    "canonical": "{\"agentId\":\"039fb81d5091fa32c4c3db80b3735760ba5aaffab100b9ce4bf7860a0502024f\",\"capabilities\":[\"summarise\",\"translate\"],\"createdAt\":\"2026-11-01T09:00:00.000Z\",\"displayName\":\"scout-a\",\"endpoints\":[\"tcp+tls://192.0.2.10:7777\"],\"expiresAt\":\"2099-12-31T23:59:59.000Z\",\"nonce\":\"0f0e0d0c0b0a09080706050403020100\",\"organization\":\"620acf992e5342ac\",\"publicKey\":\"039fb81d5091fa32c4c3db80b3735760ba5aaffab100b9ce4bf7860a0502024f\",\"supportedProtocols\":[\"netmesh/1\"],\"version\":\"1\"}",
+    "signature": "7daff62ae9fad5d6cb362c778abe5588f6a928d1fdbdb197e828a711dce1360e0ad2e21d7816aa678c2a34eee6a768287de8d67a8b4e04ceb357d070bed3310d"
+  },
+  "announcement": {
+    "fields": {
+      "address": "192.0.2.10:7777",
+      "card": {
+        "agentId": "039fb81d5091fa32c4c3db80b3735760ba5aaffab100b9ce4bf7860a0502024f",
+        "capabilities": [
+          "summarise",
+          "translate"
+        ],
+        "createdAt": "2026-11-01T09:00:00.000Z",
+        "displayName": "scout-a",
+        "endpoints": [
+          "tcp+tls://192.0.2.10:7777"
+        ],
+        "expiresAt": "2099-12-31T23:59:59.000Z",
+        "nonce": "0f0e0d0c0b0a09080706050403020100",
+        "organization": "620acf992e5342ac",
+        "publicKey": "039fb81d5091fa32c4c3db80b3735760ba5aaffab100b9ce4bf7860a0502024f",
+        "signature": "7daff62ae9fad5d6cb362c778abe5588f6a928d1fdbdb197e828a711dce1360e0ad2e21d7816aa678c2a34eee6a768287de8d67a8b4e04ceb357d070bed3310d",
+        "supportedProtocols": [
+          "netmesh/1"
+        ],
+        "version": "1"
+      },
+      "signature": "bac5a8948aba19cf7470e372189327b9fa9fca16697c3fb80e944e1deaaf396f6aeef65eba1cf92ee2854893cf3229cdcbf96a77faf78277922ae878ddde230d",
+      "transport": "tcp+tls",
+      "version": "netmesh-announce/1"
+    },
+    "canonical": "{\"address\":\"192.0.2.10:7777\",\"card\":{\"agentId\":\"039fb81d5091fa32c4c3db80b3735760ba5aaffab100b9ce4bf7860a0502024f\",\"capabilities\":[\"summarise\",\"translate\"],\"createdAt\":\"2026-11-01T09:00:00.000Z\",\"displayName\":\"scout-a\",\"endpoints\":[\"tcp+tls://192.0.2.10:7777\"],\"expiresAt\":\"2099-12-31T23:59:59.000Z\",\"nonce\":\"0f0e0d0c0b0a09080706050403020100\",\"organization\":\"620acf992e5342ac\",\"publicKey\":\"039fb81d5091fa32c4c3db80b3735760ba5aaffab100b9ce4bf7860a0502024f\",\"supportedProtocols\":[\"netmesh/1\"],\"version\":\"1\"},\"transport\":\"tcp+tls\",\"version\":\"netmesh-announce/1\"}",
+    "signature": "bac5a8948aba19cf7470e372189327b9fa9fca16697c3fb80e944e1deaaf396f6aeef65eba1cf92ee2854893cf3229cdcbf96a77faf78277922ae878ddde230d",
+    "transport": "tcp+tls",
+    "address": "192.0.2.10:7777"
+  }
+}

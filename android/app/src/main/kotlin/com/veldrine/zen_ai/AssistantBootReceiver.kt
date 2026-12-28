@@ -17,7 +17,7 @@ class AssistantBootReceiver : BroadcastReceiver() {
             receivedAction == "android.intent.action.QUICKBOOT_POWERON" ||
             receivedAction == "com.htc.intent.action.QUICKBOOT_POWERON") {
             val serviceIntent = Intent(context, AssistantForegroundService::class.java).apply {
-                action = AssistantForegroundService.ACTION_START
+                action = AssistantForegroundService.ACTION_START_FROM_BOOT
             }
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

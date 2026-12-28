@@ -6,8 +6,13 @@ import '../../../core/database/local_database.dart';
 import '../../../core/network/byok_provider_catalog.dart';
 import '../../../core/network/discovery_service.dart';
 import '../../../core/network/llm_client.dart';
+import '../../../core/network/local_bridge_daemon.dart';
+import '../../../core/network/netmesh_kotlin_bridge.dart';
+import '../../../core/network/netmesh_node.dart';
 import '../../../core/network/pc_bridge_client.dart';
 import '../../../core/security/key_vault.dart';
+import '../../../core/sync/sync_protocol.dart';
+import '../../../core/voice/voice_providers.dart';
 import '../../../platform/android/android_bridge.dart';
 import '../../../platform/common/device_operations_service.dart';
 import '../theme/zen_theme.dart';
@@ -16,11 +21,23 @@ import '../widgets/adaptive_components.dart';
 class SettingsScreen extends StatefulWidget {
   final KeyVault keyVault;
   final LocalDatabase database;
+  final LocalBridgeDaemon? localBridgeDaemon;
+
+  /// The running desktop NetMesh node (null on Android, where the
+  /// Kotlin SDK inside the foreground service owns the mesh).
+  final NetMeshNode? netMeshNode;
+
+  /// Restarts the desktop NetMesh node (stop + start). Null disables
+  /// the restart control.
+  final Future<void> Function()? onRestartNetMesh;
 
   const SettingsScreen({
     super.key,
     required this.keyVault,
     required this.database,
+    this.localBridgeDaemon,
+    this.netMeshNode,
+    this.onRestartNetMesh,
   });
 
   @override
@@ -30,17 +47,35 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final _pcUrlCtrl = TextEditingController();
   final _pcRelayUrlCtrl = TextEditingController();
+  final _pcTokenCtrl = TextEditingController();
   final _hotwordPhraseCtrl = TextEditingController();
-  final _openRouterCtrl = TextEditingController();
-  final _nvidiaCtrl = TextEditingController();
 
   String _activeProvider = 'nvidia_nim';
-  String? _openRouterModel;
-  String? _nvidiaModel;
-  List<String> _openRouterModels = const [];
-  List<String> _nvidiaModels = const [];
-  bool _isFetchingOpenRouter = false;
-  bool _isFetchingNvidia = false;
+
+  // --- BYOK providers (keyed by ByokProviderSpec.id) ---
+  final Map<String, TextEditingController> _byokKeyCtrls = {
+    for (final spec in ByokProviderCatalog.all) spec.id: TextEditingController(),
+  };
+  final Map<String, String?> _byokSelectedModels = {};
+  final Map<String, List<String>> _byokModels = {};
+  final Map<String, bool> _byokFetching = {};
+
+  // --- Cloud voice providers (BYOK LiveTalk STT/TTS) ---
+  String _voiceSttProvider = 'deepgram';
+  String _voiceTtsProvider = 'cartesia';
+  final Map<String, TextEditingController> _voiceKeyCtrls = {
+    for (final spec in VoiceProviders.all) spec.id: TextEditingController(),
+  };
+  final Map<String, TextEditingController> _voiceModelCtrls = {
+    for (final spec in VoiceProviders.all) spec.id: TextEditingController(),
+  };
+  final Map<String, TextEditingController> _voiceVoiceCtrls = {
+    for (final spec in VoiceProviders.ttsProviders)
+      spec.id: TextEditingController(),
+  };
+  final Map<String, TextEditingController> _voiceBaseUrlCtrls = {
+    for (final spec in VoiceProviders.all) spec.id: TextEditingController(),
+  };
 
   bool _hasUnsavedChanges = false;
   bool _isInitialLoadComplete = false;
@@ -51,14 +86,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   bool _isTestingPc = false;
   Map<String, dynamic>? _pcHealthResult;
+  String? _daemonPairingToken;
+
+  /// TLS certificate fingerprint (SHA-256 of DER) pinned for the configured
+  /// PC server URL — populated when a discovered TLS server is selected or
+  /// loaded from secure storage. Cleared when the URL is edited manually.
+  String? _pcCertFingerprint;
+  String? _pcUrlPinnedFor;
 
   bool _isTestingProvider = false;
   Map<String, dynamic>? _providerTestResult;
 
+  // --- NetMesh ---
+  final _netMeshPeerIdCtrl = TextEditingController();
+  final _netMeshAddressCtrl = TextEditingController();
+  bool _isNetMeshBusy = false;
+  bool _netMeshRunning = false;
+  String _netMeshPeerId = '';
+  String _netMeshAddress = '';
+  List<Map<String, String>> _netMeshPeers = const [];
+
   bool _isSaving = false;
   bool _hotwordEnabled = false;
 
+  // --- Cross-device sync layers (Phone Link style) ---
+  /// Effective enable state per layer id; falls back to per-layer defaults
+  /// (files opt-in, everything else on) when unset in the vault.
+  final Map<String, bool> _syncLayers = {
+    for (final id in kSyncLayerIds) id: id != 'files',
+  };
+
   bool _isDeviceAdminActive = false;
+
+  // --- Section jump navigation ---
+  /// Scroll anchors for the quick-jump chip bar at the top of settings.
+  static const _sectionOrder = [
+    ('appearance', 'Appearance'),
+    ('permissions', 'Permissions'),
+    ('voice', 'Voice'),
+    ('cloud_voice', 'Cloud Voice'),
+    ('inference', 'Inference'),
+    ('byok', 'API Keys'),
+    ('pc_bridge', 'PC Bridge'),
+    ('netmesh', 'Agent Network'),
+    ('sync', 'Sync'),
+    ('about', 'About'),
+    ('danger', 'Danger Zone'),
+  ];
+  final Map<String, GlobalKey> _sectionKeys = {
+    for (final entry in _sectionOrder) entry.$1: GlobalKey(),
+  };
   bool _assistantUnlockEnabled = true;
   bool _isNotificationListenerActive = false;
   bool _isVolumeShortcutEnabled = false;
@@ -70,9 +147,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<TextEditingController> get _allControllers => [
         _pcUrlCtrl,
         _pcRelayUrlCtrl,
+        _pcTokenCtrl,
         _hotwordPhraseCtrl,
-        _openRouterCtrl,
-        _nvidiaCtrl,
+        ..._byokKeyCtrls.values,
+        ..._voiceKeyCtrls.values,
+        ..._voiceModelCtrls.values,
+        ..._voiceVoiceCtrls.values,
+        ..._voiceBaseUrlCtrls.values,
       ];
 
   @override
@@ -81,6 +162,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     for (final ctrl in _allControllers) {
       ctrl.addListener(_onFieldEdited);
     }
+    _pcUrlCtrl.addListener(_onPcUrlEdited);
     _loadCurrentValues();
   }
 
@@ -89,13 +171,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _hasUnsavedChanges = true);
   }
 
+  /// Clears the pinned certificate fingerprint when the PC server URL is
+  /// edited by hand — the pin only applies to the URL it was discovered for.
+  void _onPcUrlEdited() {
+    if (!_isInitialLoadComplete) return;
+    if (_pcUrlCtrl.text.trim() != (_pcUrlPinnedFor ?? '')) {
+      _pcCertFingerprint = null;
+      _pcUrlPinnedFor = null;
+    }
+  }
+
   Future<void> _loadCurrentValues() async {
     _pcUrlCtrl.text = await widget.keyVault.getPcServerUrl();
+    _pcCertFingerprint =
+        await widget.keyVault.getPcServerCertFingerprint();
+    _pcUrlPinnedFor = _pcUrlCtrl.text.trim();
     _pcRelayUrlCtrl.text = (await widget.keyVault.getPcRelayUrl()) ?? '';
+    _pcTokenCtrl.text =
+        (await widget.keyVault.getPcBridgeAuthToken()) ?? '';
+    _daemonPairingToken =
+        await widget.keyVault.getOrCreateDaemonPairingToken();
     _hotwordEnabled = await widget.keyVault.isHotwordEnabled();
     _hotwordPhraseCtrl.text = await widget.keyVault.getCustomHotword();
     _voiceThoughtsEnabled = await widget.keyVault.isVoiceThoughtsEnabled();
     _assistantUnlockEnabled = await widget.keyVault.isAssistantUnlockEnabled();
+    for (final id in kSyncLayerIds) {
+      final stored = await widget.keyVault.getSyncLayerEnabled(id);
+      if (stored != null) _syncLayers[id] = stored;
+    }
     if (Platform.isAndroid) {
       _isDeviceAdminActive = await _androidBridge.isDeviceAdminActive();
       _isNotificationListenerActive =
@@ -105,16 +208,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _canDrawOverlays = await _androidBridge.canDrawOverlays();
     }
 
-    var activeProvider = await widget.keyVault.getActiveProvider();
-    const knownProviders = {'nvidia_nim', 'openrouter'};
-    if (!knownProviders.contains(activeProvider)) {
-      activeProvider = 'nvidia_nim';
+    _activeProvider = ByokProviderCatalog.byId(
+          await widget.keyVault.getActiveProvider(),
+        )?.id ??
+        ByokProviderCatalog.nvidiaNim.id;
+    for (final spec in ByokProviderCatalog.all) {
+      _byokKeyCtrls[spec.id]!.text =
+          (await widget.keyVault.getByokApiKey(spec.id)) ?? '';
+      _byokSelectedModels[spec.id] =
+          await widget.keyVault.getByokModel(spec.id);
     }
-    _activeProvider = activeProvider;
-    _openRouterCtrl.text = (await widget.keyVault.getOpenRouterApiKey()) ?? '';
-    _nvidiaCtrl.text = (await widget.keyVault.getNvidiaNimApiKey()) ?? '';
-    _openRouterModel = await widget.keyVault.getOpenRouterModel();
-    _nvidiaModel = await widget.keyVault.getNvidiaNimModel();
+
+    final loadedStt = await widget.keyVault.getVoiceSttProvider();
+    _voiceSttProvider = (loadedStt == 'device' ||
+            VoiceProviders.sttProviders.any((s) => s.id == loadedStt))
+        ? loadedStt
+        : VoiceProviders.deepgram.id;
+    final loadedTts = await widget.keyVault.getVoiceTtsProvider();
+    _voiceTtsProvider = (loadedTts == 'device' ||
+            VoiceProviders.ttsProviders.any((s) => s.id == loadedTts))
+        ? loadedTts
+        : VoiceProviders.cartesia.id;
+    for (final spec in VoiceProviders.all) {
+      _voiceKeyCtrls[spec.id]!.text =
+          (await widget.keyVault.getByokApiKey(spec.id)) ?? '';
+      _voiceModelCtrls[spec.id]!.text =
+          await widget.keyVault.getVoiceSetting(spec.id, 'model') ??
+              spec.defaultModel;
+      _voiceBaseUrlCtrls[spec.id]!.text =
+          await widget.keyVault.getVoiceSetting(spec.id, 'base_url') ??
+              spec.defaultBaseUrl;
+      if (spec.role == 'tts') {
+        _voiceVoiceCtrls[spec.id]!.text =
+            await widget.keyVault.getVoiceSetting(spec.id, 'voice') ??
+                spec.defaultVoice;
+      }
+    }
 
     if (mounted) {
       setState(() {
@@ -122,28 +251,140 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _isInitialLoadComplete = true;
       });
     }
+    await _refreshNetMesh();
+  }
+
+  // --- NetMesh ---
+
+  Future<void> _refreshNetMesh() async {
+    try {
+      if (Platform.isAndroid) {
+        if (!NetMeshKotlinBridge.isSupported) return;
+        final status = await NetMeshKotlinBridge.status();
+        final peers = await NetMeshKotlinBridge.peers();
+        if (!mounted) return;
+        setState(() {
+          _netMeshRunning = status['running'] == true;
+          _netMeshPeerId = status['peerId']?.toString() ?? '';
+          _netMeshAddress = '';
+          _netMeshPeers = peers
+              .map((p) => <String, String>{
+                    'peerId': p['peerId']?.toString() ?? '',
+                    'address': p['address']?.toString() ?? '',
+                    'name': p['name']?.toString() ??
+                        p['displayName']?.toString() ??
+                        '',
+                  })
+              .toList();
+        });
+        return;
+      }
+      final node = widget.netMeshNode;
+      if (node == null) return;
+      setState(() {
+        _netMeshRunning = node.isRunning;
+        _netMeshPeerId = node.peerId;
+        _netMeshAddress = node.address;
+        _netMeshPeers = node.peers
+            .map((id) => <String, String>{
+                  'peerId': id,
+                  'address': node.peerAddress(id) ?? '',
+                  'name': '',
+                })
+            .toList();
+      });
+    } catch (_) {
+      // Status refresh is best-effort.
+    }
+  }
+
+  Future<void> _netMeshAddPeer() async {
+    final peerId = _netMeshPeerIdCtrl.text.trim();
+    final address = _netMeshAddressCtrl.text.trim();
+    if (peerId.isEmpty || address.isEmpty) return;
+    setState(() => _isNetMeshBusy = true);
+    try {
+      if (Platform.isAndroid) {
+        if (NetMeshKotlinBridge.isSupported) {
+          await NetMeshKotlinBridge.addPeer(peerId, address);
+        }
+      } else {
+        widget.netMeshNode?.addPeer(peerId, address);
+      }
+      _netMeshPeerIdCtrl.clear();
+      _netMeshAddressCtrl.clear();
+      await _refreshNetMesh();
+    } catch (_) {
+      // Surfaced on next refresh; keep the fields for retry.
+    } finally {
+      if (mounted) setState(() => _isNetMeshBusy = false);
+    }
+  }
+
+  Future<void> _netMeshToggle() async {
+    setState(() => _isNetMeshBusy = true);
+    try {
+      if (Platform.isAndroid) {
+        if (NetMeshKotlinBridge.isSupported) {
+          if (_netMeshRunning) {
+            await NetMeshKotlinBridge.stop();
+          } else {
+            await NetMeshKotlinBridge.start();
+          }
+        }
+      } else {
+        final restart = widget.onRestartNetMesh;
+        if (restart != null) await restart();
+      }
+      await _refreshNetMesh();
+    } catch (_) {
+      // Best-effort; refresh shows the resulting state.
+    } finally {
+      if (mounted) setState(() => _isNetMeshBusy = false);
+    }
   }
 
   Future<void> _saveAll() async {
     setState(() => _isSaving = true);
     try {
-      if (_openRouterCtrl.text.trim().isNotEmpty) {
-        await widget.keyVault.setOpenRouterApiKey(_openRouterCtrl.text.trim());
-      }
-      if (_nvidiaCtrl.text.trim().isNotEmpty) {
-        await widget.keyVault.setNvidiaNimApiKey(_nvidiaCtrl.text.trim());
-      }
-      final openRouterModel = _openRouterModel?.trim();
-      if (openRouterModel != null && openRouterModel.isNotEmpty) {
-        await widget.keyVault.setOpenRouterModel(openRouterModel);
-      }
-      final nvidiaModel = _nvidiaModel?.trim();
-      if (nvidiaModel != null && nvidiaModel.isNotEmpty) {
-        await widget.keyVault.setNvidiaNimModel(nvidiaModel);
+      for (final spec in ByokProviderCatalog.all) {
+        final key = _byokKeyCtrls[spec.id]!.text.trim();
+        if (key.isNotEmpty) {
+          await widget.keyVault.setByokApiKey(spec.id, key);
+        }
+        final model = _byokSelectedModels[spec.id]?.trim();
+        if (model != null && model.isNotEmpty) {
+          await widget.keyVault.setByokModel(spec.id, model);
+        }
       }
       await widget.keyVault.setActiveProvider(_activeProvider);
+      await widget.keyVault.setVoiceSttProvider(_voiceSttProvider);
+      await widget.keyVault.setVoiceTtsProvider(_voiceTtsProvider);
+      for (final spec in VoiceProviders.all) {
+        final key = _voiceKeyCtrls[spec.id]!.text.trim();
+        if (key.isNotEmpty) {
+          await widget.keyVault.setByokApiKey(spec.id, key);
+        }
+        final model = _voiceModelCtrls[spec.id]!.text.trim();
+        if (model.isNotEmpty) {
+          await widget.keyVault.setVoiceSetting(spec.id, 'model', model);
+        }
+        final baseUrl = _voiceBaseUrlCtrls[spec.id]!.text.trim();
+        if (baseUrl.isNotEmpty) {
+          await widget.keyVault.setVoiceSetting(spec.id, 'base_url', baseUrl);
+        }
+        if (spec.role == 'tts') {
+          final voice = _voiceVoiceCtrls[spec.id]!.text.trim();
+          if (voice.isNotEmpty) {
+            await widget.keyVault.setVoiceSetting(spec.id, 'voice', voice);
+          }
+        }
+      }
       await widget.keyVault.setPcServerUrl(_pcUrlCtrl.text.trim());
+      await widget.keyVault
+          .setPcServerCertFingerprint(_pcCertFingerprint ?? '');
       await widget.keyVault.setPcRelayUrl(_pcRelayUrlCtrl.text.trim());
+      await widget.keyVault.setPcBridgeAuthToken(_pcTokenCtrl.text.trim());
       await widget.keyVault.setHotwordEnabled(_hotwordEnabled);
       if (_hotwordPhraseCtrl.text.trim().isNotEmpty) {
         await widget.keyVault.setCustomHotword(_hotwordPhraseCtrl.text.trim());
@@ -232,22 +473,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _applyByokModels({
-    required bool isOpenRouter,
+    required String providerId,
     required List<String> models,
   }) {
     setState(() {
-      if (isOpenRouter) {
-        _openRouterModels = models;
-        if (_openRouterModel == null || !models.contains(_openRouterModel)) {
-          _openRouterModel = models.isNotEmpty ? models.first : null;
-          _hasUnsavedChanges = true;
-        }
-      } else {
-        _nvidiaModels = models;
-        if (_nvidiaModel == null || !models.contains(_nvidiaModel)) {
-          _nvidiaModel = models.isNotEmpty ? models.first : null;
-          _hasUnsavedChanges = true;
-        }
+      _byokModels[providerId] = models;
+      final selected = _byokSelectedModels[providerId];
+      if (selected == null || !models.contains(selected)) {
+        _byokSelectedModels[providerId] =
+            models.isNotEmpty ? models.first : null;
+        _hasUnsavedChanges = true;
       }
     });
   }
@@ -292,12 +527,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _openModelCatalog() async {
     final spec = ByokProviderCatalog.byId(_activeProvider) ??
         ByokProviderCatalog.nvidiaNim;
-    final url = spec.id == 'openrouter'
-        ? 'https://openrouter.ai/models'
-        : 'https://build.nvidia.com/models';
+    final url = spec.modelsCatalogUrl;
+    if (url == null) return;
     final ops = DeviceOperationsService(androidBridge: _androidBridge);
     await ops.openUrl(url);
   }
+
+  bool get _isDesktop =>
+      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+
+  bool get _daemonActive =>
+      _isDesktop && widget.localBridgeDaemon?.isRunning == true;
 
   Future<void> _testPcConnection() async {
     setState(() {
@@ -306,7 +546,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
 
     try {
-      final url = _pcUrlCtrl.text.trim();
+      final url = _daemonActive
+          ? widget.localBridgeDaemon!.baseUrl!
+          : _pcUrlCtrl.text.trim();
       if (url.isEmpty) {
         setState(() {
           _pcHealthResult = {'connected': false, 'error': 'No URL configured'};
@@ -314,7 +556,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return;
       }
 
-      final bridge = PcBridgeClient(serverUrl: url);
+      final bridge = PcBridgeClient(
+        serverUrl: url,
+        serverCertFingerprint: _daemonActive
+            ? widget.localBridgeDaemon!.tlsFingerprint
+            : _pcCertFingerprint,
+      );
       final result = await bridge.checkHealth();
       if (mounted) {
         setState(() => _pcHealthResult = result);
@@ -363,6 +610,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _selectDiscoveredServer(DiscoveredPcServer server) {
+    // Pin the advertised TLS fingerprint before setting the URL so the
+    // manual-edit listener doesn't clear it.
+    _pcUrlPinnedFor = server.url;
+    _pcCertFingerprint = server.tlsFingerprint;
     setState(() {
       _pcUrlCtrl.text = server.url;
       _hasUnsavedChanges = true;
@@ -387,13 +638,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await widget.keyVault.clearAllKeys();
     _isInitialLoadComplete = false;
     _activeProvider = 'nvidia_nim';
-    _openRouterModel = null;
-    _nvidiaModel = null;
-    _openRouterModels = const [];
-    _nvidiaModels = const [];
+    _byokSelectedModels.clear();
+    _byokModels.clear();
+    for (final ctrl in _byokKeyCtrls.values) {
+      ctrl.clear();
+    }
+    _voiceSttProvider = 'deepgram';
+    _voiceTtsProvider = 'cartesia';
+    for (final ctrl in _voiceKeyCtrls.values) {
+      ctrl.clear();
+    }
+    for (final ctrl in _voiceModelCtrls.values) {
+      ctrl.clear();
+    }
+    for (final ctrl in _voiceVoiceCtrls.values) {
+      ctrl.clear();
+    }
+    for (final ctrl in _voiceBaseUrlCtrls.values) {
+      ctrl.clear();
+    }
     _pcUrlCtrl.clear();
-    _openRouterCtrl.clear();
-    _nvidiaCtrl.clear();
     _isInitialLoadComplete = true;
 
     if (mounted) {
@@ -410,6 +674,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ctrl.removeListener(_onFieldEdited);
       ctrl.dispose();
     }
+    _netMeshPeerIdCtrl.dispose();
+    _netMeshAddressCtrl.dispose();
     super.dispose();
   }
 
@@ -445,6 +711,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onPressed: _saveAll,
         icon: const Icon(Icons.check_rounded, size: 18),
         label: const Text('Save'),
+      ),
+    );
+  }
+
+  /// Wraps a section widget with its scroll-anchor key.
+  Widget _section(String id, Widget child) =>
+      KeyedSubtree(key: _sectionKeys[id], child: child);
+
+  /// Horizontal chip bar that jumps to any settings section.
+  Widget _buildSectionJumpBar() {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      height: 34,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        children: [
+          for (final (id, label) in _sectionOrder)
+            if (id != 'permissions' || Platform.isAndroid)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ActionChip(
+                  label: Text(label, style: const TextStyle(fontSize: 12)),
+                  visualDensity: VisualDensity.compact,
+                  backgroundColor: scheme.surfaceContainerHigh,
+                  side: BorderSide.none,
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    final ctx = _sectionKeys[id]?.currentContext;
+                    if (ctx == null) return;
+                    Scrollable.ensureVisible(
+                      ctx,
+                      duration: const Duration(milliseconds: 350),
+                      curve: Curves.easeOutCubic,
+                      alignment: 0.05,
+                    );
+                  },
+                ),
+          ),
+        ],
       ),
     );
   }
@@ -543,23 +849,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _buildAppearanceSection(context, isDark),
+                      _buildSectionJumpBar(),
+                      const SizedBox(height: 16),
+                      _section(
+                        'appearance',
+                        _buildAppearanceSection(context, isDark),
+                      ),
                       const SizedBox(height: 24),
                       if (Platform.isAndroid) ...[
-                        _buildAndroidElevationSection(context),
+                        _section(
+                          'permissions',
+                          _buildAndroidElevationSection(context),
+                        ),
                         const SizedBox(height: 24),
                       ],
-                      _buildVoiceSection(context),
+                      _section('voice', _buildVoiceSection(context)),
                       const SizedBox(height: 24),
-                      _buildInferenceSection(context, isDark),
+                      _section(
+                        'cloud_voice',
+                        _buildCloudVoiceSection(context),
+                      ),
                       const SizedBox(height: 24),
-                      _buildByokSection(context),
+                      _section(
+                        'inference',
+                        _buildInferenceSection(context, isDark),
+                      ),
                       const SizedBox(height: 24),
-                      _buildPcBridgeSection(context, isDark),
+                      _section('byok', _buildByokSection(context)),
                       const SizedBox(height: 24),
-                      _buildAboutSection(context),
+                      _section(
+                        'pc_bridge',
+                        _buildPcBridgeSection(context, isDark),
+                      ),
                       const SizedBox(height: 24),
-                      _buildDangerSection(context),
+                      _section(
+                        'netmesh',
+                        _buildNetMeshSection(context, isDark),
+                      ),
+                      const SizedBox(height: 24),
+                      _section(
+                        'sync',
+                        _buildSyncLayersSection(context, isDark),
+                      ),
+                      const SizedBox(height: 24),
+                      _section('about', _buildAboutSection(context)),
+                      const SizedBox(height: 24),
+                      _section('danger', _buildDangerSection(context)),
                     ],
                   ),
                 ),
@@ -885,13 +1220,207 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _buildCloudVoiceSection(BuildContext context) {
+    final isCupertino = ZenAdaptive.isCupertino(context);
+    final scheme = Theme.of(context).colorScheme;
+
+    return AdaptiveSection(
+      icon: isCupertino ? CupertinoIcons.waveform : Icons.graphic_eq_rounded,
+      title: 'Cloud Voice (BYOK LiveTalk)',
+      subtitle: 'Bring-Your-Own-Key streaming STT/TTS sessions',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'LiveTalk mode is BYOK by default: supply your own API key '
+            '(and optional custom endpoint) for streaming STT and TTS. '
+            'Select "On-device" below only as a local fallback.',
+            style: TextStyle(
+              fontSize: 12,
+              color: scheme.onSurfaceVariant,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Speech-to-Text Provider',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            initialValue: _voiceSttProvider,
+            isExpanded: true,
+            isDense: true,
+            decoration:
+                const InputDecoration(prefixIcon: Icon(Icons.mic_none_rounded)),
+            items: const [
+              DropdownMenuItem(value: 'deepgram', child: Text('Deepgram')),
+              DropdownMenuItem(
+                value: 'device',
+                child: Text('On-device (fallback)'),
+              ),
+            ],
+            onChanged: (value) {
+              if (value != null) {
+                setState(() {
+                  _voiceSttProvider = value;
+                  _hasUnsavedChanges = true;
+                });
+              }
+            },
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Text-to-Speech Provider',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            initialValue: _voiceTtsProvider,
+            isExpanded: true,
+            isDense: true,
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.record_voice_over_outlined),
+            ),
+            items: const [
+              DropdownMenuItem(value: 'cartesia', child: Text('Cartesia')),
+              DropdownMenuItem(
+                value: 'elevenlabs',
+                child: Text('ElevenLabs'),
+              ),
+              DropdownMenuItem(
+                value: 'openai',
+                child: Text('OpenAI (Compatible)'),
+              ),
+              DropdownMenuItem(
+                value: 'device',
+                child: Text('On-device (fallback)'),
+              ),
+            ],
+            onChanged: (value) {
+              if (value != null) {
+                setState(() {
+                  _voiceTtsProvider = value;
+                  _hasUnsavedChanges = true;
+                });
+              }
+            },
+          ),
+          const SizedBox(height: 8),
+          for (final spec in VoiceProviders.all) ...[
+            _buildVoiceProviderCard(spec),
+            const SizedBox(height: 16),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVoiceProviderCard(VoiceProviderSpec spec) {
+    final scheme = Theme.of(context).colorScheme;
+    final isStt = spec.role == 'stt';
+    final isSelected = isStt
+        ? _voiceSttProvider == spec.id
+        : _voiceTtsProvider == spec.id;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isSelected
+              ? scheme.primary.withValues(alpha: 0.5)
+              : scheme.outlineVariant.withValues(alpha: 0.5),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${spec.displayName} (${isStt ? 'STT' : 'TTS'})',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      isSelected ? 'Active provider' : 'Select above to use',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _buildSecureField(
+            controller: _voiceKeyCtrls[spec.id]!,
+            label: '${spec.displayName} API Key',
+            hint: 'API key…',
+            icon: Icons.key_rounded,
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _voiceModelCtrls[spec.id],
+            decoration: InputDecoration(
+              labelText: isStt ? 'STT Model' : 'TTS Model',
+              hintText: spec.defaultModel,
+              prefixIcon: const Icon(Icons.model_training_outlined),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _voiceBaseUrlCtrls[spec.id],
+            decoration: InputDecoration(
+              labelText: 'Endpoint Base URL (optional)',
+              hintText: spec.defaultBaseUrl,
+              prefixIcon: const Icon(Icons.link_rounded),
+              isDense: true,
+            ),
+          ),
+          if (!isStt) ...[
+            const SizedBox(height: 10),
+            TextField(
+              controller: _voiceVoiceCtrls[spec.id],
+              decoration: InputDecoration(
+                labelText: 'Voice ID',
+                hintText: spec.defaultVoice,
+                prefixIcon: const Icon(Icons.record_voice_over_outlined),
+                isDense: true,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildInferenceSection(BuildContext context, bool isDark) {
     final isCupertino = ZenAdaptive.isCupertino(context);
     final scheme = Theme.of(context).colorScheme;
     return AdaptiveSection(
       icon: isCupertino ? CupertinoIcons.sparkles : Icons.auto_awesome_outlined,
       title: 'Cloud Inference & Voice',
-      subtitle: 'NVIDIA NIM cloud inference + on-device speech',
+      subtitle: 'BYOK cloud inference + BYOK streaming voice',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -914,9 +1443,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Cloud inference runs through the provider selected '
-                    'below (NVIDIA NIM by default). Voice uses on-device '
-                    'SpeechRecognizer + TextToSpeech — no live audio model.',
+                    'All inference, LiveTalk, STT, and TTS run BYOK by '
+                    'default — no API keys are bundled in releases. Configure '
+                    'your provider keys below.',
                     style: TextStyle(
                       fontSize: 12,
                       color: scheme.onSurface,
@@ -984,14 +1513,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return AdaptiveSection(
       icon: isCupertino ? CupertinoIcons.cloud : Icons.hub_outlined,
       title: 'Cloud Provider & Model',
-      subtitle: 'NVIDIA NIM (default) & OpenRouter (BYOK)',
+      subtitle: 'NVIDIA NIM (default) + free BYOK providers',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Pick a provider for text, vision, and tool-calling turns. '
-            'NVIDIA NIM is the default; get a key and browse models at '
-            'build.nvidia.com/models.',
+            'NVIDIA NIM is the default; the rest are free-tier BYOK '
+            'providers (Google Gemini, OpenRouter :free models, Groq, '
+            'Mistral, Cerebras, GitHub Models, Z.ai, Hugging Face).',
             style: TextStyle(
               fontSize: 12,
               color: scheme.onSurfaceVariant,
@@ -1008,21 +1538,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          AdaptiveSegmentedControl<String>(
-            selected: _activeProvider,
-            onChanged: _changeActiveProvider,
-            segments: [
-              AdaptiveSegment(
-                value: 'nvidia_nim',
-                label: 'NVIDIA NIM',
-                icon: Icons.memory_outlined,
-              ),
-              AdaptiveSegment(
-                value: 'openrouter',
-                label: 'OpenRouter',
-                icon: Icons.hub_outlined,
-              ),
+          DropdownButtonFormField<String>(
+            initialValue: ByokProviderCatalog.byId(_activeProvider)?.id ??
+                ByokProviderCatalog.nvidiaNim.id,
+            isExpanded: true,
+            isDense: true,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.cloud_outlined),
+            ),
+            items: [
+              for (final spec in ByokProviderCatalog.all)
+                DropdownMenuItem(
+                  value: spec.id,
+                  child: Text(spec.displayName),
+                ),
             ],
+            onChanged: (value) {
+              if (value != null) _changeActiveProvider(value);
+            },
           ),
           Align(
             alignment: Alignment.centerLeft,
@@ -1030,56 +1563,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onPressed: _openModelCatalog,
               icon: const Icon(Icons.open_in_new_rounded, size: 16),
               label: Text(
-                _activeProvider == 'openrouter'
-                    ? 'Browse models at openrouter.ai/models'
-                    : 'Browse models at build.nvidia.com/models',
+                'Browse ${ByokProviderCatalog.byId(_activeProvider)?.displayName ?? 'provider'} models',
               ),
             ),
           ),
           const SizedBox(height: 8),
-          _buildByokProviderCard(
-            context: context,
-            spec: ByokProviderCatalog.openRouter,
-            keyController: _openRouterCtrl,
-            selectedModel: _openRouterModel,
-            models: _openRouterModels,
-            isFetching: _isFetchingOpenRouter,
-            onModelChanged: (model) => setState(() {
-              _openRouterModel = model;
-              _hasUnsavedChanges = true;
-            }),
-            onFetchModels: () => _fetchByokModels(
-              spec: ByokProviderCatalog.openRouter,
-              apiKey: _openRouterCtrl.text,
-              applyModels: (models) => _applyByokModels(
-                isOpenRouter: true,
-                models: models,
+          for (final spec in ByokProviderCatalog.all) ...[
+            _buildByokProviderCard(
+              context: context,
+              spec: spec,
+              keyController: _byokKeyCtrls[spec.id]!,
+              selectedModel:
+                  _byokSelectedModels[spec.id] ?? spec.fallbackModel,
+              models: _byokModels[spec.id] ?? spec.fallbackModels,
+              isFetching: _byokFetching[spec.id] ?? false,
+              onModelChanged: (model) => setState(() {
+                _byokSelectedModels[spec.id] = model;
+                _hasUnsavedChanges = true;
+              }),
+              onFetchModels: () => _fetchByokModels(
+                spec: spec,
+                apiKey: _byokKeyCtrls[spec.id]!.text,
+                applyModels: (models) => _applyByokModels(
+                  providerId: spec.id,
+                  models: models,
+                ),
+                setFetching: (v) =>
+                    setState(() => _byokFetching[spec.id] = v),
               ),
-              setFetching: (v) => setState(() => _isFetchingOpenRouter = v),
             ),
-          ),
-          const SizedBox(height: 16),
-          _buildByokProviderCard(
-            context: context,
-            spec: ByokProviderCatalog.nvidiaNim,
-            keyController: _nvidiaCtrl,
-            selectedModel: _nvidiaModel,
-            models: _nvidiaModels,
-            isFetching: _isFetchingNvidia,
-            onModelChanged: (model) => setState(() {
-              _nvidiaModel = model;
-              _hasUnsavedChanges = true;
-            }),
-            onFetchModels: () => _fetchByokModels(
-              spec: ByokProviderCatalog.nvidiaNim,
-              apiKey: _nvidiaCtrl.text,
-              applyModels: (models) => _applyByokModels(
-                isOpenRouter: false,
-                models: models,
-              ),
-              setFetching: (v) => setState(() => _isFetchingNvidia = v),
-            ),
-          ),
+            const SizedBox(height: 16),
+          ],
         ],
       ),
     );
@@ -1143,7 +1657,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _buildSecureField(
             controller: keyController,
             label: '${spec.displayName} API Key',
-            hint: spec.id == 'openrouter' ? 'sk-or-...' : 'nvapi-...',
+            hint: 'API key…',
             icon: Icons.key_rounded,
           ),
           const SizedBox(height: 10),
@@ -1207,20 +1721,111 @@ class _SettingsScreenState extends State<SettingsScreen> {
       icon:
           isCupertino ? CupertinoIcons.desktopcomputer : Icons.computer_rounded,
       title: 'PC Assistant Bridge',
-      subtitle: 'Bidirectional desktop delegation and mobile approvals',
+      subtitle: _daemonActive
+          ? 'Local daemon active — no server required'
+          : 'Bidirectional desktop delegation and mobile approvals',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextField(
-            controller: _pcUrlCtrl,
-            decoration: const InputDecoration(
-              labelText: 'PC Server URL (LAN or Tailscale/WireGuard IP)',
-              hintText: 'http://100.84.12.9:3000 or http://192.168.1.50:3000',
-              prefixIcon: Icon(Icons.lan_outlined),
-              isDense: true,
+          if (_daemonActive) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: (isCupertino
+                        ? CupertinoColors.systemGreen
+                        : Colors.green)
+                    .withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: (isCupertino
+                          ? CupertinoColors.systemGreen
+                          : Colors.green)
+                      .withValues(alpha: 0.3),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.check_circle_outline_rounded,
+                        size: 18,
+                        color: isCupertino
+                            ? CupertinoColors.systemGreen
+                            : Colors.green.shade700,
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Local bridge daemon running',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'This device is the PC Assistant host. Point companion '
+                    'apps at:',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  SelectableText(
+                    widget.localBridgeDaemon!.lanUrl ??
+                        widget.localBridgeDaemon!.baseUrl!,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                  Text(
+                    'Discovered automatically on LAN via UDP broadcast.',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (_daemonPairingToken != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Pairing token (enter on companion device):',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    SelectableText(
+                      _daemonPairingToken!,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        fontFamily: 'monospace',
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 10),
+            const SizedBox(height: 12),
+          ] else ...[
+            TextField(
+              controller: _pcUrlCtrl,
+              decoration: const InputDecoration(
+                labelText: 'PC Server URL (LAN or Tailscale/WireGuard IP)',
+                hintText: 'http://100.84.12.9:3000 or http://192.168.1.50:3000',
+                prefixIcon: Icon(Icons.lan_outlined),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           TextField(
             controller: _pcRelayUrlCtrl,
             decoration: const InputDecoration(
@@ -1230,6 +1835,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               isDense: true,
             ),
           ),
+          if (!_daemonActive) ...[
+            const SizedBox(height: 10),
+            TextField(
+              controller: _pcTokenCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Host Pairing Token (from PC Settings)',
+                hintText: 'Required by hosts running the local bridge daemon',
+                prefixIcon: Icon(Icons.key_outlined),
+                isDense: true,
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Wrap(
             spacing: 10,
@@ -1284,13 +1901,224 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   s.hostname,
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                subtitle: Text(s.url, style: const TextStyle(fontSize: 12)),
+                subtitle: Text(
+                  s.tlsFingerprint != null ? '${s.url}  ·  TLS' : s.url,
+                  style: const TextStyle(fontSize: 12),
+                ),
                 trailing: FilledButton.tonal(
                   onPressed: () => _selectDiscoveredServer(s),
                   child: const Text('Select'),
                 ),
               ),
             ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNetMeshSection(BuildContext context, bool isDark) {
+    final isCupertino = ZenAdaptive.isCupertino(context);
+    final okColor = isCupertino
+        ? CupertinoColors.systemGreen
+        : Colors.green.shade700;
+    return AdaptiveSection(
+      icon: isCupertino ? CupertinoIcons.dot_radiowaves_left_right :
+          Icons.hub_outlined,
+      title: 'Cross-Device Agent Network (NetMesh)',
+      subtitle: _netMeshRunning
+          ? 'Encrypted peer-to-peer mesh active'
+          : 'Peer discovery and encrypted remote execution',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                _netMeshRunning
+                    ? Icons.check_circle_outline_rounded
+                    : Icons.circle_outlined,
+                size: 18,
+                color: _netMeshRunning
+                    ? okColor
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _netMeshRunning
+                      ? 'Mesh node running'
+                      : 'Mesh node stopped',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          if (_netMeshPeerId.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Peer ID:',
+              style: TextStyle(
+                fontSize: 11,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            SelectableText(
+              _netMeshPeerId,
+              style: const TextStyle(
+                fontSize: 12,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ],
+          if (_netMeshAddress.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            SelectableText(
+              _netMeshAddress,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonalIcon(
+                icon: _isNetMeshBusy
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator.adaptive(
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : Icon(
+                        _netMeshRunning
+                            ? Icons.refresh_rounded
+                            : Icons.play_arrow_rounded,
+                        size: 17,
+                      ),
+                label: Text(_netMeshRunning ? 'Restart' : 'Start'),
+                onPressed: _isNetMeshBusy ? null : _netMeshToggle,
+              ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.radar_rounded, size: 17),
+                label: const Text('Refresh Peers'),
+                onPressed: _isNetMeshBusy ? null : _refreshNetMesh,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Divider(),
+          TextField(
+            controller: _netMeshPeerIdCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Peer ID (64-hex Ed25519 public key)',
+              prefixIcon: Icon(Icons.badge_outlined),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _netMeshAddressCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Peer Address (host:port)',
+              hintText: '192.168.1.50:41000',
+              prefixIcon: Icon(Icons.lan_outlined),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.tonalIcon(
+              icon: const Icon(Icons.link_rounded, size: 17),
+              label: const Text('Add Peer'),
+              onPressed: _isNetMeshBusy ? null : _netMeshAddPeer,
+            ),
+          ),
+          if (_netMeshPeers.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Divider(),
+            ..._netMeshPeers.map(
+              (p) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: const Icon(Icons.devices_other_rounded, size: 20),
+                title: Text(
+                  p['name']?.isNotEmpty == true
+                      ? p['name']!
+                      : (p['peerId'] ?? ''),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+                subtitle: Text(
+                  [
+                    if ((p['address'] ?? '').isNotEmpty) p['address']!,
+                    if (p['peerId'] != null &&
+                        p['name']?.isNotEmpty == true)
+                      p['peerId']!,
+                  ].join('  ·  '),
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSyncLayersSection(BuildContext context, bool isDark) {
+    final isCupertino = ZenAdaptive.isCupertino(context);
+    final scheme = Theme.of(context).colorScheme;
+    return AdaptiveSection(
+      icon: isCupertino
+          ? CupertinoIcons.arrow_left_arrow_right
+          : Icons.sync_alt_rounded,
+      title: 'Cross-Device Sync',
+      subtitle: 'Phone Link style layers over the paired-session channel',
+      child: Column(
+        children: [
+          for (final id in kSyncLayerIds) ...[
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              secondary: Icon(
+                switch (id) {
+                  'memory' => Icons.psychology_outlined,
+                  'notifications' => Icons.notifications_outlined,
+                  'clipboard' => Icons.content_paste_outlined,
+                  _ => Icons.folder_outlined,
+                },
+                color: scheme.primary,
+              ),
+              title: Text(
+                kSyncLayerCatalog[id]?.title ?? id,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                kSyncLayerCatalog[id]?.subtitle ?? '',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              value: _syncLayers[id] ?? false,
+              onChanged: (val) async {
+                setState(() => _syncLayers[id] = val);
+                await widget.keyVault.setSyncLayerEnabled(id, val);
+              },
+            ),
+            if (id != kSyncLayerIds.last) const Divider(height: 8),
           ],
         ],
       ),

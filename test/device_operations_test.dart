@@ -192,6 +192,76 @@ void main() {
       expect(winBatt['percentage'], equals(74));
       expect(winBatt['is_charging'], isTrue);
     });
+
+    test('does not report failed Linux storage queries as valid metrics',
+        () async {
+      final service = DeviceOperationsService(
+        operatingSystem: 'linux',
+        commandRunner: (exe, args) async => ProcessResult(
+          1,
+          1,
+          'Filesystem 1K-blocks Used Available Use% Mounted on\n'
+              '/dev/root 1024 512 512 50% /\n',
+          'df failed',
+        ),
+      );
+
+      final result = await service.getStorageInfo();
+
+      expect(result['status'], equals('error'));
+    });
+
+    test('does not report malformed Linux storage output as zero capacity',
+        () async {
+      final service = DeviceOperationsService(
+        operatingSystem: 'linux',
+        commandRunner: (exe, args) async => ProcessResult(
+          1,
+          0,
+          'Filesystem 1K-blocks Used Available Use% Mounted on\n'
+              '/dev/root unknown 512 unknown 50% /\n',
+          '',
+        ),
+      );
+
+      final result = await service.getStorageInfo();
+
+      expect(result['status'], equals('error'));
+    });
+
+    test('does not report failed Windows queries as AC power or zero storage',
+        () async {
+      final service = DeviceOperationsService(
+        operatingSystem: 'windows',
+        commandRunner: (exe, args) async => ProcessResult(
+          1,
+          1,
+          args.last.contains('Get-CimInstance Win32_Battery') ? '' : '|',
+          'PowerShell query failed',
+        ),
+      );
+
+      final battery = await service.getBatteryStatus();
+      final storage = await service.getStorageInfo();
+
+      expect(battery['status'], equals('error'));
+      expect(storage['status'], equals('error'));
+    });
+
+    test('parses valid Windows storage capacity', () async {
+      final service = DeviceOperationsService(
+        operatingSystem: 'windows',
+        commandRunner: (exe, args) async =>
+            ProcessResult(1, 0, '1073741824|3221225472', ''),
+      );
+
+      final result = await service.getStorageInfo();
+
+      expect(result['status'], equals('done'));
+      expect(result['storage_total_gb'], equals(4.0));
+      expect(result['storage_available_gb'], equals(3.0));
+      expect(result['storage_used_percent'], equals(25.0));
+    });
   });
 
   group('ToolDispatcher Device Operations & Security Shield Tests', () {

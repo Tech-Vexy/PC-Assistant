@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:crypto/crypto.dart';
@@ -17,6 +18,10 @@ class KeyVault {
   static const _pcServerUrlKey = 'KEY_PC_SERVER_URL';
   static const _pcRelayUrlKey = 'KEY_PC_RELAY_URL';
   static const _pcSigningSecretKey = 'KEY_PC_SIGNING_SECRET';
+  static const _daemonPairingTokenKey = 'KEY_DAEMON_PAIRING_TOKEN';
+  static const _pcBridgeAuthTokenKey = 'KEY_PC_BRIDGE_AUTH_TOKEN';
+  static const _pcServerCertFingerprintKey = 'KEY_PC_SERVER_CERT_FP';
+  static const _netMeshSeedKey = 'KEY_NETMESH_SEED';
   static const _hotwordEnabledKey = 'KEY_HOTWORD_ENABLED';
   static const _hotwordPhraseKey = 'KEY_HOTWORD_PHRASE';
   static const _voiceThoughtsEnabledKey = 'KEY_VOICE_THOUGHTS_ENABLED';
@@ -71,6 +76,70 @@ class KeyVault {
       await _storage.write(key: _pcSigningSecretKey, value: secret);
     }
     return secret;
+  }
+
+  /// Retrieves or creates the local bridge daemon's pairing token. Companion
+  /// devices must present this token (header `X-Zen-Auth-Token` or WS
+  /// `?token=`) to access protected bridge endpoints.
+  Future<String> getOrCreateDaemonPairingToken() async {
+    var token = await _storage.read(key: _daemonPairingTokenKey);
+    if (token == null || token.isEmpty) {
+      final random = Random.secure();
+      final bytes = List<int>.generate(24, (_) => random.nextInt(256));
+      token = base64UrlEncode(bytes).replaceAll('=', '');
+      await _storage.write(key: _daemonPairingTokenKey, value: token);
+    }
+    return token;
+  }
+
+  /// Rotates the daemon pairing token (invalidates previously paired clients).
+  Future<String> rotateDaemonPairingToken() async {
+    await _storage.delete(key: _daemonPairingTokenKey);
+    return getOrCreateDaemonPairingToken();
+  }
+
+  /// Retrieves or creates the NetMesh identity seed (32-byte Ed25519
+  /// seed, hex-encoded). The peer id is stable across restarts so
+  /// paired devices keep recognising this node.
+  Future<String> getOrCreateNetMeshSeed() async {
+    var seed = await _storage.read(key: _netMeshSeedKey);
+    if (seed == null || seed.isEmpty) {
+      final bytes = List<int>.generate(32, (_) => Random.secure().nextInt(256));
+      seed = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      await _storage.write(key: _netMeshSeedKey, value: seed);
+    }
+    return seed;
+  }
+
+  /// Saves the pairing token this device presents when acting as a *client*
+  /// of a remote PC Assistant host (Android → desktop pairing).
+  Future<void> setPcBridgeAuthToken(String token) async {
+    await _storage.write(key: _pcBridgeAuthTokenKey, value: token.trim());
+  }
+
+  /// Retrieves the stored client-side pairing token for remote hosts.
+  Future<String?> getPcBridgeAuthToken() async {
+    final val = await _storage.read(key: _pcBridgeAuthTokenKey);
+    if (val != null && val.trim().isNotEmpty) return val.trim();
+    return null;
+  }
+
+  /// Saves the TLS certificate fingerprint (SHA-256 of DER, lowercase hex)
+  /// used to pin a manually-configured `https://` PC server whose
+  /// certificate is self-signed.
+  Future<void> setPcServerCertFingerprint(String fingerprint) async {
+    await _storage.write(
+      key: _pcServerCertFingerprintKey,
+      value: fingerprint.trim().toLowerCase(),
+    );
+  }
+
+  /// Retrieves the stored certificate fingerprint for the configured
+  /// [getPcServerUrl] host, or `null` when unset.
+  Future<String?> getPcServerCertFingerprint() async {
+    final val = await _storage.read(key: _pcServerCertFingerprintKey);
+    if (val != null && val.trim().isNotEmpty) return val.trim().toLowerCase();
+    return null;
   }
 
   /// Saves the OpenRouter BYOK API key
@@ -155,6 +224,71 @@ class KeyVault {
     return null;
   }
 
+  /// Generic per-provider BYOK API key access (`KEY_BYOK_<id>_API`).
+  /// Legacy ids (`openrouter`, `nvidia_nim`) delegate to their dedicated
+  /// slots so existing stored keys keep working.
+  Future<String?> getByokApiKey(String providerId) async {
+    switch (providerId) {
+      case 'openrouter':
+        return getOpenRouterApiKey();
+      case 'nvidia_nim':
+        return getNvidiaNimApiKey();
+      default:
+        final val = await _storage.read(key: 'KEY_BYOK_${providerId}_API');
+        if (val != null && val.trim().isNotEmpty) return val.trim();
+        return null;
+    }
+  }
+
+  /// Saves a BYOK API key for [providerId] (see [getByokApiKey]).
+  Future<void> setByokApiKey(String providerId, String key) async {
+    switch (providerId) {
+      case 'openrouter':
+        await setOpenRouterApiKey(key);
+        return;
+      case 'nvidia_nim':
+        await setNvidiaNimApiKey(key);
+        return;
+      default:
+        await _storage.write(
+          key: 'KEY_BYOK_${providerId}_API',
+          value: key.trim(),
+        );
+    }
+  }
+
+  /// Generic per-provider model selection (`KEY_BYOK_<id>_MODEL`).
+  /// Legacy ids delegate to their dedicated slots.
+  Future<String?> getByokModel(String providerId) async {
+    switch (providerId) {
+      case 'openrouter':
+        return getOpenRouterModel();
+      case 'nvidia_nim':
+        return getNvidiaNimModel();
+      default:
+        final val = await _storage.read(key: 'KEY_BYOK_${providerId}_MODEL');
+        if (val != null && val.trim().isNotEmpty) return val.trim();
+        return null;
+    }
+  }
+
+  /// Saves the selected model for [providerId] (see [getByokModel]).
+  Future<void> setByokModel(String providerId, String model) async {
+    switch (providerId) {
+      case 'openrouter':
+        await setOpenRouterModel(model);
+        return;
+      case 'nvidia_nim':
+        await setNvidiaNimModel(model);
+        return;
+      default:
+        await _storage.write(
+          key: 'KEY_BYOK_${providerId}_MODEL',
+          value: model.trim(),
+        );
+    }
+  }
+
   /// Saves the active AI model provider
   /// ('nvidia_nim' or 'openrouter'; legacy ids resolve to 'nvidia_nim')
   Future<void> setActiveProvider(String provider) async {
@@ -166,13 +300,15 @@ class KeyVault {
   Future<String> getActiveProvider() async {
     final val = await _storage.read(key: _activeProviderKey);
     if (val != null && val.isNotEmpty) return val;
-    try {
-      final env = Platform.environment['ACTIVE_LLM_PROVIDER'] ??
-          Platform.environment['PREFERRED_PROVIDER'];
-      if (env != null && env.isNotEmpty) return env;
-    } catch (_) {}
-    const defineVal = String.fromEnvironment('ACTIVE_LLM_PROVIDER');
-    if (defineVal.isNotEmpty) return defineVal;
+    if (!skipEnvFallback) {
+      try {
+        final env = Platform.environment['ACTIVE_LLM_PROVIDER'] ??
+            Platform.environment['PREFERRED_PROVIDER'];
+        if (env != null && env.isNotEmpty) return env;
+      } catch (_) {}
+      const defineVal = String.fromEnvironment('ACTIVE_LLM_PROVIDER');
+      if (defineVal.isNotEmpty) return defineVal;
+    }
 
     return 'nvidia_nim';
   }
@@ -207,13 +343,7 @@ class KeyVault {
   /// Checks if the selected provider's credentials are configured.
   Future<bool> hasRequiredKeys() async {
     final provider = await getActiveProvider();
-
-    if (provider == 'openrouter') {
-      final key = await getOpenRouterApiKey();
-      return key != null && key.isNotEmpty;
-    }
-
-    final key = await getNvidiaNimApiKey();
+    final key = await getByokApiKey(provider);
     return key != null && key.isNotEmpty;
   }
 
@@ -272,6 +402,83 @@ class KeyVault {
     final val = await _storage.read(key: _assistantUnlockEnabledKey);
     if (val == null || val.isEmpty) return true;
     return val == 'true';
+  }
+
+  /// Retrieves the per-device enable preference for a sync layer
+  /// (`memory`, `notifications`, `clipboard`, `files`). Returns `null` when
+  /// unset so layers can apply their own defaults.
+  Future<bool?> getSyncLayerEnabled(String layerId) async {
+    final val = await _storage.read(key: 'KEY_SYNC_LAYER_$layerId');
+    if (val == null || val.isEmpty) return null;
+    return val == 'true';
+  }
+
+  /// Saves the per-device enable preference for a sync layer.
+  Future<void> setSyncLayerEnabled(String layerId, bool enabled) async {
+    await _storage.write(
+      key: 'KEY_SYNC_LAYER_$layerId',
+      value: enabled ? 'true' : 'false',
+    );
+  }
+
+  /// Retrieves the persisted sync cursor for [layerId] — the last journal
+  /// seq (or layer-specific position, e.g. notification archive id) this
+  /// device applied from the host. `null` means "no cursor; full resync".
+  Future<int?> getSyncCursor(String layerId) async {
+    final val = await _storage.read(key: 'KEY_SYNC_CURSOR_$layerId');
+    if (val == null || val.isEmpty) return null;
+    return int.tryParse(val);
+  }
+
+  /// Saves the sync cursor for [layerId] after applying host state/deltas.
+  Future<void> setSyncCursor(String layerId, int seq) async {
+    await _storage.write(
+      key: 'KEY_SYNC_CURSOR_$layerId',
+      value: seq.toString(),
+    );
+  }
+
+  // ── Cloud Voice (BYOK LiveTalk STT/TTS) preferences ───────────────────
+
+  /// STT provider for live voice: 'deepgram' (BYOK default) or 'device'
+  /// (on-device SpeechRecognizer fallback).
+  Future<String> getVoiceSttProvider() async {
+    final val = await _storage.read(key: 'KEY_VOICE_STT_PROVIDER');
+    return (val == null || val.isEmpty) ? 'deepgram' : val;
+  }
+
+  Future<void> setVoiceSttProvider(String provider) async {
+    await _storage.write(key: 'KEY_VOICE_STT_PROVIDER', value: provider.trim());
+  }
+
+  /// TTS provider for live voice: 'cartesia' (BYOK default), 'elevenlabs',
+  /// 'openai', or 'device' (on-device TTS fallback).
+  Future<String> getVoiceTtsProvider() async {
+    final val = await _storage.read(key: 'KEY_VOICE_TTS_PROVIDER');
+    return (val == null || val.isEmpty) ? 'cartesia' : val;
+  }
+
+  Future<void> setVoiceTtsProvider(String provider) async {
+    await _storage.write(key: 'KEY_VOICE_TTS_PROVIDER', value: provider.trim());
+  }
+
+  /// Voice/model selection for a cloud voice provider, keyed by provider id
+  /// ('deepgram', 'cartesia', 'elevenlabs'). Empty → provider default.
+  Future<String?> getVoiceSetting(String provider, String field) async {
+    final val = await _storage.read(key: 'KEY_VOICE_${provider}_$field');
+    if (val == null || val.trim().isEmpty) return null;
+    return val.trim();
+  }
+
+  Future<void> setVoiceSetting(
+    String provider,
+    String field,
+    String value,
+  ) async {
+    await _storage.write(
+      key: 'KEY_VOICE_${provider}_$field',
+      value: value.trim(),
+    );
   }
 
   /// Clears all stored credentials

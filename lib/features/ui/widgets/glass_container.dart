@@ -287,16 +287,22 @@ class _AuroraPainter extends CustomPainter {
 }
 
 /// Dynamic 5-bar soundwave frequency visualizer that pulses during audio.
+/// When [level] is provided (real mic RMS, 0..1) bar heights follow the
+/// actual input level instead of a free-running sine.
 class AnimatedVoiceVisualizer extends StatefulWidget {
   final bool isActive;
   final Color color;
   final double height;
+
+  /// Optional real input level 0..1 — overrides the synthetic animation.
+  final double? level;
 
   const AnimatedVoiceVisualizer({
     super.key,
     required this.isActive,
     this.color = Colors.tealAccent,
     this.height = 20,
+    this.level,
   });
 
   @override
@@ -348,11 +354,20 @@ class _AnimatedVoiceVisualizerState extends State<AnimatedVoiceVisualizer>
           crossAxisAlignment: CrossAxisAlignment.center,
           children: List.generate(bars, (i) {
             final phase = i * 0.22;
-            final val = widget.isActive
-                ? (math.sin((_controller.value * 2 * math.pi) + phase).abs() *
-                        0.7 +
-                    0.3)
-                : 0.28;
+            final level = widget.level;
+            final double val;
+            if (!widget.isActive) {
+              val = 0.28;
+            } else if (level != null) {
+              // Real mic level: per-bar variation around the measured RMS.
+              final ripple =
+                  0.55 + 0.45 * math.sin((_controller.value * 2 * math.pi) + phase);
+              val = (0.15 + level.clamp(0.0, 1.0) * 0.85 * ripple).clamp(0.0, 1.0);
+            } else {
+              val = (math.sin((_controller.value * 2 * math.pi) + phase).abs() *
+                      0.7 +
+                  0.3);
+            }
             final barH = widget.height * val;
             return Container(
               margin: const EdgeInsets.symmetric(horizontal: 1.5),

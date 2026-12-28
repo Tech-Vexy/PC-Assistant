@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
 import '../database/local_database.dart';
 import '../security/sensitive_app_guard.dart';
+import 'tls_pinning.dart';
 
 /// Client bridge connecting Device Assistant to the desktop PC Voice Assistant
 /// server (Node.js + DuckDB on port 3000, Tailscale/WireGuard peer IP, or
@@ -15,6 +16,17 @@ class PcBridgeClient {
   final String serverUrl;
   final String? relayWebSocketUrl;
   final String? signingSecret;
+
+  /// Optional pairing token presented to hosts that require authentication
+  /// (`X-Zen-Auth-Token` header / WS `?token=`).
+  final String? authToken;
+
+  /// SHA-256 fingerprint (lowercase hex) of the server's TLS certificate,
+  /// as advertised in discovery (`tls_fingerprint`). When [serverUrl] is
+  /// `https://` and this is set, self-signed certificates are accepted only
+  /// when their DER fingerprint matches — MITM-safe pinning for the
+  /// daemon's auto-generated cert. Ignored for `http://` URLs.
+  final String? serverCertFingerprint;
   final SensitiveAppGuard? _guard;
   final http.Client _httpClient;
   final WebSocketChannel Function(Uri uri)? _wsConnector;
@@ -23,12 +35,29 @@ class PcBridgeClient {
     required this.serverUrl,
     this.relayWebSocketUrl,
     this.signingSecret,
+    this.authToken,
+    this.serverCertFingerprint,
     SensitiveAppGuard? guard,
     http.Client? httpClient,
     WebSocketChannel Function(Uri uri)? wsConnector,
   })  : _guard = guard,
-        _httpClient = httpClient ?? http.Client(),
+        _httpClient = httpClient ?? _defaultHttpClient(serverUrl, serverCertFingerprint),
         _wsConnector = wsConnector;
+
+  /// Default HTTP client: plain [http.Client] for `http://` URLs; for
+  /// `https://` with a pinned fingerprint, an [IOClient] that only accepts
+  /// the matching self-signed certificate.
+  static http.Client _defaultHttpClient(String url, String? fingerprint) {
+    final pinned = createPinnedHttpClient(fingerprint);
+    if (pinned != null && url.trimLeft().toLowerCase().startsWith('https')) {
+      return pinned;
+    }
+    return http.Client();
+  }
+
+  /// Fresh client for long-lived streams (SSE) honoring the same pinning.
+  http.Client _newStreamClient() =>
+      _defaultHttpClient(serverUrl, serverCertFingerprint);
 
   /// Returns `true` when [serverUrl] targets a Tailscale (`100.x.y.z` /
   /// `.ts.net`) or WireGuard off-LAN peer rather than loopback/mDNS.
@@ -53,6 +82,9 @@ class PcBridgeClient {
       'Content-Type': 'application/json',
       'X-Requested-With': 'pc-assistant-agent',
     };
+    if (authToken != null && authToken!.isNotEmpty) {
+      headers['X-Zen-Auth-Token'] = authToken!;
+    }
     final secret = signingSecret;
     if (secret != null && secret.isNotEmpty) {
       final ts = DateTime.now().millisecondsSinceEpoch.toString();
@@ -89,8 +121,15 @@ class PcBridgeClient {
     };
   }
 
+  /// Bounded replay cache for verified envelope nonces. Envelopes remain
+  /// valid for `maxSkew`; without this, a captured envelope could be
+  /// re-submitted within that window.
+  final Set<String> _seenNonces = <String>{};
+  static const int _maxSeenNonces = 2048;
+
   /// Verifies an E2E-signed relay envelope against `signingSecret` and checks
-  /// that the timestamp falls within [maxSkew].
+  /// that the timestamp falls within [maxSkew]. Each nonce is accepted at
+  /// most once.
   bool verifySignedEnvelope(
     Map<String, dynamic> envelope, {
     Duration maxSkew = const Duration(minutes: 5),
@@ -112,11 +151,21 @@ class PcBridgeClient {
     if ((now - ts).abs() > maxSkew.inMilliseconds) {
       return false;
     }
+    if (_seenNonces.contains(nonce)) {
+      return false; // replayed nonce
+    }
     final canonicalPayload = jsonEncode(payload);
     final expected = Hmac(sha256, utf8.encode(secret))
         .convert(utf8.encode('$ts.$nonce.$canonicalPayload'))
         .toString();
-    return _constantTimeEquals(sig, expected);
+    if (!_constantTimeEquals(sig, expected)) {
+      return false;
+    }
+    _seenNonces.add(nonce);
+    if (_seenNonces.length > _maxSeenNonces) {
+      _seenNonces.remove(_seenNonces.first);
+    }
+    return true;
   }
 
   static bool _constantTimeEquals(String a, String b) {
@@ -324,12 +373,14 @@ class PcBridgeClient {
   Stream<Map<String, dynamic>> listenToEvents() async* {
     http.Client? client;
     try {
-      client = http.Client();
+      client = _newStreamClient();
       final request = http.Request('GET', Uri.parse('$serverUrl/api/events'));
       request.headers.addAll({
         'Accept': 'text/event-stream',
         'Cache-Control': 'no-cache',
         'X-Requested-With': 'pc-assistant-mobile',
+        if (authToken != null && authToken!.isNotEmpty)
+          'X-Zen-Auth-Token': authToken!,
       });
 
       final response = await client.send(request);
@@ -499,13 +550,15 @@ class PcBridgeClient {
   /// Connects to the PC Assistant Server-Sent Events (SSE) stream at /api/events.
   /// Yields decoded event maps: { type: 'state' | 'tool_call' | 'approval_request' | ..., data: {...} }
   Stream<Map<String, dynamic>> subscribeToEvents() async* {
-    final client = http.Client();
+    final client = _newStreamClient();
     try {
       final request = http.Request('GET', Uri.parse('$serverUrl/api/events'));
       request.headers.addAll({
         'Accept': 'text/event-stream',
         'Cache-Control': 'no-cache',
         'X-Requested-With': 'pc-assistant-agent',
+        if (authToken != null && authToken!.isNotEmpty)
+          'X-Zen-Auth-Token': authToken!,
       });
 
       final response = await client.send(request);

@@ -1,0 +1,208 @@
+{
+  "version": "1.30.0",
+  "_comment": "NetMesh v1.30 — the shared admission vectors. SPEC §11.2: a recipient rejects an envelope whose timestamp is more than five minutes old or five minutes in the future, and dedupes by the envelope id. Every SDK answers these cases the same way, and the moment they are judged against is fixed — so the answers do not depend on the clock.",
+  "maxClockSkewSeconds": 300,
+  "now": "2026-01-01T00:00:00.000Z",
+  "cases": [
+    {
+      "name": "a fresh envelope is admitted",
+      "seen": [],
+      "envelope": {
+        "type": "env",
+        "id": "id-1",
+        "ts": "2026-01-01T00:00:00.000Z"
+      },
+      "verdict": "ok"
+    },
+    {
+      "name": "an envelope four minutes old is admitted",
+      "seen": [],
+      "envelope": {
+        "type": "env",
+        "id": "id-2",
+        "ts": "2025-12-31T23:56:00.000Z"
+      },
+      "verdict": "ok"
+    },
+    {
+      "name": "an envelope exactly five minutes old is admitted",
+      "seen": [],
+      "envelope": {
+        "type": "env",
+        "id": "id-3",
+        "ts": "2025-12-31T23:55:00.000Z"
+      },
+      "verdict": "ok"
+    },
+    {
+      "name": "an envelope a millisecond over five minutes old is refused",
+      "seen": [],
+      "envelope": {
+        "type": "env",
+        "id": "id-4",
+        "ts": "2025-12-31T23:54:59.999Z"
+      },
+      "verdict": "stale"
+    },
+    {
+      "name": "an envelope four minutes in the future is admitted",
+      "seen": [],
+      "envelope": {
+        "type": "env",
+        "id": "id-5",
+        "ts": "2026-01-01T00:04:00.000Z"
+      },
+      "verdict": "ok"
+    },
+    {
+      "name": "an envelope exactly five minutes in the future is admitted",
+      "seen": [],
+      "envelope": {
+        "type": "env",
+        "id": "id-6",
+        "ts": "2026-01-01T00:05:00.000Z"
+      },
+      "verdict": "ok"
+    },
+    {
+      "name": "an envelope a millisecond over five minutes in the future is refused",
+      "seen": [],
+      "envelope": {
+        "type": "env",
+        "id": "id-7",
+        "ts": "2026-01-01T00:05:00.001Z"
+      },
+      "verdict": "future"
+    },
+    {
+      "name": "a repeated id is a replay",
+      "seen": [
+        {
+          "kind": "env",
+          "id": "id-8"
+        }
+      ],
+      "envelope": {
+        "type": "env",
+        "id": "id-8",
+        "ts": "2026-01-01T00:00:00.000Z"
+      },
+      "verdict": "replay"
+    },
+    {
+      "name": "the same id under another kind is not a replay",
+      "seen": [
+        {
+          "kind": "env",
+          "id": "id-9"
+        }
+      ],
+      "envelope": {
+        "type": "task",
+        "id": "id-9",
+        "ts": "2026-01-01T00:00:00.000Z"
+      },
+      "verdict": "ok"
+    },
+    {
+      "name": "a stale envelope is refused before the replay check",
+      "seen": [
+        {
+          "kind": "env",
+          "id": "id-10"
+        }
+      ],
+      "envelope": {
+        "type": "env",
+        "id": "id-10",
+        "ts": "2025-12-31T23:54:59.999Z"
+      },
+      "verdict": "stale"
+    },
+    {
+      "name": "a future envelope is refused before the replay check",
+      "seen": [
+        {
+          "kind": "env",
+          "id": "id-11"
+        }
+      ],
+      "envelope": {
+        "type": "env",
+        "id": "id-11",
+        "ts": "2026-01-01T00:05:00.001Z"
+      },
+      "verdict": "future"
+    },
+    {
+      "name": "an envelope without an id is refused",
+      "seen": [],
+      "envelope": {
+        "type": "env",
+        "id": "",
+        "ts": "2026-01-01T00:00:00.000Z"
+      },
+      "verdict": "replay"
+    },
+    {
+      "name": "a timestamp in a positive offset is read in UTC",
+      "seen": [],
+      "envelope": {
+        "type": "env",
+        "id": "id-12",
+        "ts": "2026-01-01T02:00:00.000+02:00"
+      },
+      "verdict": "ok"
+    },
+    {
+      "name": "a timestamp in a negative offset is read in UTC",
+      "seen": [],
+      "envelope": {
+        "type": "env",
+        "id": "id-13",
+        "ts": "2025-12-31T22:00:00.000-02:00"
+      },
+      "verdict": "ok"
+    },
+    {
+      "name": "an offset timestamp in the future is refused",
+      "seen": [],
+      "envelope": {
+        "type": "env",
+        "id": "id-14",
+        "ts": "2026-01-01T02:05:00.001+02:00"
+      },
+      "verdict": "future"
+    },
+    {
+      "name": "an offset timestamp in the past is refused",
+      "seen": [],
+      "envelope": {
+        "type": "env",
+        "id": "id-15",
+        "ts": "2025-12-31T21:54:59.999-02:00"
+      },
+      "verdict": "stale"
+    },
+    {
+      "name": "a timestamp with no fractional part is read",
+      "seen": [],
+      "envelope": {
+        "type": "env",
+        "id": "id-16",
+        "ts": "2026-01-01T00:00:00Z"
+      },
+      "verdict": "ok"
+    },
+    {
+      "name": "a timestamp with sub-second precision is read",
+      "seen": [],
+      "envelope": {
+        "type": "env",
+        "id": "id-17",
+        "ts": "2025-12-31T23:59:59.500Z"
+      },
+      "verdict": "ok"
+    }
+  ]
+}

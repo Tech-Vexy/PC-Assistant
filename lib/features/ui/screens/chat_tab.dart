@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/zen_theme.dart';
+import '../widgets/markdown_text.dart';
 
 /// Representation of a single message in the chat thread.
 class ChatMessage {
@@ -40,6 +41,13 @@ class ChatTab extends StatefulWidget {
   final Future<void> Function(String toolName, Map<String, dynamic> args)?
       onDispatchTool;
 
+  /// Subtitle shown in the top bar when voice is idle (e.g. active
+  /// provider name). Defaults to a provider-agnostic label.
+  final String? statusSubtitle;
+
+  /// Subtitle shown while live voice is connected.
+  final String? liveStatusText;
+
   const ChatTab({
     super.key,
     required this.messages,
@@ -48,6 +56,8 @@ class ChatTab extends StatefulWidget {
     this.onToggleLive,
     this.onClearChat,
     this.onDispatchTool,
+    this.statusSubtitle,
+    this.liveStatusText,
   });
 
   @override
@@ -59,6 +69,8 @@ class _ChatTabState extends State<ChatTab> {
   final ScrollController _scrollController = ScrollController();
   final FocusNode _focusNode = FocusNode();
   bool _isSending = false;
+  int _lastMessageCount = 0;
+  int _unseenCount = 0;
 
   static const Set<String> _undoableTools = <String>{
     'remember',
@@ -76,6 +88,27 @@ class _ChatTabState extends State<ChatTab> {
     'Scroll down',
     'Go home',
   ];
+
+  @override
+  void didUpdateWidget(covariant ChatTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.messages.length > oldWidget.messages.length) {
+      _unseenCount += widget.messages.length - oldWidget.messages.length;
+    }
+  }
+
+  bool get _isNearBottom {
+    if (!_scrollController.hasClients) return true;
+    final pos = _scrollController.position;
+    return pos.maxScrollExtent - pos.pixels < 120;
+  }
+
+  void _jumpToBottom() {
+    _scrollToBottom();
+    if (_unseenCount != 0 && mounted) {
+      setState(() => _unseenCount = 0);
+    }
+  }
 
   @override
   void dispose() {
@@ -108,7 +141,7 @@ class _ChatTabState extends State<ChatTab> {
     setState(() => _isSending = true);
     try {
       await widget.onSendMessage(text);
-      _scrollToBottom();
+      _jumpToBottom();
     } finally {
       if (mounted) {
         setState(() => _isSending = false);
@@ -125,7 +158,20 @@ class _ChatTabState extends State<ChatTab> {
     final liveAccent =
         isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
 
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+    // Auto-scroll only when the thread actually grew and the user is
+    // already near the bottom — never yank the viewport while they're
+    // reading history.
+    if (widget.messages.length != _lastMessageCount) {
+      _lastMessageCount = widget.messages.length;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_isNearBottom) {
+          _scrollToBottom();
+          if (_unseenCount != 0 && mounted) {
+            setState(() => _unseenCount = 0);
+          }
+        }
+      });
+    }
 
     return Column(
       children: [
@@ -163,8 +209,8 @@ class _ChatTabState extends State<ChatTab> {
                   ),
                   Text(
                     widget.isLiveConnected
-                        ? 'Device STT: Listening on-device...'
-                        : 'NVIDIA NIM | STT Ready',
+                        ? (widget.liveStatusText ?? 'Voice: listening…')
+                        : (widget.statusSubtitle ?? 'Cloud agent ready'),
                     style: TextStyle(
                       fontSize: 10,
                       color: widget.isLiveConnected
@@ -199,8 +245,8 @@ class _ChatTabState extends State<ChatTab> {
                         : cs.onSurfaceVariant,
                   ),
                   tooltip: widget.isLiveConnected
-                      ? 'Stop Device STT'
-                      : 'Start Device STT',
+                      ? 'Stop voice listening'
+                      : 'Start voice listening',
                   onPressed: widget.onToggleLive,
                 ),
             ],
@@ -253,6 +299,37 @@ class _ChatTabState extends State<ChatTab> {
                   onPressed: () => _handleSend(suggestion),
                 );
               },
+            ),
+          ),
+
+        // Jump-to-latest pill when new messages arrive while scrolled up.
+        if (_unseenCount > 0)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 14, bottom: 4),
+              child: ActionChip(
+                avatar: Icon(
+                  Icons.arrow_downward_rounded,
+                  size: 16,
+                  color: cs.primary,
+                ),
+                label: Text(
+                  _unseenCount == 1
+                      ? 'New message'
+                      : '$_unseenCount new messages',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: cs.primary,
+                  ),
+                ),
+                backgroundColor: cs.surfaceContainerHighest.withValues(
+                  alpha: isDark ? 0.7 : 0.9,
+                ),
+                side: BorderSide(color: cs.primary.withValues(alpha: 0.4)),
+                onPressed: _jumpToBottom,
+              ),
             ),
           ),
 
@@ -510,13 +587,21 @@ class _ChatTabState extends State<ChatTab> {
               if (msg.text.isNotEmpty) const SizedBox(height: 8),
             ],
             if (msg.text.isNotEmpty || isUser)
-              SelectableText(
-                msg.text,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: isUser ? cs.onPrimary : cs.onSurface,
-                ),
-              ),
+              isUser
+                  ? SelectableText(
+                      msg.text,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: cs.onPrimary,
+                      ),
+                    )
+                  : MarkdownText(
+                      data: msg.text,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: cs.onSurface,
+                      ),
+                    ),
             const SizedBox(height: 4),
             Row(
               mainAxisSize: MainAxisSize.min,

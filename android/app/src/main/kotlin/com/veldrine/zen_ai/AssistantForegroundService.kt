@@ -33,6 +33,7 @@ class AssistantForegroundService : Service() {
         const val NOTIFICATION_ID = 1001
 
         const val ACTION_START = "ACTION_START"
+        const val ACTION_START_FROM_BOOT = "ACTION_START_FROM_BOOT"
         const val ACTION_STOP = "ACTION_STOP"
         const val ACTION_TOGGLE_VOICE = "ACTION_TOGGLE_VOICE"
         const val ACTION_UPDATE_STATUS = "ACTION_UPDATE_STATUS"
@@ -264,10 +265,18 @@ class AssistantForegroundService : Service() {
                 }
             }
         )
+
+        // Bring the NetMesh runtime back if it was enabled before the
+        // process died — this is what keeps the mesh alive when the
+        // Flutter UI is closed.
+        NetMeshRuntime.autoStart(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            ACTION_START_FROM_BOOT -> {
+                startForegroundService(startedFromBoot = true)
+            }
             ACTION_STOP -> {
                 onTrayActionListener?.invoke("exit")
                 stopForegroundService()
@@ -294,7 +303,7 @@ class AssistantForegroundService : Service() {
         return START_STICKY
     }
 
-    private fun startForegroundService() {
+    private fun startForegroundService(startedFromBoot: Boolean = false) {
         try {
             if (wakeLock?.isHeld != true) {
                 wakeLock?.acquire(24 * 60 * 60 * 1000L) // 24 hours max
@@ -304,12 +313,18 @@ class AssistantForegroundService : Service() {
         val notification = buildTrayNotification(isVoiceActive, null)
         try {
             if (Build.VERSION.SDK_INT >= 34) {
-                val hasAudioPerm = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
-                    android.content.pm.PackageManager.PERMISSION_GRANTED
-                var fgsType = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or
+                // Boot receivers cannot start microphone FGS on Android 14 or dataSync FGS on Android 15.
+                val fgsType = if (startedFromBoot) {
                     android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-                if (hasAudioPerm) {
-                    fgsType = fgsType or android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                } else {
+                    var type = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                    val hasAudioPerm = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                    if (hasAudioPerm) {
+                        type = type or android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                    }
+                    type
                 }
                 startForeground(NOTIFICATION_ID, notification, fgsType)
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

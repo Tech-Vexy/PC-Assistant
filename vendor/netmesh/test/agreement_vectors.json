@@ -1,0 +1,151 @@
+{
+  "version": "1.12.0",
+  "_comment": "NetMesh v1.12 — shared agreement vectors.",
+  "_note": "The cross-SDK contract for the task board and the blackboard. Every SDK must reproduce the canonical bytes, the IDs, the order, the winner, the Merkle root and the inclusion proof exactly. If two SDKs disagree on any of these, two coordinators running different SDKs do not converge.",
+  "_see_also": [
+    "docs/MESH.md §Agreement",
+    "pkg/board/board.go",
+    "pkg/blackboard/blackboard.go"
+  ],
+  "blackboard": {
+    "entries": [
+      {
+        "key": "plan.step-1",
+        "value": "{\"do\":\"fetch the corpus\"}",
+        "author": "3ccd241cffc9b3618044b97d036d8614593d8b017c340f1dee8773385517654b",
+        "lamport": 1,
+        "nonce": "0011223344556677",
+        "signedAt": "2026-10-27T12:00:00.120Z",
+        "canonical": "{\"author\":\"3ccd241cffc9b3618044b97d036d8614593d8b017c340f1dee8773385517654b\",\"key\":\"plan.step-1\",\"lamport\":1,\"nonce\":\"0011223344556677\",\"signedAt\":\"2026-10-27T12:00:00.120Z\",\"value\":\"{\\\"do\\\":\\\"fetch the corpus\\\"}\"}",
+        "id": "843ae48417c0c1146e27256ec3ac86d5d50301e29f09212036bc4464f007d18f",
+        "signature": "dfcf5fb9857bc3dab2f5e13be5e5e53848fb6378b899bfd0b24a4b176a14595fcae1a64583f87c66710ca5adcf6b6ae400c91c96bd3ef240e561262a1b406802"
+      },
+      {
+        "key": "plan.step-2",
+        "value": "{\"do\":\"index the corpus\"}",
+        "author": "2e4e83fdb2d88f88c5f03e663c39ea3f9c7536312b62a2b09a95712dccf11a40",
+        "lamport": 1,
+        "nonce": "8899aabbccddeeff",
+        "signedAt": "2026-10-27T12:00:00.123456Z",
+        "canonical": "{\"author\":\"2e4e83fdb2d88f88c5f03e663c39ea3f9c7536312b62a2b09a95712dccf11a40\",\"key\":\"plan.step-2\",\"lamport\":1,\"nonce\":\"8899aabbccddeeff\",\"signedAt\":\"2026-10-27T12:00:00.123Z\",\"value\":\"{\\\"do\\\":\\\"index the corpus\\\"}\"}",
+        "id": "071b5d49253af026730d3aa724f14a309f39c42a7d9b614a797c6ec4e29a52a7",
+        "signature": "d8a2f3ba887ac0f62450af89ee862d592852927ad780d422f3d69afce76a483cda2bd8769d54145c708f3257ca7f8b164808affcbed07e290897ee47b887430a"
+      },
+      {
+        "key": "plan.step-3",
+        "value": "{\"order\":\"index-then-embed\"}",
+        "author": "3ccd241cffc9b3618044b97d036d8614593d8b017c340f1dee8773385517654b",
+        "lamport": 2,
+        "nonce": "fedcba9876543210",
+        "signedAt": "2026-10-27T12:00:00.120Z",
+        "canonical": "{\"author\":\"3ccd241cffc9b3618044b97d036d8614593d8b017c340f1dee8773385517654b\",\"key\":\"plan.step-3\",\"lamport\":2,\"nonce\":\"fedcba9876543210\",\"signedAt\":\"2026-10-27T12:00:00.120Z\",\"value\":\"{\\\"order\\\":\\\"index-then-embed\\\"}\"}",
+        "id": "dd095105309bef0dda0a17cfbf832c972a2df1dea4580d35fa337d754e6ce3af",
+        "signature": "2ede3a6500166cc7cae006e8027b771260a8581986d5431cc7017c13efb4fe431fab91e2d22a7552e84834b933b93297807f23c16b27a941051abb9313fe0701"
+      },
+      {
+        "key": "plan.step-3",
+        "value": "{\"order\":\"embed-then-index\"}",
+        "author": "2e4e83fdb2d88f88c5f03e663c39ea3f9c7536312b62a2b09a95712dccf11a40",
+        "lamport": 2,
+        "nonce": "0123456789abcdef",
+        "signedAt": "2026-10-27T12:00:00.123456Z",
+        "canonical": "{\"author\":\"2e4e83fdb2d88f88c5f03e663c39ea3f9c7536312b62a2b09a95712dccf11a40\",\"key\":\"plan.step-3\",\"lamport\":2,\"nonce\":\"0123456789abcdef\",\"signedAt\":\"2026-10-27T12:00:00.123Z\",\"value\":\"{\\\"order\\\":\\\"embed-then-index\\\"}\"}",
+        "id": "436cd90b910ac5d58f410f43784560f7aa32731e2d5f23f445b8ba8562d19eea",
+        "signature": "47ba9853027e36dc5104ed90b746e23147745f71ae524859f4785ef152048f8bebcf498b93d2de87f2e88193d46c97e0e2b36ba364eaccebc94d15d4fa47f505"
+      }
+    ],
+    "order": [
+      "071b5d49253af026730d3aa724f14a309f39c42a7d9b614a797c6ec4e29a52a7",
+      "843ae48417c0c1146e27256ec3ac86d5d50301e29f09212036bc4464f007d18f",
+      "436cd90b910ac5d58f410f43784560f7aa32731e2d5f23f445b8ba8562d19eea",
+      "dd095105309bef0dda0a17cfbf832c972a2df1dea4580d35fa337d754e6ce3af"
+    ],
+    "winner": "dd095105309bef0dda0a17cfbf832c972a2df1dea4580d35fa337d754e6ce3af",
+    "root": "dae3d51809902ce5529003ded45fa51b22eb585bfc8f330840ad2cd3b44f9da7",
+    "leaves": [
+      "071b5d49253af026730d3aa724f14a309f39c42a7d9b614a797c6ec4e29a52a7",
+      "843ae48417c0c1146e27256ec3ac86d5d50301e29f09212036bc4464f007d18f",
+      "436cd90b910ac5d58f410f43784560f7aa32731e2d5f23f445b8ba8562d19eea",
+      "dd095105309bef0dda0a17cfbf832c972a2df1dea4580d35fa337d754e6ce3af"
+    ],
+    "proofSeq": 1,
+    "proof": {
+      "steps": [
+        {
+          "sibling": "7ddb7fffb400afcd823c8c89f5e7da26b9bf50a20c3afd186231c402edce6958",
+          "side": "L"
+        },
+        {
+          "sibling": "46431aba9b055f3aa1b29402d9180c60641709fb7fc7f44ac12693cfdb9f5a07",
+          "side": "R"
+        }
+      ]
+    },
+    "authorPublicKeys": [
+      "3ccd241cffc9b3618044b97d036d8614593d8b017c340f1dee8773385517654b",
+      "2e4e83fdb2d88f88c5f03e663c39ea3f9c7536312b62a2b09a95712dccf11a40"
+    ]
+  },
+  "board": {
+    "claims": [
+      {
+        "task": "embed-the-report",
+        "coordinator": "coordinator-a",
+        "peerId": "3ccd241cffc9b3618044b97d036d8614593d8b017c340f1dee8773385517654b",
+        "capability": "cap-embed",
+        "nonce": "aabbccdd00112233",
+        "expiresAt": "2026-10-27T12:30:00.000Z",
+        "canonical": "{\"capability\":\"cap-embed\",\"coordinator\":\"coordinator-a\",\"expiresAt\":\"2026-10-27T12:30:00.000Z\",\"nonce\":\"aabbccdd00112233\",\"peerId\":\"3ccd241cffc9b3618044b97d036d8614593d8b017c340f1dee8773385517654b\",\"task\":\"embed-the-report\"}",
+        "id": "86e6c8fd87364a8cbf2db810ccc66a00b40a0fb8da6c79555f9517a63480d425",
+        "signature": "187abb002cb9b811813378501e5c9d631b2a5075fb19c5fd5029102aeeab0a33bd0551e4b78ca72cbbee166fdacd31ed49de28e6b61f2ca2ec9144858e486c0e"
+      },
+      {
+        "task": "embed-the-report",
+        "coordinator": "coordinator-b",
+        "peerId": "2e4e83fdb2d88f88c5f03e663c39ea3f9c7536312b62a2b09a95712dccf11a40",
+        "capability": "cap-embed",
+        "nonce": "ccddeeff00112233",
+        "expiresAt": "2026-10-27T12:30:00.000Z",
+        "canonical": "{\"capability\":\"cap-embed\",\"coordinator\":\"coordinator-b\",\"expiresAt\":\"2026-10-27T12:30:00.000Z\",\"nonce\":\"ccddeeff00112233\",\"peerId\":\"2e4e83fdb2d88f88c5f03e663c39ea3f9c7536312b62a2b09a95712dccf11a40\",\"task\":\"embed-the-report\"}",
+        "id": "d1d8d09c688c6a0472bcba1cfac3d026c8c878e4c79f96b75e96c431442150a2",
+        "signature": "8d6c3418ec263fad088c2f5fb0e897b4810cbb71384ad0821a215db9c198cb3d9885cee7f8138650f9c7823c6cafd779a25bcd9d9dd4cc78031f0a99958f190f"
+      },
+      {
+        "task": "embed-the-appendix",
+        "coordinator": "coordinator-a",
+        "peerId": "3ccd241cffc9b3618044b97d036d8614593d8b017c340f1dee8773385517654b",
+        "capability": "cap-embed",
+        "nonce": "9988776655443322",
+        "expiresAt": "2026-10-27T13:30:00.500Z",
+        "canonical": "{\"capability\":\"cap-embed\",\"coordinator\":\"coordinator-a\",\"expiresAt\":\"2026-10-27T13:30:00.500Z\",\"nonce\":\"9988776655443322\",\"peerId\":\"3ccd241cffc9b3618044b97d036d8614593d8b017c340f1dee8773385517654b\",\"task\":\"embed-the-appendix\"}",
+        "id": "69a792e0726237e06b1bb6d3a865772c4082ddcee37f266ede015a25c2cade63",
+        "signature": "ed59adb5e05cd70d98725d872c2c7e12c0f68525147c0746d006085d29b74104e71ace577cd53982fc44afed959aad7d0464dc88b63e9d6bd7b6ddafa3779a00"
+      }
+    ],
+    "order": [
+      "86e6c8fd87364a8cbf2db810ccc66a00b40a0fb8da6c79555f9517a63480d425",
+      "d1d8d09c688c6a0472bcba1cfac3d026c8c878e4c79f96b75e96c431442150a2",
+      "69a792e0726237e06b1bb6d3a865772c4082ddcee37f266ede015a25c2cade63"
+    ],
+    "winner": "86e6c8fd87364a8cbf2db810ccc66a00b40a0fb8da6c79555f9517a63480d425",
+    "root": "bd71f8427f531da8c3c55bf7fd7dcdf9986d16c2f4bebd0d03ac9b3579907a48",
+    "leaves": [
+      "86e6c8fd87364a8cbf2db810ccc66a00b40a0fb8da6c79555f9517a63480d425",
+      "d1d8d09c688c6a0472bcba1cfac3d026c8c878e4c79f96b75e96c431442150a2",
+      "69a792e0726237e06b1bb6d3a865772c4082ddcee37f266ede015a25c2cade63"
+    ],
+    "proofSeq": 0,
+    "proof": {
+      "steps": [
+        {
+          "sibling": "67342650fc40eb2c22bbba34a818360e3e2f556dbe2906e1b8fd07610d42beb3",
+          "side": "R"
+        },
+        {
+          "sibling": "b6f2911e083caec3a22d72093fdf41ada00aaab1d6c050cb61fff2572e7406ec",
+          "side": "R"
+        }
+      ]
+    }
+  }
+}

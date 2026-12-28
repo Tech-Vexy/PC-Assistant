@@ -1,0 +1,151 @@
+{
+  "_comment": "NetMesh v1.1 — Protocol Conformance Vectors",
+  "_note": "These vectors are the wire-level contract every SDK must produce and consume. If you change any byte here, every SDK breaks.",
+  "_see_also": [
+    "docs/SPEC.md §9 (envelope)",
+    "docs/SPEC.md §10 (frame)",
+    "docs/SPEC.md §11 (security)"
+  ],
+
+  "version": "1.1.0",
+  "wire_format": {
+    "frame": "4-byte big-endian uint32 length || length bytes of JSON envelope",
+    "envelope_json_keys_sorted": true,
+    "envelope_canonical_ts": "2006-01-02T15:04:05.000Z07:00 (RFC3339 with milliseconds)",
+    "envelope_max_bytes": 16777216,
+    "ed25519_signature_hex": true,
+    "ed25519_signature_algorithm": "ed25519 (RFC 8032)"
+  },
+
+  "envelope_field_order": [
+    "appProtocol",
+    "appVersion",
+    "from",
+    "id",
+    "payload",
+    "sessionId",
+    "signature",
+    "to",
+    "ts",
+    "ttl",
+    "type",
+    "version"
+  ],
+
+  "vectors": [
+    {
+      "name": "hello_with_protocols",
+      "description": "HELLO advertising one app protocol.",
+      "envelope": {
+        "type": "HELLO",
+        "version": "1.1",
+        "from": "ed25519:0000000000000000000000000000000000000000000000000000000000000001",
+        "to": "<router>",
+        "id": "00000000-0000-4000-8000-000000000001",
+        "ts": "2026-10-01T00:00:00.000Z",
+        "sessionId": "",
+        "ttl": 0,
+        "appProtocol": "",
+        "appVersion": "",
+        "payload": {"name": "test-agent", "protocols": ["openai/2025-01-01"]},
+        "signature": ""
+      }
+    },
+    {
+      "name": "skill_request_openai_shape",
+      "description": "SKILL_REQUEST with OpenAI appProtocol.",
+      "envelope": {
+        "type": "SKILL_REQUEST",
+        "version": "1.1",
+        "from": "ed25519:0000000000000000000000000000000000000000000000000000000000000001",
+        "to": "ed25519:0000000000000000000000000000000000000000000000000000000000000002",
+        "id": "00000000-0000-4000-8000-000000000002",
+        "ts": "2026-10-01T00:00:00.000Z",
+        "sessionId": "00000000-0000-4000-8000-000000000099",
+        "ttl": 0,
+        "appProtocol": "openai",
+        "appVersion": "2025-01-01",
+        "payload": {"skillId": "echo", "params": {"text": "hello"}},
+        "signature": ""
+      }
+    },
+    {
+      "name": "skill_response_anthropic_shape",
+      "description": "SKILL_RESPONSE with Anthropic appProtocol.",
+      "envelope": {
+        "type": "SKILL_RESPONSE",
+        "version": "1.1",
+        "from": "ed25519:0000000000000000000000000000000000000000000000000000000000000002",
+        "to": "ed25519:0000000000000000000000000000000000000000000000000000000000000001",
+        "id": "00000000-0000-4000-8000-000000000003",
+        "ts": "2026-10-01T00:00:00.000Z",
+        "sessionId": "00000000-0000-4000-8000-000000000099",
+        "ttl": 0,
+        "appProtocol": "anthropic",
+        "appVersion": "2025-01-01",
+        "payload": {"requestId": "00000000-0000-4000-8000-000000000002", "result": {"content": [{"type": "text", "text": "hi"}]}},
+        "signature": ""
+      }
+    },
+    {
+      "name": "empty_payload",
+      "description": "Envelope with empty JSON payload.",
+      "envelope": {
+        "type": "PING",
+        "version": "1.1",
+        "from": "ed25519:0000000000000000000000000000000000000000000000000000000000000001",
+        "to": "ed25519:0000000000000000000000000000000000000000000000000000000000000002",
+        "id": "00000000-0000-4000-8000-000000000004",
+        "ts": "2026-10-01T00:00:00.000Z",
+        "sessionId": "",
+        "ttl": 0,
+        "appProtocol": "",
+        "appVersion": "",
+        "payload": {},
+        "signature": ""
+      }
+    },
+    {
+      "name": "nested_payload",
+      "description": "Envelope with deeply nested payload (5 levels).",
+      "envelope": {
+        "type": "DOCUMENT_PUSH",
+        "version": "1.1",
+        "from": "ed25519:0000000000000000000000000000000000000000000000000000000000000001",
+        "to": "ed25519:0000000000000000000000000000000000000000000000000000000000000002",
+        "id": "00000000-0000-4000-8000-000000000005",
+        "ts": "2026-10-01T00:00:00.000Z",
+        "sessionId": "",
+        "ttl": 86400,
+        "appProtocol": "",
+        "appVersion": "",
+        "payload": {
+          "title": "doc",
+          "author": {"name": "alice", "contact": {"email": "a@b.com", "phone": {"country": "+1", "number": "555-0100"}}},
+          "tags": ["red", "green", "blue"],
+          "body": {"paragraphs": [{"text": "first"}, {"text": "second"}]}
+        },
+        "signature": ""
+      }
+    }
+  ],
+
+  "canonical_form_examples": [
+    {
+      "name": "ping_minimal_canonical",
+      "description": "The pinned canonical-JSON bytes for a minimal PING. Every SDK must produce exactly this string.",
+      "envelope": {
+        "type": "PING",
+        "version": "1.0",
+        "from": "01",
+        "to": "02",
+        "sessionId": "",
+        "id": "00000000-0000-0000-0000-000000000099",
+        "ts": "2026-09-12T00:00:00.000Z",
+        "payload": {"hello": "world"},
+        "signature": ""
+      },
+      "expected_canonical": "{\"from\":\"01\",\"id\":\"00000000-0000-0000-0000-000000000099\",\"payload\":{\"hello\":\"world\"},\"sessionId\":\"\",\"signature\":\"\",\"to\":\"02\",\"ts\":\"2026-09-12T00:00:00.000Z\",\"type\":\"PING\",\"version\":\"1.0\"}"
+    }
+  ]
+}

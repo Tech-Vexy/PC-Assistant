@@ -1,0 +1,471 @@
+{
+  "version": "1.25.0",
+  "_comment": "The cross-SDK contract for the message-level translation between the framework profiles: the OpenAI, Anthropic and Google shapes, and the five conversions that go between them.",
+  "_note": "Every SDK must produce the same output for every case, byte for byte in the canonical form. A conversion that differs in one SDK is a message the other SDKs cannot read.",
+  "_see_also": [
+    "docs/INTEGRATION.md",
+    "docs/app-protocols.json",
+    "pkg/translate/translate.go",
+    "ts/src/translate.ts",
+    "py/src/netmesh/translate.py",
+    "rs/src/translate.rs"
+  ],
+  "cases": [
+    {
+      "name": "openai.system.toAnthropic",
+      "fn": "openAIToAnthropicMessage",
+      "from": "openai",
+      "to": "anthropic",
+      "input": {
+        "role": "system",
+        "content": "you are a researcher"
+      },
+      "output": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "you are a researcher"
+          }
+        ]
+      }
+    },
+    {
+      "name": "openai.developer.toAnthropic",
+      "fn": "openAIToAnthropicMessage",
+      "from": "openai",
+      "to": "anthropic",
+      "input": {
+        "role": "developer",
+        "content": "be brief"
+      },
+      "output": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "be brief"
+          }
+        ]
+      }
+    },
+    {
+      "name": "openai.user.toAnthropic",
+      "fn": "openAIToAnthropicMessage",
+      "from": "openai",
+      "to": "anthropic",
+      "input": {
+        "role": "user",
+        "content": "hello"
+      },
+      "output": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          }
+        ]
+      }
+    },
+    {
+      "name": "openai.assistant.toAnthropic",
+      "fn": "openAIToAnthropicMessage",
+      "from": "openai",
+      "to": "anthropic",
+      "input": {
+        "role": "assistant",
+        "content": "the corpus index is 3333-4444-5555"
+      },
+      "output": {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "the corpus index is 3333-4444-5555"
+          }
+        ]
+      }
+    },
+    {
+      "name": "openai.assistantToolCalls.toAnthropic",
+      "fn": "openAIToAnthropicMessage",
+      "from": "openai",
+      "to": "anthropic",
+      "input": {
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "call_1",
+            "type": "function",
+            "function": {
+              "name": "lookup",
+              "arguments": "{\"q\":\"index\"}"
+            }
+          }
+        ]
+      },
+      "output": {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "call_1",
+            "name": "lookup",
+            "input": {
+              "q": "index"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "openai.tool.toAnthropic",
+      "fn": "openAIToAnthropicMessage",
+      "from": "openai",
+      "to": "anthropic",
+      "input": {
+        "role": "tool",
+        "content": "42",
+        "tool_call_id": "call_1"
+      },
+      "output": {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "call_1",
+            "content": "42"
+          }
+        ]
+      }
+    },
+    {
+      "name": "openai.unknownRole.toAnthropic",
+      "fn": "openAIToAnthropicMessage",
+      "from": "openai",
+      "to": "anthropic",
+      "input": {
+        "role": "wizard"
+      },
+      "error": "translate openai -> anthropic: unknown role wizard"
+    },
+    {
+      "name": "anthropic.user.toOpenAI",
+      "fn": "anthropicToOpenAIMessage",
+      "from": "anthropic",
+      "to": "openai",
+      "input": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          }
+        ]
+      },
+      "output": [
+        {
+          "role": "user",
+          "content": "hello"
+        }
+      ]
+    },
+    {
+      "name": "anthropic.assistantToolUse.toOpenAI",
+      "fn": "anthropicToOpenAIMessage",
+      "from": "anthropic",
+      "to": "openai",
+      "input": {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "call_1",
+            "name": "lookup",
+            "input": {
+              "q": "index"
+            }
+          }
+        ]
+      },
+      "output": [
+        {
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "id": "call_1",
+              "type": "function",
+              "function": {
+                "name": "lookup",
+                "arguments": "{\"q\":\"index\"}"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "anthropic.toolResult.toOpenAI",
+      "fn": "anthropicToOpenAIMessage",
+      "from": "anthropic",
+      "to": "openai",
+      "input": {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "call_1",
+            "content": "42"
+          }
+        ]
+      },
+      "output": [
+        {
+          "role": "user"
+        },
+        {
+          "role": "tool",
+          "content": "42",
+          "tool_call_id": "call_1"
+        }
+      ]
+    },
+    {
+      "name": "anthropic.unknownRole.toOpenAI",
+      "fn": "anthropicToOpenAIMessage",
+      "from": "anthropic",
+      "to": "openai",
+      "input": {
+        "role": "system",
+        "content": []
+      },
+      "error": "translate anthropic -> openai: unknown role system"
+    },
+    {
+      "name": "anthropic.user.toGoogle",
+      "fn": "anthropicToGoogleContent",
+      "from": "anthropic",
+      "to": "google",
+      "input": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          }
+        ]
+      },
+      "output": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "hello"
+          }
+        ]
+      }
+    },
+    {
+      "name": "anthropic.assistantToolUse.toGoogle",
+      "fn": "anthropicToGoogleContent",
+      "from": "anthropic",
+      "to": "google",
+      "input": {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "call_1",
+            "name": "lookup",
+            "input": {
+              "q": "index"
+            }
+          }
+        ]
+      },
+      "output": {
+        "role": "model",
+        "parts": [
+          {
+            "functionCall": {
+              "name": "lookup",
+              "args": {
+                "q": "index"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "anthropic.toolResult.toGoogle",
+      "fn": "anthropicToGoogleContent",
+      "from": "anthropic",
+      "to": "google",
+      "input": {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "call_1",
+            "content": "42"
+          }
+        ]
+      },
+      "output": {
+        "role": "user",
+        "parts": [
+          {
+            "functionResponse": {
+              "name": "call_1",
+              "response": "42"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "google.user.toAnthropic",
+      "fn": "googleToAnthropicContent",
+      "from": "google",
+      "to": "anthropic",
+      "input": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "hello"
+          }
+        ]
+      },
+      "output": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          }
+        ]
+      }
+    },
+    {
+      "name": "google.modelFunctionCall.toAnthropic",
+      "fn": "googleToAnthropicContent",
+      "from": "google",
+      "to": "anthropic",
+      "input": {
+        "role": "model",
+        "parts": [
+          {
+            "functionCall": {
+              "name": "lookup",
+              "args": {
+                "q": "index"
+              }
+            }
+          }
+        ]
+      },
+      "output": {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "call_lookup",
+            "name": "lookup",
+            "input": {
+              "q": "index"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "google.functionResponse.toAnthropic",
+      "fn": "googleToAnthropicContent",
+      "from": "google",
+      "to": "anthropic",
+      "input": {
+        "role": "user",
+        "parts": [
+          {
+            "functionResponse": {
+              "name": "call_1",
+              "response": "42"
+            }
+          }
+        ]
+      },
+      "output": {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "call_1",
+            "content": "42"
+          }
+        ]
+      }
+    },
+    {
+      "name": "google.unknownRole.toAnthropic",
+      "fn": "googleToAnthropicContent",
+      "from": "google",
+      "to": "anthropic",
+      "input": {
+        "role": "wizard",
+        "parts": []
+      },
+      "error": "translate google -> anthropic: unknown role wizard"
+    },
+    {
+      "name": "openai.user.toGoogle",
+      "fn": "openAIToGoogleMessage",
+      "from": "openai",
+      "to": "google",
+      "input": {
+        "role": "user",
+        "content": "hello"
+      },
+      "output": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "hello"
+          }
+        ]
+      }
+    },
+    {
+      "name": "openai.assistantToolCalls.toGoogle",
+      "fn": "openAIToGoogleMessage",
+      "from": "openai",
+      "to": "google",
+      "input": {
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "call_1",
+            "type": "function",
+            "function": {
+              "name": "lookup",
+              "arguments": "{\"q\":\"index\"}"
+            }
+          }
+        ]
+      },
+      "output": {
+        "role": "model",
+        "parts": [
+          {
+            "functionCall": {
+              "name": "lookup",
+              "args": {
+                "q": "index"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

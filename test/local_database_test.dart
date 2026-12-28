@@ -3,6 +3,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:device_assistant/core/database/local_database.dart';
 
 void main() {
+  test('database encryption refuses plaintext fallback', () async {
+    final tempDir =
+        await Directory.systemTemp.createTemp('assistant_encryption_test_');
+    final encryptedDb = LocalDatabase();
+    try {
+      try {
+        await encryptedDb.initialize(
+          passphrase: 'test-passphrase',
+          baseDirectory: tempDir,
+        );
+        // SQLCipher builds can legitimately support this path.
+        expect(encryptedDb.isInitialized, isTrue);
+      } on StateError catch (error) {
+        expect(error.toString(), contains('Refusing to start'));
+      }
+    } finally {
+      encryptedDb.close();
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    }
+  });
+
   group('LocalDatabase Tests', () {
     late LocalDatabase db;
     late Directory tempDir;

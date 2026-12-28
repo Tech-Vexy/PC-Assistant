@@ -10,6 +10,7 @@ class WorkflowSchedulerService {
   final ToolDispatcher _dispatcher;
   Timer? _ticker;
   bool _isRunning = false;
+  bool _executionInProgress = false;
 
   final _executionController =
       StreamController<Map<String, dynamic>>.broadcast();
@@ -51,7 +52,8 @@ class WorkflowSchedulerService {
           'Workflow "$workflowName" does not exist in database.');
     }
 
-    final id = customId ?? 'sched_${workflowName}_${Random().nextInt(999999)}';
+    final id =
+        customId ?? 'sched_${workflowName}_${DateTime.now().microsecondsSinceEpoch}';
     final now = DateTime.now().millisecondsSinceEpoch;
     final delay = (firstRunDelaySeconds ?? intervalSeconds) * 1000;
     final nextRunAt = now + delay;
@@ -78,18 +80,21 @@ class WorkflowSchedulerService {
 
   /// Evaluates all scheduled workflows and executes any that are due
   Future<List<Map<String, dynamic>>> checkAndExecuteDueWorkflows() async {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final schedules = _database.listScheduledWorkflows();
-    final results = <Map<String, dynamic>>[];
+    if (_executionInProgress) return const <Map<String, dynamic>>[];
+    _executionInProgress = true;
+    try {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final schedules = _database.listScheduledWorkflows();
+      final results = <Map<String, dynamic>>[];
 
-    for (final sched in schedules) {
-      final isActive = (sched['is_active'] as num?)?.toInt() == 1;
-      final nextRunAt = (sched['next_run_at'] as num?)?.toInt() ?? 0;
-      final id = sched['id'] as String;
-      final workflowName = sched['workflow_name'] as String;
-      final intervalSec = (sched['interval_seconds'] as num?)?.toInt() ?? 60;
+      for (final sched in schedules) {
+        final isActive = (sched['is_active'] as num?)?.toInt() == 1;
+        final nextRunAt = (sched['next_run_at'] as num?)?.toInt() ?? 0;
+        final id = sched['id'] as String;
+        final workflowName = sched['workflow_name'] as String;
+        final intervalSec = (sched['interval_seconds'] as num?)?.toInt() ?? 60;
 
-      if (isActive && nextRunAt <= now) {
+        if (isActive && nextRunAt <= now) {
         // Execute workflow via dispatcher
         String status = 'success';
         Map<String, dynamic> execResult = {};
@@ -98,8 +103,13 @@ class WorkflowSchedulerService {
             toolName: 'run_workflow',
             args: {'name': workflowName},
           );
-          if (execResult['status'] == 'error' ||
-              execResult['success'] == false) {
+          final execStatus = execResult['status']?.toString();
+          if (execResult.containsKey('error') ||
+              execResult['success'] == false ||
+              execStatus == 'error' ||
+              execStatus == 'halted' ||
+              execStatus == 'denied' ||
+              execStatus == 'device_locked') {
             status = 'failed';
           }
         } catch (e) {
@@ -126,45 +136,67 @@ class WorkflowSchedulerService {
 
         _executionController.add(event);
         results.add(event);
+        }
       }
-    }
 
-    return results;
+      return results;
+    } finally {
+      _executionInProgress = false;
+    }
   }
 
   /// Manually triggers an immediate execution of a scheduled workflow
   Future<Map<String, dynamic>> triggerNow(String id) async {
-    final sched = _database.getScheduledWorkflow(id);
-    if (sched == null) {
-      return {'status': 'error', 'error': 'Schedule "$id" not found'};
+    if (_executionInProgress) {
+      return {
+        'status': 'error',
+        'error': 'A scheduled workflow execution is already in progress',
+      };
     }
+    _executionInProgress = true;
+    try {
+      final sched = _database.getScheduledWorkflow(id);
+      if (sched == null) {
+        return {'status': 'error', 'error': 'Schedule "$id" not found'};
+      }
 
-    final workflowName = sched['workflow_name'] as String;
-    final intervalSec = (sched['interval_seconds'] as num?)?.toInt() ?? 60;
-    final now = DateTime.now().millisecondsSinceEpoch;
+      final workflowName = sched['workflow_name'] as String;
+      final intervalSec = (sched['interval_seconds'] as num?)?.toInt() ?? 60;
+      final now = DateTime.now().millisecondsSinceEpoch;
 
-    final execResult = await _dispatcher.dispatch(
-      toolName: 'run_workflow',
-      args: {'name': workflowName},
-    );
+      final execResult = await _dispatcher.dispatch(
+        toolName: 'run_workflow',
+        args: {'name': workflowName},
+      );
 
-    final status = execResult['status'] == 'error' ? 'failed' : 'success';
-    final nextRun = now + (intervalSec * 1000);
+      final execStatus = execResult['status']?.toString();
+      final status = (execResult.containsKey('error') ||
+              execResult['success'] == false ||
+              execStatus == 'error' ||
+              execStatus == 'halted' ||
+              execStatus == 'denied' ||
+              execStatus == 'device_locked')
+          ? 'failed'
+          : 'success';
+      final nextRun = now + (intervalSec * 1000);
 
-    _database.updateScheduledWorkflowRun(
-      id: id,
-      lastRunAt: now,
-      nextRunAt: nextRun,
-      lastStatus: status,
-    );
+      _database.updateScheduledWorkflowRun(
+        id: id,
+        lastRunAt: now,
+        nextRunAt: nextRun,
+        lastStatus: status,
+      );
 
-    return {
-      'status': 'success',
-      'id': id,
-      'workflow': workflowName,
-      'result': execResult,
-      'executed_at': now,
-    };
+      return {
+        'status': status,
+        'id': id,
+        'workflow': workflowName,
+        'result': execResult,
+        'executed_at': now,
+      };
+    } finally {
+      _executionInProgress = false;
+    }
   }
 
   void dispose() {

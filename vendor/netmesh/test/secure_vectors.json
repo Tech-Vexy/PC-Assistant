@@ -1,0 +1,80 @@
+{
+  "version": "1.31.0",
+  "_comment": "NetMesh v1.31 — shared secure-channel vectors.",
+  "_note": "The cross-SDK contract for the end-to-end encrypted session. Every SDK must verify the card, derive the same session key, and produce the same ciphertext. A disagreement in any of them is silent: the traffic simply stops working.",
+  "_see_also": [
+    "docs/SECURITY-MODEL.md",
+    "pkg/secure/cipher.go",
+    "pkg/handshake/handshake.go"
+  ],
+  "card": {
+    "fields": {
+      "agentId": "620acf992e5342ac88c72d3d5b634ff61e5beb5199ddae794390480687b73307",
+      "capabilities": [
+        "cap-embed",
+        "cap-index"
+      ],
+      "createdAt": "2026-10-29T09:00:00.000Z",
+      "displayName": "coordinator-a",
+      "endpoints": [
+        "tcp://127.0.0.1:7777"
+      ],
+      "expiresAt": "2099-12-31T23:59:59.000Z",
+      "nonce": "0102030405060708090a0b0c0d0e0f10",
+      "organization": "620acf992e5342ac",
+      "publicKey": "620acf992e5342ac88c72d3d5b634ff61e5beb5199ddae794390480687b73307",
+      "supportedProtocols": [
+        "netmesh/1"
+      ],
+      "version": "1"
+    },
+    "canonical": "{\"agentId\":\"620acf992e5342ac88c72d3d5b634ff61e5beb5199ddae794390480687b73307\",\"capabilities\":[\"cap-embed\",\"cap-index\"],\"createdAt\":\"2026-10-29T09:00:00.000Z\",\"displayName\":\"coordinator-a\",\"endpoints\":[\"tcp://127.0.0.1:7777\"],\"expiresAt\":\"2099-12-31T23:59:59.000Z\",\"nonce\":\"0102030405060708090a0b0c0d0e0f10\",\"organization\":\"620acf992e5342ac\",\"publicKey\":\"620acf992e5342ac88c72d3d5b634ff61e5beb5199ddae794390480687b73307\",\"supportedProtocols\":[\"netmesh/1\"],\"version\":\"1\"}",
+    "signature": "394c8ee71cbd662a877c60ef681467dbaa5bb1c7f569436d14576f0e4bc3d38ce3082292fd13d1f0b015e74a286fb00cb9c1b836122a3e27bbc8420d79db0c09",
+    "publicKey": "620acf992e5342ac88c72d3d5b634ff61e5beb5199ddae794390480687b73307",
+    "agentId": "620acf992e5342ac88c72d3d5b634ff61e5beb5199ddae794390480687b73307"
+  },
+  "sessionKey": {
+    "localPub": "620acf992e5342ac88c72d3d5b634ff61e5beb5199ddae794390480687b73307",
+    "remotePub": "b11b7f1e9c7c85c7ed8e63d34c79eb86b8220b0be661c76218602e6f4eb92636",
+    "shared": "53ccff3bf0e4c5d0ae9d7a04fed6a6c625c04f5bd7d64861eb00ba1ca67a7a0d",
+    "key": "62149cdc031051819dd04996479498c0970a69375d5c2869a0230822007cc841",
+    "info": "netmesh-v1.5-session-key-v1"
+  },
+  "sealed": {
+    "key": "62149cdc031051819dd04996479498c0970a69375d5c2869a0230822007cc841",
+    "nonce": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "aad": "44454c45474154450a363230616366393932653533343261633838633732643364356236333466663631653562656235313939646461653739343339303438303638376237333330370a623131623766316539633763383563376564386536336433346337396562383662383232306230626536363163373632313836303265366634656239323633360a6534336232373164613630313836336436643432316132396433383262386536",
+    "plaintext": "74686520636f7270757320696e64657820697320333333332d343434342d35353535",
+    "ciphertext": "b7d995c9232df5ac969524d1752a97c0263be388d31d242abe42c99fd8136694a28ee9f8181f8f8fd0a5cce0ecba0e8733b8",
+    "payload": "{\"alg\":\"xchacha20-poly1305\",\"nonce\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYX\",\"ct\":\"t9mVySMt9ayWlSTRdSqXwCY744jTHSQqvkLJn9gTZpSijun4GB+Pj9ClzODsug6HM7g=\"}",
+    "envelope": {
+      "from": "620acf992e5342ac88c72d3d5b634ff61e5beb5199ddae794390480687b73307",
+      "id": "e43b271da601863d6d421a29d382b8e6",
+      "to": "b11b7f1e9c7c85c7ed8e63d34c79eb86b8220b0be661c76218602e6f4eb92636",
+      "type": "DELEGATE",
+      "version": "1"
+    }
+  },
+  "signedEnvelope": {
+    "envelope": {
+      "from": "620acf992e5342ac88c72d3d5b634ff61e5beb5199ddae794390480687b73307",
+      "id": "e43b271da601863d6d421a29d382b8e6",
+      "payload": {
+        "alg": "xchacha20-poly1305",
+        "ct": "t9mVySMt9ayWlSTRdSqXwCY744jTHSQqvkLJn9gTZpSijun4GB+Pj9ClzODsug6HM7g=",
+        "nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX"
+      },
+      "sessionId": "",
+      "signature": "7feaddb9e7f8bbae215b59c16050a5b4daf15f9a19f58165627144abb1ccc44d938b4c415a3b747a37a64a13a3e6be8ad01414363168a1eebc104bf6a367070d",
+      "to": "b11b7f1e9c7c85c7ed8e63d34c79eb86b8220b0be661c76218602e6f4eb92636",
+      "ts": "2026-10-29T09:00:00Z",
+      "type": "DELEGATE",
+      "version": "1"
+    },
+    "canonical": "{\"from\":\"620acf992e5342ac88c72d3d5b634ff61e5beb5199ddae794390480687b73307\",\"id\":\"e43b271da601863d6d421a29d382b8e6\",\"payload\":{\"alg\":\"xchacha20-poly1305\",\"ct\":\"t9mVySMt9ayWlSTRdSqXwCY744jTHSQqvkLJn9gTZpSijun4GB+Pj9ClzODsug6HM7g=\",\"nonce\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYX\"},\"sessionId\":\"\",\"signature\":\"\",\"to\":\"b11b7f1e9c7c85c7ed8e63d34c79eb86b8220b0be661c76218602e6f4eb92636\",\"ts\":\"2026-10-29T09:00:00.000Z\",\"type\":\"DELEGATE\",\"version\":\"1\"}",
+    "signature": "7feaddb9e7f8bbae215b59c16050a5b4daf15f9a19f58165627144abb1ccc44d938b4c415a3b747a37a64a13a3e6be8ad01414363168a1eebc104bf6a367070d",
+    "publicKey": "620acf992e5342ac88c72d3d5b634ff61e5beb5199ddae794390480687b73307",
+    "agentId": "620acf992e5342ac88c72d3d5b634ff61e5beb5199ddae794390480687b73307",
+    "tamperedCanonical": "{\"from\":\"620acf992e5342ac88c72d3d5b634ff61e5beb5199ddae794390480687b73307\",\"id\":\"e43b271da601863d6d421a29d382b8e6\",\"payload\":{\"alg\":\"xchacha20-poly1305\",\"ct\":\"A9mVySMt9ayWlSTRdSqXwCY744jTHSQqvkLJn9gTZpSijun4GB+Pj9ClzODsug6HM7g=\",\"nonce\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYX\"},\"sessionId\":\"\",\"signature\":\"\",\"to\":\"b11b7f1e9c7c85c7ed8e63d34c79eb86b8220b0be661c76218602e6f4eb92636\",\"ts\":\"2026-10-29T09:00:00.000Z\",\"type\":\"DELEGATE\",\"version\":\"1\"}"
+  }
+}

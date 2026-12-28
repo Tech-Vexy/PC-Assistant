@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:dartantic_ai/dartantic_ai.dart';
 import 'package:flutter/foundation.dart';
 import '../../core/agent/agent_thought_bus.dart';
 import '../../core/agent/dartantic_agent.dart';
+import '../../core/agent/mission_engine.dart';
+import '../../core/agent/trajectory_journal.dart';
 import '../../core/database/local_database.dart';
 import '../../core/memory/memory_extractor.dart';
 import '../../core/memory/memory_recall.dart';
@@ -12,6 +15,7 @@ import '../../core/messaging/notification_messaging_service.dart';
 import '../../core/network/cloud_inference_agent.dart';
 import '../../core/network/llm_client.dart';
 import '../../core/network/pc_bridge_client.dart';
+import '../../core/security/agent_policy_engine.dart';
 import '../../core/security/key_vault.dart';
 import '../../core/device_context/device_context_engine.dart';
 import '../../core/intent/intent_compiler.dart';
@@ -33,6 +37,15 @@ class ToolDispatcher {
   final LlmClient? llmClient;
   final AndroidBridge? androidBridge;
   final PcBridgeClient? pcBridgeClient;
+
+  /// Optional NetMesh transport for remote delegation, tried before
+  /// [pcBridgeClient]. Called as `(tool, args) -> result`; return `null`
+  /// when no NetMesh peer/route is available so the bridge can be used
+  /// as fallback. Wired in `HomeScreen._initClients`.
+  final Future<Map<String, dynamic>?> Function(
+    String tool,
+    Map<String, dynamic> args,
+  )? netMeshDelegate;
   final DesktopDriver? desktopDriver;
   final KeyVault? keyVault;
   String? activePackageName; // Tracked foreground app on Android
@@ -84,6 +97,25 @@ class ToolDispatcher {
   /// Optional Intent Compiler for pre-dispatch intent classification.
   final IntentCompiler? intentCompiler;
 
+  /// Pre-execution policy engine (rate limits, catastrophic command
+  /// patterns, risk classification) evaluated on every dispatch.
+  final AgentPolicyEngine policyEngine;
+
+  MissionEngine? _missionEngine;
+  TrajectoryJournal? _trajectoryJournal;
+
+  /// Lazily-constructed mission engine bound to this dispatcher's
+  /// [dispatch] for step execution.
+  MissionEngine get missionEngine => _missionEngine ??= MissionEngine(
+        db: db,
+        executeStep: (toolName, args) =>
+            dispatch(toolName: toolName, args: args),
+      );
+
+  /// Trajectory journal for agent run inspection tools.
+  TrajectoryJournal get trajectoryJournal =>
+      _trajectoryJournal ??= TrajectoryJournal(db: db);
+
   MemoryExtractor get memoryExtractor => _extractor;
   NotificationMessagingService get notificationService => _notifService;
   DeviceAppOperator get deviceAppOperator => _deviceAppOperator;
@@ -96,6 +128,7 @@ class ToolDispatcher {
     this.dartanticAgent,
     this.androidBridge,
     this.pcBridgeClient,
+    this.netMeshDelegate,
     this.desktopDriver,
     this.keyVault,
     this.activePackageName,
@@ -103,8 +136,10 @@ class ToolDispatcher {
     this.subAgentManager,
     this.deviceContextEngine,
     this.intentCompiler,
+    AgentPolicyEngine? policyEngine,
     DeviceOperationsService? deviceOperations,
-  }) : _hasCustomDeviceOps = deviceOperations != null {
+  })  : policyEngine = policyEngine ?? AgentPolicyEngine(),
+        _hasCustomDeviceOps = deviceOperations != null {
     _deviceOps = deviceOperations ??
         DeviceOperationsService(
           androidBridge: androidBridge,
@@ -297,6 +332,24 @@ class ToolDispatcher {
             'message': 'Action halted. Sensitive application shield is active.',
           };
         }
+      }
+
+      // 1.5 Agent Policy Gate — rate limits + catastrophic command patterns
+      final policyDecision =
+          policyEngine.evaluate(toolName: toolName, args: args);
+      if (!policyDecision.allowed) {
+        db.logAudit(
+          toolName: toolName,
+          args: args,
+          isBlocked: true,
+          blockReason: policyDecision.reason,
+        );
+        return {
+          'status': 'policy_blocked',
+          'policy': policyDecision.toJson(),
+          'message': policyDecision.reason ??
+              'Tool call blocked by agent policy engine',
+        };
       }
 
       // 2. Route by tool name
@@ -740,6 +793,54 @@ class ToolDispatcher {
           result = _handleQueryInventory(args);
           break;
 
+        // ── Agent trajectory journal ─────────────────────────────────────
+
+        case 'list_agent_runs':
+          result = _handleListAgentRuns(args);
+          break;
+
+        case 'get_agent_run':
+          result = _handleGetAgentRun(args);
+          break;
+
+        case 'get_agent_guardrails':
+          result = _handleGetAgentGuardrails();
+          break;
+
+        // ── Missions (resumable long-running objectives) ─────────────────
+
+        case 'create_mission':
+          result = _handleCreateMission(args);
+          break;
+
+        case 'list_missions':
+          result = _handleListMissions(args);
+          break;
+
+        case 'get_mission':
+          result = _handleGetMission(args);
+          break;
+
+        case 'advance_mission':
+          result = await _handleAdvanceMission(args);
+          break;
+
+        case 'pause_mission':
+          result = _handlePauseMission(args);
+          break;
+
+        case 'resume_mission':
+          result = _handleResumeMission(args);
+          break;
+
+        case 'cancel_mission':
+          result = _handleCancelMission(args);
+          break;
+
+        case 'delete_mission':
+          result = _handleDeleteMission(args);
+          break;
+
         default:
           result = {'error': 'Unknown tool: $toolName'};
       }
@@ -1050,80 +1151,85 @@ class ToolDispatcher {
     };
   }
 
+  /// Tools the planner/critic is allowed to schedule in generated plans.
+  static const List<String> _planAvailableTools = <String>[
+    'system_status',
+    'get_battery_status',
+    'get_storage_info',
+    'get_network_info',
+    'get_clipboard',
+    'set_clipboard',
+    'get_volume',
+    'set_volume',
+    'control_media',
+    'set_brightness',
+    'open_url',
+    'open_system_settings',
+    'open_application',
+    'run_shell_command',
+    'remember',
+    'recall',
+    'inspect_screen',
+    'click_element',
+    'touch_gesture',
+    'navigate',
+    'cua_list_windows',
+    'cua_get_window_state',
+    'cua_act',
+  ];
+
+  /// Asks the configured cloud model to produce a JSON array of plan steps
+  /// for [prompt]. Returns null when no planner is configured or the
+  /// response cannot be parsed.
+  Future<List<Map<String, dynamic>>?> _generateStepsViaLlm(
+      String prompt) async {
+    if (dartanticAgent == null && llmClient == null) return null;
+    try {
+      String raw = '';
+      if (dartanticAgent != null) {
+        final res = await dartanticAgent!.sendPromptResult(
+          prompt: prompt,
+          temperature: 0.2,
+          thinkingLevel: 'high',
+          responseMimeType: 'application/json',
+          agentId: 'task_planner',
+          agentRole: 'Task Planner',
+        );
+        raw = res.output;
+      }
+      if (raw.trim().isEmpty && llmClient != null) {
+        raw = await llmClient!.generateContent(
+          prompt: prompt,
+          temperature: 0.2,
+          modelOverride: CloudInferenceAgent.defaultPrimaryModel,
+          thinkingLevel: 'high',
+          responseMimeType: 'application/json',
+        );
+      }
+      final start = raw.indexOf('[');
+      final end = raw.lastIndexOf(']');
+      if (start != -1 && end > start) {
+        final decoded = jsonDecode(raw.substring(start, end + 1)) as List;
+        return decoded
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Future<Map<String, dynamic>> _handlePlanTask(
       Map<String, dynamic> args) async {
     final goal = args['goal'] as String;
-    const availableTools = <String>[
-      'system_status',
-      'get_battery_status',
-      'get_storage_info',
-      'get_network_info',
-      'get_clipboard',
-      'set_clipboard',
-      'get_volume',
-      'set_volume',
-      'control_media',
-      'set_brightness',
-      'open_url',
-      'open_system_settings',
-      'open_application',
-      'run_shell_command',
-      'remember',
-      'recall',
-      'inspect_screen',
-      'click_element',
-      'touch_gesture',
-      'navigate',
-      'cua_list_windows',
-      'cua_get_window_state',
-      'cua_act',
-    ];
-
-    List<Map<String, dynamic>>? steps;
-    var plannerUsed = CloudInferenceAgent.defaultPrimaryModel;
-
-    if (dartanticAgent != null || llmClient != null) {
-      final planPrompt = '''
+    final planPrompt = '''
 Decompose this goal into a JSON array of executable tool steps for ${Platform.operatingSystem}.
 Goal: "$goal"
-Allowed tools: ${availableTools.join(', ')}
+Allowed tools: ${_planAvailableTools.join(', ')}
 Return ONLY a JSON array:
 [{"step": 1, "tool": "<tool_name>", "args": {}, "description": "<why>"}]
 ''';
-      try {
-        String raw = '';
-        if (dartanticAgent != null) {
-          final res = await dartanticAgent!.sendPromptResult(
-            prompt: planPrompt,
-            temperature: 0.2,
-            thinkingLevel: 'high',
-            responseMimeType: 'application/json',
-            agentId: 'task_planner',
-            agentRole: 'Task Planner',
-          );
-          raw = res.output;
-          plannerUsed = '${res.modelUsed} (${res.providerUsed})';
-        }
-        if (raw.trim().isEmpty && llmClient != null) {
-          raw = await llmClient!.generateContent(
-            prompt: planPrompt,
-            temperature: 0.2,
-            modelOverride: CloudInferenceAgent.defaultPrimaryModel,
-            thinkingLevel: 'high',
-            responseMimeType: 'application/json',
-          );
-          plannerUsed = CloudInferenceAgent.defaultPrimaryModel;
-        }
-        final start = raw.indexOf('[');
-        final end = raw.lastIndexOf(']');
-        if (start != -1 && end > start) {
-          final decoded = jsonDecode(raw.substring(start, end + 1)) as List;
-          steps =
-              decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-        }
-      } catch (_) {}
-    }
 
+    final steps = await _generateStepsViaLlm(planPrompt);
     if (steps == null) {
       return {
         'error': 'No AI planner configured (configure NVIDIA NIM)',
@@ -1137,7 +1243,6 @@ Return ONLY a JSON array:
       'plan_id': planId,
       'goal': goal,
       'steps': steps,
-      'planner': plannerUsed,
       'message':
           'Plan generated and saved. Call execute_plan with plan_id "$planId" to execute it.',
     };
@@ -1151,7 +1256,13 @@ Return ONLY a JSON array:
       return {'error': 'Plan "$planId" not found'};
     }
 
-    final steps = (plan['steps'] as List<dynamic>).cast<Map<String, dynamic>>();
+    var steps = (plan['steps'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
+    // Self-critique budget: on step failure the planner is asked to revise
+    // the remaining steps (replan) instead of aborting outright.
+    final maxReplans =
+        ((args['max_replans'] as num?)?.toInt() ?? 2).clamp(0, 5);
+    var replansUsed = 0;
     db.updatePlanStatus(planId, 'running');
     final planSession = AgentThoughtBus.instance.startSession(
       agentId: 'plan_executor',
@@ -1161,8 +1272,9 @@ Return ONLY a JSON array:
     );
 
     final executionLog = <Map<String, dynamic>>[];
+    var i = 0;
     try {
-      for (int i = 0; i < steps.length; i++) {
+      while (i < steps.length) {
         final step = steps[i];
         final stepTool = step['tool'] as String;
         final stepArgs = (step['args'] as Map<String, dynamic>?) ?? {};
@@ -1181,20 +1293,53 @@ Return ONLY a JSON array:
           'result': stepRes,
         });
 
-        if (stepRes.containsKey('error') ||
+        final stepStatus = stepRes['status']?.toString();
+        final failed = stepRes.containsKey('error') ||
             stepRes.containsKey('blocked') ||
-            stepRes['status'] == 'blocked') {
+            stepStatus == 'blocked' ||
+            stepStatus == 'device_locked' ||
+            stepStatus == 'denied' ||
+            stepStatus == 'policy_blocked' ||
+            stepStatus == 'error';
+
+        if (failed) {
+          // Self-critique: ask the planner to revise the remaining work.
+          if (replansUsed < maxReplans) {
+            final revised = await _replanRemainingSteps(
+              goal: plan['goal']?.toString() ?? '',
+              steps: steps,
+              failedIndex: i,
+              failedResult: stepRes,
+              executionLog: executionLog,
+            );
+            if (revised != null && revised.isNotEmpty) {
+              replansUsed++;
+              steps = [...steps.sublist(0, i), ...revised];
+              executionLog.add({
+                'replan': replansUsed,
+                'at_step': i + 1,
+                'replacement_steps': revised.length,
+              });
+              planSession.emitBeat(
+                'Replanned after failure (attempt $replansUsed/$maxReplans)',
+              );
+              continue; // retry from the revised step list at index i
+            }
+          }
+
           db.updatePlanStatus(planId, 'failed', steps: executionLog);
           return {
             'status': 'failed',
             'plan_id': planId,
             'failed_step': i + 1,
+            'replans_used': replansUsed,
             'reason': stepRes['error'] ??
                 stepRes['security_alert'] ??
                 'Execution halted',
             'log': executionLog,
           };
         }
+        i++;
       }
     } finally {
       planSession.complete();
@@ -1206,8 +1351,50 @@ Return ONLY a JSON array:
       'plan_id': planId,
       'goal': plan['goal'],
       'steps_executed': steps.length,
+      'replans_used': replansUsed,
       'log': executionLog,
     };
+  }
+
+  /// Critic pass: asks the cloud planner to produce a revised step list
+  /// covering the failed step and everything after it. Returns null when
+  /// no planner is configured or the response is unusable.
+  Future<List<Map<String, dynamic>>?> _replanRemainingSteps({
+    required String goal,
+    required List<Map<String, dynamic>> steps,
+    required int failedIndex,
+    required Map<String, dynamic> failedResult,
+    required List<Map<String, dynamic>> executionLog,
+  }) async {
+    if (dartanticAgent == null && llmClient == null) return null;
+
+    final completedSummary = executionLog
+        .where((e) => e['tool'] != null)
+        .take(failedIndex)
+        .map((e) => '- step ${e['step_id']}: ${e['tool']} → '
+            '${(e['result'] as Map?)?['status'] ?? 'done'}')
+        .join('\n');
+    final failedStep = steps[failedIndex];
+
+    final prompt = '''
+A plan execution failed. Critique what went wrong and produce a REVISED
+JSON array of steps to accomplish the remaining objective — include
+retrying or working around the failed step. Do not repeat already-
+completed steps.
+
+Goal: "$goal"
+
+Completed steps:
+${completedSummary.isEmpty ? '(none)' : completedSummary}
+
+Failed step ${failedIndex + 1}: ${jsonEncode(failedStep)}
+Error: ${jsonEncode(failedResult)}
+
+Allowed tools: ${_planAvailableTools.join(', ')}
+Return ONLY a JSON array:
+[{"step": 1, "tool": "<tool_name>", "args": {}, "description": "<why>"}]
+''';
+    return _generateStepsViaLlm(prompt);
   }
 
   Map<String, dynamic> _handleListPlans() {
@@ -1344,9 +1531,13 @@ Return ONLY a JSON array:
         'result': stepRes,
       });
 
+      final stepStatus = stepRes['status']?.toString();
       if (stepRes.containsKey('error') ||
           stepRes.containsKey('blocked') ||
-          stepRes['status'] == 'blocked') {
+          stepStatus == 'blocked' ||
+          stepStatus == 'device_locked' ||
+          stepStatus == 'denied' ||
+          stepStatus == 'error') {
         return {
           'status': 'halted',
           'failed_step': i + 1,
@@ -1391,15 +1582,21 @@ Return ONLY a JSON array:
 
   Map<String, dynamic> _handleScheduleWorkflow(Map<String, dynamic> args) {
     final workflowName = args['workflow_name'] as String;
-    final intervalSeconds = (args['interval_seconds'] as num?)?.toInt() ?? 60;
+    // Clamp to the same minimum the scheduler service enforces; a zero or
+    // negative interval would make the workflow due on every tick.
+    final rawInterval = (args['interval_seconds'] as num?)?.toInt() ?? 60;
+    final intervalSeconds = rawInterval < 10 ? 10 : rawInterval;
 
     final workflow = db.getWorkflow(workflowName);
     if (workflow == null) {
       return {'error': 'Workflow "$workflowName" does not exist'};
     }
 
+    // Microsecond timestamp keeps ids unique — a modulo-truncated millisecond
+    // value wraps every ~100s and would silently overwrite an existing
+    // schedule via ON CONFLICT(id).
     final id =
-        'sched_${workflowName}_${DateTime.now().millisecondsSinceEpoch % 100000}';
+        'sched_${workflowName}_${DateTime.now().microsecondsSinceEpoch}';
     final now = DateTime.now().millisecondsSinceEpoch;
     final nextRunAt = now + (intervalSeconds * 1000);
 
@@ -1442,18 +1639,39 @@ Return ONLY a JSON array:
     }
 
     final cmd = args['command'] as String;
-    ProcessResult result;
 
-    if (Platform.isWindows) {
-      result = await Process.run('powershell', ['-NoProfile', '-Command', cmd]);
-    } else {
-      result = await Process.run('bash', ['-c', cmd]);
+    // Bounded execution: a hung command must not block the dispatcher (and
+    // any workflow/scheduler tick) indefinitely. The spawned process is
+    // killed on timeout so no orphan is left behind.
+    final executable = Platform.isWindows ? 'powershell' : 'bash';
+    final commandArgs = Platform.isWindows
+        ? ['-NoProfile', '-Command', cmd]
+        : ['-c', cmd];
+    final process = await Process.start(executable, commandArgs);
+    final stdoutFuture =
+        process.stdout.transform(utf8.decoder).join();
+    final stderrFuture =
+        process.stderr.transform(utf8.decoder).join();
+
+    int exitCode;
+    try {
+      exitCode = await process.exitCode
+          .timeout(const Duration(seconds: 60));
+    } on TimeoutException {
+      process.kill();
+      exitCode = await process.exitCode;
+      return {
+        'exit_code': exitCode,
+        'stdout': (await stdoutFuture).trim(),
+        'stderr': (await stderrFuture).trim(),
+        'error': 'Command timed out after 60 seconds and was terminated',
+      };
     }
 
     return {
-      'exit_code': result.exitCode,
-      'stdout': (result.stdout as String).trim(),
-      'stderr': (result.stderr as String).trim(),
+      'exit_code': exitCode,
+      'stdout': (await stdoutFuture).trim(),
+      'stderr': (await stderrFuture).trim(),
     };
   }
 
@@ -2064,16 +2282,28 @@ Return ONLY a JSON array:
 
   Future<Map<String, dynamic>> _handleDelegateToPc(
       Map<String, dynamic> args) async {
-    if (pcBridgeClient == null) {
-      return {
-        'status': 'error',
-        'error': 'PC Assistant server bridge is not configured'
-      };
-    }
     final tool = args['tool'] as String? ?? '';
     final toolArgs = (args['args'] as Map<String, dynamic>?) ?? {};
     if (tool.isEmpty) {
       return {'error': 'Tool name is required for delegation'};
+    }
+
+    // Prefer the encrypted NetMesh session when a peer is known; fall
+    // back to the HTTP/WS bridge (and its pairing token) otherwise.
+    final delegate = netMeshDelegate;
+    if (delegate != null) {
+      final meshResult = await delegate(tool, toolArgs);
+      if (meshResult != null) {
+        return {'transport': 'netmesh', ...meshResult};
+      }
+    }
+
+    if (pcBridgeClient == null) {
+      return {
+        'status': 'error',
+        'error': 'No remote transport configured '
+            '(NetMesh has no peers and the PC bridge is not configured)'
+      };
     }
     return await pcBridgeClient!.delegateTool(tool: tool, args: toolArgs);
   }
@@ -2083,6 +2313,22 @@ Return ONLY a JSON array:
   Future<Map<String, dynamic>> _handleComputerUse(
       Map<String, dynamic> args) async {
     final action = (args['action'] as String? ?? 'click').toLowerCase();
+    const supportedActions = {
+      'click',
+      'tap',
+      'mouse_move',
+      'type',
+      'scroll',
+      'screenshot',
+      'shell',
+    };
+    if (!supportedActions.contains(action)) {
+      return {
+        'status': 'error',
+        'error': 'Unsupported computer_use action: "$action". '
+            'Supported: ${supportedActions.join(', ')}',
+      };
+    }
     final coordinate = args['coordinate'] as List<dynamic>?;
     final text = args['text'] as String?;
     final command = args['command'] as String?;
@@ -2221,8 +2467,11 @@ Return ONLY a JSON array:
       }
     }
 
-    // Delegate to PC bridge if on desktop or linked
-    if (pcBridgeClient != null) {
+    // Delegate to a remote PC bridge host. On desktop the local bridge daemon
+    // is this machine itself — delegating would loop back into this dispatcher.
+    final isDesktopHost =
+        Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+    if (pcBridgeClient != null && !isDesktopHost) {
       return await pcBridgeClient!.delegateTool(
         tool: 'computer_use',
         args: args,
@@ -4066,5 +4315,102 @@ Return ONLY a JSON array:
               })
           .toList(),
     };
+  }
+
+  // ── Agent Trajectory Journal Handlers ────────────────────────────────────
+
+  Map<String, dynamic> _handleListAgentRuns(Map<String, dynamic> args) {
+    final runs = trajectoryJournal.listRuns(
+      agentId: args['agent_id'] as String?,
+      status: args['status'] as String?,
+      limit: (args['limit'] as num?)?.toInt() ?? 50,
+    );
+    return {'count': runs.length, 'runs': runs};
+  }
+
+  Map<String, dynamic> _handleGetAgentRun(Map<String, dynamic> args) {
+    final runId = args['run_id'] as String?;
+    if (runId == null || runId.isEmpty) {
+      return {'error': 'run_id is required'};
+    }
+    final run = trajectoryJournal.getRun(runId);
+    if (run == null) {
+      return {'status': 'not_found', 'run_id': runId};
+    }
+    return {'status': 'found', 'run': run};
+  }
+
+  Map<String, dynamic> _handleGetAgentGuardrails() {
+    return {
+      'status': 'ok',
+      'policy': policyEngine.status(),
+    };
+  }
+
+  // ── Mission Handlers ─────────────────────────────────────────────────────
+
+  Map<String, dynamic> _handleCreateMission(Map<String, dynamic> args) {
+    final goal = args['goal'] as String? ?? '';
+    final rawSteps = args['steps'] as List<dynamic>? ?? const [];
+    final steps = rawSteps
+        .whereType<Map>()
+        .map((s) => Map<String, dynamic>.from(s))
+        .toList();
+    return missionEngine.createMission(
+      missionId: args['mission_id'] as String?,
+      goal: goal,
+      steps: steps,
+    );
+  }
+
+  Map<String, dynamic> _handleListMissions(Map<String, dynamic> args) {
+    return missionEngine.listMissions(
+      status: args['status'] as String?,
+      limit: (args['limit'] as num?)?.toInt() ?? 100,
+    );
+  }
+
+  Map<String, dynamic> _handleGetMission(Map<String, dynamic> args) {
+    final missionId = args['mission_id'] as String?;
+    if (missionId == null || missionId.isEmpty) {
+      return {'error': 'mission_id is required'};
+    }
+    final mission = missionEngine.getMission(missionId);
+    if (mission == null) {
+      return {'status': 'not_found', 'mission_id': missionId};
+    }
+    return {'status': 'found', 'mission': mission};
+  }
+
+  Future<Map<String, dynamic>> _handleAdvanceMission(
+      Map<String, dynamic> args) async {
+    final missionId = args['mission_id'] as String?;
+    if (missionId == null || missionId.isEmpty) {
+      return {'error': 'mission_id is required'};
+    }
+    return missionEngine.advance(
+      missionId: missionId,
+      maxSteps: (args['max_steps'] as num?)?.toInt(),
+    );
+  }
+
+  Map<String, dynamic> _handlePauseMission(Map<String, dynamic> args) {
+    final missionId = args['mission_id'] as String? ?? '';
+    return missionEngine.pause(missionId);
+  }
+
+  Map<String, dynamic> _handleResumeMission(Map<String, dynamic> args) {
+    final missionId = args['mission_id'] as String? ?? '';
+    return missionEngine.resume(missionId);
+  }
+
+  Map<String, dynamic> _handleCancelMission(Map<String, dynamic> args) {
+    final missionId = args['mission_id'] as String? ?? '';
+    return missionEngine.cancel(missionId);
+  }
+
+  Map<String, dynamic> _handleDeleteMission(Map<String, dynamic> args) {
+    final missionId = args['mission_id'] as String? ?? '';
+    return missionEngine.delete(missionId);
   }
 }

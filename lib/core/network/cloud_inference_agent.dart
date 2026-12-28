@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../features/tools/tool_definition.dart';
 import '../../features/tools/tool_dispatcher.dart';
 import '../agent/agent_thought_bus.dart';
+import '../agent/trajectory_journal.dart';
 import '../database/local_database.dart';
 import 'llm_client.dart';
 
@@ -350,31 +351,84 @@ class CloudInferenceAgent implements AgentEngine {
       addTarget(fallback);
     }
 
+    // Journal this turn for trajectory inspection/replay. Thought and text
+    // deltas are aggregated and flushed once at the end to keep the event
+    // table bounded; tool calls and errors are recorded as they happen.
+    final journal =
+        database.isInitialized ? TrajectoryJournal(db: database) : null;
+    final runId = journal?.beginRun(
+          agentId: agentId,
+          role: agentRole,
+          model: primaryModel,
+          prompt: prompt,
+        ) ??
+        '';
+    final thoughtAcc = StringBuffer();
+    final textAcc = StringBuffer();
+    var toolSeq = 0;
+
     InferenceResult? cloudRes;
     String? cloudError;
-    for (final target in targets) {
-      await for (final ev in _streamCloudModel(
-        targetModel: target,
-        prompt: prompt,
-        systemPrompt: systemPrompt,
-        toolDeclarations: toolDeclarations,
-        temperature: temperature,
-        imageBytes: imageBytes,
-        imageMimeType: imageMimeType,
-        agentId: agentId,
-        agentRole: agentRole,
-        agentDepth: agentDepth,
-        silentThoughts: silentThoughts,
-        thinkingLevel: thinkingLevel,
-      )) {
-        cloudError ??= ev.error;
-        if (ev.finalResult != null) {
-          cloudRes = ev.finalResult;
+    try {
+      for (final target in targets) {
+        await for (final ev in _streamCloudModel(
+          targetModel: target,
+          prompt: prompt,
+          systemPrompt: systemPrompt,
+          toolDeclarations: toolDeclarations,
+          temperature: temperature,
+          imageBytes: imageBytes,
+          imageMimeType: imageMimeType,
+          agentId: agentId,
+          agentRole: agentRole,
+          agentDepth: agentDepth,
+          silentThoughts: silentThoughts,
+          thinkingLevel: thinkingLevel,
+        )) {
+          cloudError ??= ev.error;
+          if (ev.thoughtDelta != null) thoughtAcc.write(ev.thoughtDelta);
+          if (ev.textDelta != null) textAcc.write(ev.textDelta);
+          if (ev.toolExecuted != null) {
+            journal?.record(runId, 'tool_call', {
+              'index': toolSeq++,
+              'model': target,
+              ...ev.toolExecuted!,
+            });
+          }
+          if (ev.error != null) {
+            journal?.record(runId, 'error', {
+              'model': target,
+              'error': ev.error,
+            });
+          }
+          if (ev.finalResult != null) {
+            cloudRes = ev.finalResult;
+          } else {
+            yield ev;
+          }
+        }
+        if (cloudRes != null) break;
+      }
+    } finally {
+      if (journal != null) {
+        if (thoughtAcc.isNotEmpty) {
+          journal.record(runId, 'thought', {'text': thoughtAcc.toString()});
+        }
+        if (textAcc.isNotEmpty) {
+          journal.record(runId, 'text', {'text': textAcc.toString()});
+        }
+        if (cloudRes != null) {
+          journal.record(runId, 'final_result', {
+            'model': cloudRes!.modelUsed,
+            'provider': cloudRes!.providerUsed,
+            'tools_executed': cloudRes!.executedTools.length,
+            'output': cloudRes!.output,
+          });
+          journal.finishRun(runId, 'completed');
         } else {
-          yield ev;
+          journal.finishRun(runId, 'failed');
         }
       }
-      if (cloudRes != null) break;
     }
 
     if (cloudRes != null) {
@@ -846,8 +900,8 @@ class CloudInferenceAgent implements AgentEngine {
       try {
         final serverTools = await client.listTools();
         for (final tool in serverTools) {
-          if (allowedToolNames.isEmpty ||
-              allowedToolNames.contains(tool.name)) {
+          // Deny-by-default: an empty allow-list grants no MCP tools.
+          if (allowedToolNames.contains(tool.name)) {
             // Wrap in an execution-logging shim identical to dispatcher tools.
             mcpTools.add(
               Tool<Map<String, dynamic>>(

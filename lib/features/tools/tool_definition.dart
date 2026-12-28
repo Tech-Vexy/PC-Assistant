@@ -219,13 +219,20 @@ class ToolDefinitions {
       {
         'name': 'execute_plan',
         'description':
-            'Executes an existing plan decomposed by plan_task or a plan ID',
+            'Executes an existing plan decomposed by plan_task or a plan ID. '
+                'On step failure the planner may replan the remaining steps '
+                '(self-critique) up to max_replans times before halting.',
         'parameters': {
           'type': 'object',
           'properties': {
             'plan_id': {
               'type': 'string',
               'description': 'ID of the plan to execute',
+            },
+            'max_replans': {
+              'type': 'integer',
+              'description':
+                  'Max planner replan attempts after a step failure (default 2, max 5; 0 disables)',
             },
           },
           'required': ['plan_id'],
@@ -1954,6 +1961,195 @@ class ToolDefinitions {
                       'Omit to return all installed apps.',
             },
           },
+        },
+      },
+      {
+        'name': 'list_agent_runs',
+        'description':
+            'Lists recorded agent inference runs (trajectories) newest-first. '
+                'Each run captures the prompt, streamed thoughts, tool calls, '
+                'and final result for debugging and evaluation.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'agent_id': {
+              'type': 'string',
+              'description': 'Optional filter by agent id',
+            },
+            'status': {
+              'type': 'string',
+              'description':
+                  'Optional filter: running, completed, failed, cancelled',
+            },
+            'limit': {
+              'type': 'integer',
+              'description': 'Max runs to return (default 50)',
+            },
+          },
+        },
+      },
+      {
+        'name': 'get_agent_run',
+        'description':
+            'Retrieves a full agent run trajectory including its ordered '
+                'event log (thoughts, text, tool calls, errors, final result).',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'run_id': {
+              'type': 'string',
+              'description': 'Run id from list_agent_runs',
+            },
+          },
+          'required': ['run_id'],
+        },
+      },
+      {
+        'name': 'get_agent_guardrails',
+        'description':
+            'Returns the active agent policy configuration: per-tool rate '
+                'limits, high-risk tool list, and catastrophic command '
+                'pattern count enforced before tool execution.',
+        'parameters': {
+          'type': 'object',
+          'properties': {},
+        },
+      },
+      {
+        'name': 'create_mission',
+        'description':
+            'Creates a long-running mission: a goal decomposed into ordered '
+                'tool steps that execute resumably via advance_mission. '
+                'Unlike execute_plan, missions persist progress and survive '
+                'interruptions — call advance_mission repeatedly until '
+                'status is completed.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'goal': {
+              'type': 'string',
+              'description': 'The objective this mission works toward',
+            },
+            'steps': {
+              'type': 'array',
+              'items': {'type': 'object'},
+              'description':
+                  'Ordered steps: [{"tool": "<tool_name>", "args": {}, '
+                      '"description": "<why>"}]',
+            },
+            'mission_id': {
+              'type': 'string',
+              'description': 'Optional custom mission id',
+            },
+          },
+          'required': ['goal', 'steps'],
+        },
+      },
+      {
+        'name': 'list_missions',
+        'description':
+            'Lists missions with progress (completed/total steps), '
+                'optionally filtered by status.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'status': {
+              'type': 'string',
+              'description':
+                  'Optional filter: active, paused, completed, failed, cancelled',
+            },
+            'limit': {
+              'type': 'integer',
+              'description': 'Max missions to return (default 100)',
+            },
+          },
+        },
+      },
+      {
+        'name': 'get_mission',
+        'description':
+            'Retrieves a mission with its steps, cursor, status, last error, '
+                'and progress percentage.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'mission_id': {
+              'type': 'string',
+              'description': 'Mission id',
+            },
+          },
+          'required': ['mission_id'],
+        },
+      },
+      {
+        'name': 'advance_mission',
+        'description':
+            'Executes up to max_steps pending steps of a mission, resuming '
+                'from the persisted cursor. A failed step stalls the mission '
+                'without aborting it; resume with resume_mission after fixing '
+                'the cause. Returns per-step results and updated progress.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'mission_id': {
+              'type': 'string',
+              'description': 'Mission id to advance',
+            },
+            'max_steps': {
+              'type': 'integer',
+              'description':
+                  'Max steps to execute this call (default 10, max 100)',
+            },
+          },
+          'required': ['mission_id'],
+        },
+      },
+      {
+        'name': 'pause_mission',
+        'description': 'Pauses an active mission so it stops advancing.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'mission_id': {'type': 'string', 'description': 'Mission id'},
+          },
+          'required': ['mission_id'],
+        },
+      },
+      {
+        'name': 'resume_mission',
+        'description':
+            'Resumes a paused or failed mission, clearing the failure counter '
+                'so the stalled step is retried on the next advance.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'mission_id': {'type': 'string', 'description': 'Mission id'},
+          },
+          'required': ['mission_id'],
+        },
+      },
+      {
+        'name': 'cancel_mission',
+        'description':
+            'Cancels a mission (active, paused, or failed). The record is '
+                'kept for audit; use delete_mission to remove it.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'mission_id': {'type': 'string', 'description': 'Mission id'},
+          },
+          'required': ['mission_id'],
+        },
+      },
+      {
+        'name': 'delete_mission',
+        'description': 'Permanently deletes a mission record.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'mission_id': {'type': 'string', 'description': 'Mission id'},
+          },
+          'required': ['mission_id'],
         },
       },
     ];

@@ -12,6 +12,14 @@ class LocalDatabase {
 
   bool get isInitialized => _isInitialized;
 
+  /// Optional hook fired after synced entities mutate locally. Arguments are
+  /// `(entity, action, payload)` where entity is `memory`/`workflow` and
+  /// action is `upsert`/`delete`. Used by the sync layer host to journal
+  /// deltas and broadcast them — fires for ALL writes, not just sync-originated
+  /// ones. Keep handlers fast and non-throwing.
+  void Function(String entity, String action, Map<String, dynamic> payload)?
+      onLocalMutation;
+
   /// Initializes the SQLite database file in the application support directory (or custom directory)
   Future<void> initialize(
       {String? passphrase, Directory? baseDirectory}) async {
@@ -28,10 +36,25 @@ class LocalDatabase {
 
     // If a passphrase is provided, apply SQLCipher key pragma if supported
     if (passphrase != null && passphrase.isNotEmpty) {
+      _db!.execute("PRAGMA key = '${passphrase.replaceAll("'", "''")}';");
+      final cipherVersion = _db!.select('PRAGMA cipher_version');
+      if (cipherVersion.isEmpty) {
+        _db!.close();
+        _db = null;
+        throw StateError(
+          'Local database encryption is unavailable in this SQLite build. '
+          'Refusing to start with plaintext storage.',
+        );
+      }
       try {
-        _db!.execute("PRAGMA key = '${passphrase.replaceAll("'", "''")}';");
+        _db!.select('SELECT count(*) FROM sqlite_master');
       } catch (_) {
-        // Fallback for standard SQLite builds
+        _db!.close();
+        _db = null;
+        throw StateError(
+          'The local database passphrase is invalid or the database is '
+          'not encrypted. Refusing to open plaintext or mis-keyed data.',
+        );
       }
     }
 
@@ -310,6 +333,67 @@ class LocalDatabase {
       CREATE INDEX IF NOT EXISTS idx_context_events_timestamp
         ON device_context_events(timestamp DESC);
     ''');
+
+    // ── Agent trajectory journal (runs + ordered events) ──────────────────
+    _db!.execute('''
+      CREATE TABLE IF NOT EXISTS agent_runs (
+        id           TEXT PRIMARY KEY,
+        agent_id     TEXT NOT NULL,
+        role         TEXT NOT NULL DEFAULT '',
+        model        TEXT NOT NULL DEFAULT '',
+        prompt       TEXT NOT NULL DEFAULT '',
+        status       TEXT NOT NULL DEFAULT 'running',
+        created_at   INTEGER NOT NULL,
+        completed_at INTEGER
+      );
+    ''');
+
+    _db!.execute('''
+      CREATE TABLE IF NOT EXISTS agent_run_events (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_id       TEXT NOT NULL,
+        seq          INTEGER NOT NULL,
+        kind         TEXT NOT NULL,
+        payload_json TEXT NOT NULL DEFAULT '{}',
+        timestamp    INTEGER NOT NULL
+      );
+    ''');
+
+    _db!.execute('''
+      CREATE INDEX IF NOT EXISTS idx_run_events_run
+        ON agent_run_events(run_id, seq);
+    ''');
+
+    // ── Missions (resumable long-running agent objectives) ───────────────
+    _db!.execute('''
+      CREATE TABLE IF NOT EXISTS missions (
+        mission_id            TEXT PRIMARY KEY,
+        goal                  TEXT NOT NULL,
+        steps_json            TEXT NOT NULL,
+        cursor                INTEGER NOT NULL DEFAULT 0,
+        status                TEXT NOT NULL DEFAULT 'active',
+        consecutive_failures  INTEGER NOT NULL DEFAULT 0,
+        last_error            TEXT,
+        created_at            INTEGER NOT NULL,
+        updated_at            INTEGER NOT NULL
+      );
+    ''');
+
+    // ── Sync journal (ordered per-layer delta log for resume) ────────────
+    _db!.execute('''
+      CREATE TABLE IF NOT EXISTS sync_journal (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        layer        TEXT NOT NULL,
+        event        TEXT NOT NULL,
+        payload_json TEXT NOT NULL DEFAULT '{}',
+        created_at   INTEGER NOT NULL
+      );
+    ''');
+
+    _db!.execute('''
+      CREATE INDEX IF NOT EXISTS idx_sync_journal_layer
+        ON sync_journal(layer, id);
+    ''');
   }
 
   /// Runs schema migrations for existing databases.
@@ -421,9 +505,10 @@ class LocalDatabase {
     String? embedding,
   }) {
     final now = DateTime.now().millisecondsSinceEpoch;
-    final trimmed = content
-        .trim()
-        .substring(0, content.length > 200 ? 200 : content.length);
+    final trimmedFull = content.trim();
+    final trimmed = trimmedFull.length > 200
+        ? trimmedFull.substring(0, 200)
+        : trimmedFull;
     if (trimmed.isEmpty) return -1;
 
     // Fuzzy dedup check
@@ -613,6 +698,11 @@ class LocalDatabase {
     ''');
     stmt.execute([key, value, category, now, now]);
     stmt.close();
+    onLocalMutation?.call('memory', 'upsert', {
+      'key': key,
+      'value': value,
+      'category': category,
+    });
   }
 
   String? recall(String key) {
@@ -643,6 +733,9 @@ class LocalDatabase {
     stmt.execute([key]);
     final changes = _db!.updatedRows;
     stmt.close();
+    if (changes > 0) {
+      onLocalMutation?.call('memory', 'delete', {'key': key});
+    }
     return changes > 0;
   }
 
@@ -730,6 +823,11 @@ class LocalDatabase {
     ''');
     stmt.execute([name, description, jsonEncode(steps), now]);
     stmt.close();
+    onLocalMutation?.call('workflow', 'upsert', {
+      'name': name,
+      'description': description,
+      'steps': steps,
+    });
   }
 
   Map<String, dynamic>? getWorkflow(String name) {
@@ -770,6 +868,9 @@ class LocalDatabase {
 
     // Also clean up skill tables if present
     _db!.execute('DELETE FROM workflow_skills WHERE name = ?', [name]);
+    if (changes > 0) {
+      onLocalMutation?.call('workflow', 'delete', {'name': name});
+    }
     return changes > 0;
   }
 
@@ -1497,6 +1598,291 @@ class LocalDatabase {
       )
     ''', [limit]);
   }
+
+  // ── Agent Trajectory Journal Operations ─────────────────────────────────
+
+  /// Creates an agent run record. Returns the run id.
+  String saveAgentRun({
+    required String runId,
+    required String agentId,
+    String role = '',
+    String model = '',
+    String prompt = '',
+  }) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final stmt = _db!.prepare('''
+      INSERT INTO agent_runs (id, agent_id, role, model, prompt, status, created_at)
+      VALUES (?, ?, ?, ?, ?, 'running', ?)
+    ''');
+    stmt.execute([runId, agentId, role, model, prompt, now]);
+    stmt.close();
+    return runId;
+  }
+
+  /// Appends an event to a run's trajectory. [seq] orders events within a run.
+  void appendAgentRunEvent({
+    required String runId,
+    required int seq,
+    required String kind,
+    Map<String, dynamic> payload = const {},
+  }) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final stmt = _db!.prepare('''
+      INSERT INTO agent_run_events (run_id, seq, kind, payload_json, timestamp)
+      VALUES (?, ?, ?, ?, ?)
+    ''');
+    stmt.execute([runId, seq, kind, jsonEncode(payload), now]);
+    stmt.close();
+  }
+
+  /// Marks an agent run as finished ('completed', 'failed', 'cancelled').
+  void completeAgentRun(String runId, String status) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final stmt = _db!.prepare('''
+      UPDATE agent_runs SET status = ?, completed_at = ? WHERE id = ?
+    ''');
+    stmt.execute([status, now, runId]);
+    stmt.close();
+  }
+
+  /// Fetches a single agent run, or null when not found.
+  Map<String, dynamic>? getAgentRun(String runId) {
+    final result = _db!.select(
+      'SELECT * FROM agent_runs WHERE id = ?',
+      [runId],
+    );
+    if (result.isEmpty) return null;
+    return Map<String, dynamic>.from(result.first);
+  }
+
+  /// Lists agent runs, newest first, with optional filters.
+  List<Map<String, dynamic>> listAgentRuns({
+    String? agentId,
+    String? status,
+    int limit = 50,
+  }) {
+    final where = <String>[];
+    final params = <Object?>[];
+    if (agentId != null) {
+      where.add('agent_id = ?');
+      params.add(agentId);
+    }
+    if (status != null) {
+      where.add('status = ?');
+      params.add(status);
+    }
+    final clause = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
+    params.add(limit);
+    final result = _db!.select('''
+      SELECT * FROM agent_runs $clause
+      ORDER BY created_at DESC LIMIT ?
+    ''', params);
+    return result.map((r) => Map<String, dynamic>.from(r)).toList();
+  }
+
+  /// Returns all events for a run in sequence order, with decoded payloads.
+  List<Map<String, dynamic>> getAgentRunEvents(String runId) {
+    final result = _db!.select('''
+      SELECT * FROM agent_run_events
+      WHERE run_id = ? ORDER BY seq ASC
+    ''', [runId]);
+    return result.map((row) {
+      final map = Map<String, dynamic>.from(row);
+      try {
+        map['payload'] = jsonDecode(map['payload_json'] as String);
+      } catch (_) {
+        map['payload'] = <String, dynamic>{};
+      }
+      map.remove('payload_json');
+      return map;
+    }).toList();
+  }
+
+  /// Deletes agent runs (and their events) older than [olderThan].
+  /// Returns the number of runs removed.
+  int pruneAgentRuns({required int olderThan}) {
+    final stale = _db!.select(
+      'SELECT id FROM agent_runs WHERE created_at < ?',
+      [olderThan],
+    );
+    if (stale.isEmpty) return 0;
+    final ids = stale.map((r) => r['id'] as String).toList();
+    final placeholders = List.filled(ids.length, '?').join(',');
+    _db!.execute(
+      'DELETE FROM agent_run_events WHERE run_id IN ($placeholders)',
+      ids,
+    );
+    _db!.execute(
+      'DELETE FROM agent_runs WHERE id IN ($placeholders)',
+      ids,
+    );
+    return ids.length;
+  }
+
+  // ── Mission Operations ──────────────────────────────────────────────────
+
+  /// Creates or replaces a mission record.
+  void saveMission({
+    required String missionId,
+    required String goal,
+    required List<Map<String, dynamic>> steps,
+  }) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final stmt = _db!.prepare('''
+      INSERT INTO missions (mission_id, goal, steps_json, cursor, status,
+                            consecutive_failures, last_error, created_at, updated_at)
+      VALUES (?, ?, ?, 0, 'active', 0, NULL, ?, ?)
+      ON CONFLICT(mission_id) DO UPDATE SET
+        goal = excluded.goal,
+        steps_json = excluded.steps_json,
+        status = 'active',
+        consecutive_failures = 0,
+        last_error = NULL,
+        updated_at = excluded.updated_at
+    ''');
+    stmt.execute([
+      missionId,
+      goal,
+      jsonEncode(steps),
+      now,
+      now,
+    ]);
+    stmt.close();
+  }
+
+  /// Fetches a mission with decoded steps, or null when not found.
+  Map<String, dynamic>? getMission(String missionId) {
+    final result = _db!.select(
+      'SELECT * FROM missions WHERE mission_id = ?',
+      [missionId],
+    );
+    if (result.isEmpty) return null;
+    final map = Map<String, dynamic>.from(result.first);
+    try {
+      map['steps'] = jsonDecode(map['steps_json'] as String);
+    } catch (_) {
+      map['steps'] = <dynamic>[];
+    }
+    map.remove('steps_json');
+    return map;
+  }
+
+  /// Lists missions, optionally filtered by status, newest first.
+  List<Map<String, dynamic>> listMissions({String? status, int limit = 100}) {
+    final where = status == null ? '' : 'WHERE status = ?';
+    final params = <Object?>[if (status != null) status, limit];
+    final result = _db!.select('''
+      SELECT * FROM missions $where
+      ORDER BY created_at DESC LIMIT ?
+    ''', params);
+    return result.map((row) {
+      final map = Map<String, dynamic>.from(row);
+      try {
+        map['steps'] = jsonDecode(map['steps_json'] as String);
+      } catch (_) {
+        map['steps'] = <dynamic>[];
+      }
+      map.remove('steps_json');
+      return map;
+    }).toList();
+  }
+
+  /// Updates a mission's execution cursor, status, and failure tracking.
+  void updateMissionProgress({
+    required String missionId,
+    required int cursor,
+    required String status,
+    required int consecutiveFailures,
+    String? lastError,
+  }) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final stmt = _db!.prepare('''
+      UPDATE missions
+      SET cursor = ?, status = ?, consecutive_failures = ?,
+          last_error = ?, updated_at = ?
+      WHERE mission_id = ?
+    ''');
+    stmt.execute(
+        [cursor, status, consecutiveFailures, lastError, now, missionId]);
+    stmt.close();
+  }
+
+  /// Deletes a mission record.
+  bool deleteMission(String missionId) {
+    final stmt =
+        _db!.prepare('DELETE FROM missions WHERE mission_id = ?');
+    stmt.execute([missionId]);
+    final changes = _db!.updatedRows;
+    stmt.close();
+    return changes > 0;
+  }
+
+  // ── Sync Journal Operations ─────────────────────────────────────────────
+  //
+  // Ordered per-layer delta log used by the cross-device sync layers for
+  // resume-after-reconnect. Each row is one broadcastable event; `id` is the
+  // monotonically increasing cursor companions persist.
+
+  /// Appends a journal entry for [layer]/[event] and returns its seq id.
+  /// Keeps only the newest [_syncJournalKeep] rows per layer.
+  int appendSyncJournal(
+    String layer,
+    String event,
+    Map<String, dynamic> payload,
+  ) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final stmt = _db!.prepare('''
+      INSERT INTO sync_journal (layer, event, payload_json, created_at)
+      VALUES (?, ?, ?, ?);
+    ''');
+    stmt.execute([layer, event, jsonEncode(payload), now]);
+    final id = _db!.lastInsertRowId;
+    stmt.close();
+    // Opportunistic prune — the table stays small.
+    _db!.execute('''
+      DELETE FROM sync_journal
+      WHERE layer = ? AND id NOT IN (
+        SELECT id FROM sync_journal WHERE layer = ?
+        ORDER BY id DESC LIMIT ?
+      );
+    ''', [layer, layer, _syncJournalKeep]);
+    return id;
+  }
+
+  /// Journal rows for [layer] with `id > [afterSeq]`, oldest first.
+  List<Map<String, dynamic>> syncJournalSince(
+    String layer,
+    int afterSeq, {
+    int limit = 1000,
+  }) {
+    final res = _db!.select(
+      'SELECT id, event, payload_json FROM sync_journal '
+      'WHERE layer = ? AND id > ? ORDER BY id ASC LIMIT ?',
+      [layer, afterSeq, limit],
+    );
+    return res.map((r) => Map<String, dynamic>.from(r)).toList();
+  }
+
+  /// Highest journal seq for [layer] (0 when empty).
+  int latestSyncSeq(String layer) {
+    final res = _db!.select(
+      'SELECT COALESCE(MAX(id), 0) AS m FROM sync_journal WHERE layer = ?',
+      [layer],
+    );
+    return (res.first['m'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Lowest journal seq for [layer] (0 when empty). A client cursor below
+  /// `oldest - 1` has a gap and must fall back to a full state push.
+  int oldestSyncSeq(String layer) {
+    final res = _db!.select(
+      'SELECT COALESCE(MIN(id), 0) AS m FROM sync_journal WHERE layer = ?',
+      [layer],
+    );
+    return (res.first['m'] as num?)?.toInt() ?? 0;
+  }
+
+  static const int _syncJournalKeep = 1000;
 
   void close() {
     _db?.close();

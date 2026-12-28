@@ -91,14 +91,17 @@ class LlmClient {
   Uri get _chatCompletionsUri =>
       Uri.parse('${baseUrl.replaceAll(RegExp(r'/+$'), '')}/chat/completions');
 
-  /// Resolves the effective model id. Legacy `gemini-*` identifiers and empty
-  /// overrides map to the configured primary model; `models/` prefixes are
-  /// stripped; anything else is treated as an explicit provider model id.
+  /// Resolves the effective model id. Legacy `gemini-*` identifiers map to the
+  /// configured primary model on non-Gemini providers; empty overrides map to
+  /// [model]; `models/` prefixes are stripped; anything else is treated as an
+  /// explicit provider model id.
   String resolveModel([String? modelOverride]) {
     final raw = (modelOverride ?? '').trim();
     if (raw.isEmpty) return model;
     final lower = raw.toLowerCase();
-    if (lower.startsWith('gemini-') || lower.startsWith('models/gemini-')) {
+    final isLegacyGeminiOverride =
+        lower.startsWith('gemini-') || lower.startsWith('models/gemini-');
+    if (isLegacyGeminiOverride && providerId != 'google_gemini') {
       return model;
     }
     return raw.startsWith('models/') ? raw.substring(7) : raw;
@@ -354,7 +357,8 @@ class LlmClient {
           ));
 
         try {
-          final res = await client.send(request);
+          final res =
+              await client.send(request).timeout(const Duration(seconds: 90));
           if (res.statusCode >= 200 && res.statusCode < 300) {
             streamed = res;
             break;
@@ -381,7 +385,19 @@ class LlmClient {
           .transform(utf8.decoder)
           .transform(const LineSplitter());
 
-      await for (final line in lines) {
+      final boundedLines = lines.timeout(
+        const Duration(seconds: 90),
+        onTimeout: (sink) {
+          sink.addError(
+            TimeoutException(
+              'LLM stream timed out while waiting for provider data',
+              const Duration(seconds: 90),
+            ),
+          );
+        },
+      );
+
+      await for (final line in boundedLines) {
         final trimmed = line.trim();
         if (!trimmed.startsWith('data:')) continue;
         final jsonStr = trimmed.substring(5).trim();

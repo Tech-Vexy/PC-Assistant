@@ -11,6 +11,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import com.veldrine.zen_ai.controllers.AccessibilityBridgeController
 import com.veldrine.zen_ai.controllers.DeviceOperationsBridgeController
@@ -926,6 +927,104 @@ class MainActivity : FlutterActivity() {
         // Register this channel in the foreground service so it can deliver hotword
         // and transcript callbacks to Flutter even when the activity is backgrounded.
         AssistantForegroundService.methodChannel = methodChannel
+
+        // NetMesh bridge: Dart <-> Kotlin SDK runtime. The runtime lives
+        // in NetMeshRuntime (owned by AssistantForegroundService); these
+        // channels are thin pass-throughs.
+        val netMeshChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            NetMeshRuntime.DART_CHANNEL
+        )
+        NetMeshRuntime.dartChannel = netMeshChannel
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.veldrine.zen_ai/netmesh"
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> {
+                    val displayName = call.argument<String>("displayName") ?: "device-assistant"
+                    @Suppress("UNCHECKED_CAST")
+                    val capabilities =
+                        (call.argument<List<String>>("capabilities") ?: emptyList())
+                    val port = call.argument<Int>("port") ?: 0
+                    val advertise = call.argument<Boolean>("advertise") ?: false
+                    val expectedPeer = call.argument<String>("expectedPeer") ?: ""
+                    Executors.newSingleThreadExecutor().execute {
+                        try {
+                            val status = NetMeshRuntime.ensureStarted(
+                                this@MainActivity,
+                                displayName,
+                                capabilities,
+                                port,
+                                advertise,
+                                expectedPeer,
+                            )
+                            runOnUiThread { result.success(status) }
+                        } catch (e: Exception) {
+                            runOnUiThread {
+                                result.error("netmesh_start", e.message, null)
+                            }
+                        }
+                    }
+                }
+
+                "stop" -> {
+                    NetMeshRuntime.stop()
+                    result.success(true)
+                }
+
+                "status" -> result.success(NetMeshRuntime.status())
+
+                "peerId" -> result.success(NetMeshRuntime.peerId ?: "")
+
+                "addPeer" -> {
+                    val peerId = call.argument<String>("peerId") ?: ""
+                    val address = call.argument<String>("address") ?: ""
+                    if (peerId.isNotEmpty() && address.isNotEmpty()) {
+                        NetMeshRuntime.addPeer(peerId, address)
+                        result.success(true)
+                    } else {
+                        result.error("bad_args", "peerId and address are required", null)
+                    }
+                }
+
+                "callSkill" -> {
+                    val peerId = call.argument<String>("peerId") ?: ""
+                    val skill = call.argument<String>("skill") ?: ""
+                    val params = call.argument<String>("params") ?: "{}"
+                    if (peerId.isEmpty() || skill.isEmpty()) {
+                        result.error("bad_args", "peerId and skill are required", null)
+                    } else {
+                        Executors.newSingleThreadExecutor().execute {
+                            try {
+                                val out = NetMeshRuntime.callSkill(peerId, skill, params)
+                                runOnUiThread { result.success(out) }
+                            } catch (e: Exception) {
+                                runOnUiThread {
+                                    result.error("netmesh_call", e.message, null)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                else -> result.notImplemented()
+            }
+        }
+
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.veldrine.zen_ai/netmesh_events"
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                NetMeshRuntime.eventSink = events
+            }
+
+            override fun onCancel(arguments: Any?) {
+                NetMeshRuntime.eventSink = null
+            }
+        })
 
         // Forward active package changes and sensitive shield alerts to Flutter
         AssistantAccessibilityService.instance?.onWindowStateChangedListener = { pkg, isProtected ->

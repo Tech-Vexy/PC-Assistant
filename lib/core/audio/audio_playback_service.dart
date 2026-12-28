@@ -1,11 +1,14 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:logging/logging.dart';
 import '../../platform/android/android_bridge.dart';
 
 /// Cross-platform low-latency streaming audio playback engine for 24kHz PCM16 audio.
 /// On Android: Streams directly to hardware AudioTrack via AssistantForegroundService.
 /// On Desktop: Streams to persistent ffplay stdin pipeline with instant barge-in cutoff.
 class AudioPlaybackService {
+  static final Logger _log = Logger('AudioPlaybackService');
   final AndroidBridge? androidBridge;
   Process? _desktopPlaybackProcess;
   bool _isPlaying = false;
@@ -34,14 +37,15 @@ class AudioPlaybackService {
         await _startDesktopPipeline();
       }
       _desktopPlaybackProcess?.stdin.add(pcmBytes);
-    } catch (_) {
+    } catch (e, st) {
+      _log.warning('Failed to write PCM chunk to ffplay', e, st);
       _desktopPlaybackProcess = null;
     }
   }
 
   Future<void> _startDesktopPipeline() async {
     try {
-      _desktopPlaybackProcess = await Process.start(
+      final proc = await Process.start(
         'ffplay',
         [
           '-f',
@@ -52,11 +56,18 @@ class AudioPlaybackService {
           '1',
           '-nodisp',
           '-autoexit',
-          '-'
+          '-',
         ],
         mode: ProcessStartMode.normal,
       );
-    } catch (_) {
+      // Drain stdout/stderr so pipe buffers cannot stall ffplay.
+      proc.stdout.drain<void>();
+      proc.stderr
+          .transform(utf8.decoder)
+          .listen((line) => _log.finer('ffplay: $line'));
+      _desktopPlaybackProcess = proc;
+    } catch (e, st) {
+      _log.warning('ffplay unavailable for desktop audio playback', e, st);
       _desktopPlaybackProcess = null;
     }
   }
@@ -73,7 +84,9 @@ class AudioPlaybackService {
     if (_desktopPlaybackProcess != null) {
       try {
         _desktopPlaybackProcess!.kill();
-      } catch (_) {}
+      } catch (e, st) {
+        _log.fine('Failed to terminate ffplay process', e, st);
+      }
       _desktopPlaybackProcess = null;
     }
   }

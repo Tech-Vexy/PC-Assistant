@@ -127,12 +127,20 @@ class DeviceOperationsService {
       final res = await _runCommand('powershell', [
         '-NoProfile',
         '-Command',
-        r'$b = Get-CimInstance Win32_Battery; '
+        r'$ErrorActionPreference = "Stop"; '
+            r'try { $b = Get-CimInstance Win32_Battery -ErrorAction Stop; '
             r'if ($b) { "$($b.EstimatedChargeRemaining)|$($b.BatteryStatus)" } '
-            r'else { "AC" }',
+            r'else { "AC" } } catch { exit 1 }',
       ]);
+      if (res.exitCode != 0) {
+        final error = res.stderr.toString().trim();
+        return {
+          'status': 'error',
+          'error': error.isEmpty ? 'Windows battery query failed' : error,
+        };
+      }
       final out = res.stdout.toString().trim();
-      if (out == 'AC' || out.isEmpty) {
+      if (out == 'AC') {
         return {
           'status': 'done',
           'percentage': 100,
@@ -141,13 +149,26 @@ class DeviceOperationsService {
           'platform': 'windows',
         };
       }
+      if (out.isEmpty) {
+        return {
+          'status': 'error',
+          'error': 'Windows battery query returned no data',
+        };
+      }
       final parts = out.split('|');
-      final pct = int.tryParse(parts.first) ?? -1;
-      final code = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
+      final pct = parts.length == 2 ? int.tryParse(parts[0]) : null;
+      final code = parts.length == 2 ? int.tryParse(parts[1]) : null;
+      if (pct == null || pct < 0 || pct > 100 || code == null) {
+        return {
+          'status': 'error',
+          'error': 'Could not parse Windows battery data',
+        };
+      }
       return {
         'status': 'done',
         'percentage': pct,
-        'is_charging': code == 2 || code == 6 || code == 7,
+        'is_charging':
+            code == 2 || code == 6 || code == 7 || code == 8 || code == 9,
         'platform': 'windows',
       };
     }
@@ -177,12 +198,28 @@ class DeviceOperationsService {
 
     if (_operatingSystem == 'linux' || _operatingSystem == 'macos') {
       final df = await _runCommand('df', ['-k', '/']);
+      if (df.exitCode != 0) {
+        final error = df.stderr.toString().trim();
+        return {
+          'status': 'error',
+          'error': error.isEmpty ? 'Disk usage query failed' : error,
+        };
+      }
       final lines = df.stdout.toString().trim().split('\n');
       if (lines.length >= 2) {
         final cols = lines.last.trim().split(RegExp(r'\s+'));
         if (cols.length >= 5) {
-          final totalKb = double.tryParse(cols[1]) ?? 0;
-          final availKb = double.tryParse(cols[3]) ?? 0;
+          final totalKb = double.tryParse(cols[1]);
+          final availKb = double.tryParse(cols[3]);
+          if (totalKb == null ||
+              availKb == null ||
+              !totalKb.isFinite ||
+              !availKb.isFinite ||
+              totalKb <= 0 ||
+              availKb < 0 ||
+              availKb > totalKb) {
+            return {'status': 'error', 'error': 'Could not parse disk metrics'};
+          }
           final totalGb =
               ((totalKb / (1024 * 1024)) * 100).roundToDouble() / 100;
           final availGb =
@@ -208,11 +245,35 @@ class DeviceOperationsService {
         '-Command',
         r'$d = Get-PSDrive C; "$($d.Used)|$($d.Free)"',
       ]);
+      if (res.exitCode != 0) {
+        final error = res.stderr.toString().trim();
+        return {
+          'status': 'error',
+          'error': error.isEmpty ? 'Windows storage query failed' : error,
+        };
+      }
       final parts = res.stdout.toString().trim().split('|');
       if (parts.length == 2) {
-        final used = double.tryParse(parts[0]) ?? 0;
-        final free = double.tryParse(parts[1]) ?? 0;
+        final used = double.tryParse(parts[0]);
+        final free = double.tryParse(parts[1]);
+        if (used == null ||
+            free == null ||
+            !used.isFinite ||
+            !free.isFinite ||
+            used < 0 ||
+            free < 0) {
+          return {
+            'status': 'error',
+            'error': 'Could not parse Windows storage metrics',
+          };
+        }
         final total = used + free;
+        if (!total.isFinite || total <= 0) {
+          return {
+            'status': 'error',
+            'error': 'Windows storage capacity is unavailable',
+          };
+        }
         return {
           'status': 'done',
           'storage_total_gb':
