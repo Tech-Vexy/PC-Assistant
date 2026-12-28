@@ -409,15 +409,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         authToken: daemonPairingToken,
         guard: widget.guard,
         keyVault: widget.keyVault,
-      )
-        ..clipboardReader = () async =>
-            (await Clipboard.getData(Clipboard.kTextPlain))?.text
-        ..clipboardWriter = (text) =>
-            Clipboard.setData(ClipboardData(text: text))
-        ..screenFrameProvider = ({int? pid}) =>
-            _desktopDriver!.captureScreen(pid: pid)
-        ..desktopWindowsProvider = () => _desktopDriver!.listWindows()
-        ..inputHandler = _handleRemotePcInput;
+      );
+      daemon.clipboardReader = () async =>
+          (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+      daemon.clipboardWriter =
+          (text) => Clipboard.setData(ClipboardData(text: text));
+      daemon.screenFrameProvider =
+          ({int? pid}) => _desktopDriver!.captureScreen(pid: pid);
+      daemon.desktopWindowsProvider = () => _desktopDriver!.listWindows();
+      daemon.inputHandler = _handleRemotePcInput;
       _localBridgeDaemon = daemon;
       final daemonUrl = await daemon.start();
       if (daemonUrl != null) {
