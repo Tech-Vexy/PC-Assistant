@@ -106,6 +106,18 @@ class ToolDefinitions {
               'type': 'number',
               'description': 'Importance score 0.0–1.0 (default 0.5)',
             },
+            'source': {
+              'type': 'string',
+              'description':
+                  'Provenance channel: user | agent | auto | import '
+                      '(default agent)',
+            },
+            'origin': {
+              'type': 'string',
+              'description':
+                  'Optional provenance detail, e.g. the conversation or '
+                      'session the fact came from',
+            },
           },
           'required': ['content'],
         },
@@ -2002,6 +2014,34 @@ class ToolDefinitions {
             },
           },
           'required': ['run_id'],
+        },
+      },
+      {
+        'name': 'search_agent_runs',
+        'description':
+            'Searches recorded agent runs by substring across prompts, '
+                'agent ids, and (optionally) event payloads — use this to '
+                'find past runs about a topic, then fetch details with '
+                'get_agent_run.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'query': {
+              'type': 'string',
+              'description': 'Case-insensitive substring to search for',
+            },
+            'include_events': {
+              'type': 'boolean',
+              'description':
+                  'Also match event payloads (thoughts, tool calls), '
+                      'not just prompts (default true)',
+            },
+            'limit': {
+              'type': 'integer',
+              'description': 'Max runs to return (default 20)',
+            },
+          },
+          'required': ['query'],
         },
       },
       {

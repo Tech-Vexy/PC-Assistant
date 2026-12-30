@@ -74,6 +74,7 @@ class LocalDatabase {
         content     TEXT NOT NULL,
         category    TEXT NOT NULL DEFAULT 'general',
         source      TEXT NOT NULL DEFAULT 'manual',
+        origin      TEXT,
         importance  REAL NOT NULL DEFAULT 0.5,
         embedding   TEXT,
         created_at  INTEGER NOT NULL,
@@ -422,6 +423,16 @@ class LocalDatabase {
       }
     }
 
+    // Provenance column for existing databases (fresh installs get it
+    // from _createTables).
+    try {
+      final cols = _db!.select('PRAGMA table_info(memories_v2)');
+      final hasOrigin = cols.any((c) => c['name'] == 'origin');
+      if (!hasOrigin) {
+        _db!.execute('ALTER TABLE memories_v2 ADD COLUMN origin TEXT');
+      }
+    } catch (_) {}
+
     // Migrate device context tables if missing (for existing databases)
     try {
       _db!.execute('''
@@ -501,6 +512,7 @@ class LocalDatabase {
     required String content,
     String category = 'general',
     String source = 'manual',
+    String? origin,
     double importance = 0.5,
     String? embedding,
   }) {
@@ -544,10 +556,19 @@ class LocalDatabase {
 
     final stmt = _db!.prepare('''
       INSERT INTO memories_v2
-        (content, category, source, importance, embedding, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+        (content, category, source, origin, importance, embedding, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ''');
-    stmt.execute([trimmed, category, source, importance, embedding, now, now]);
+    stmt.execute([
+      trimmed,
+      category,
+      source,
+      origin,
+      importance,
+      embedding,
+      now,
+      now,
+    ]);
     final id = _db!.lastInsertRowId;
     stmt.close();
     return id;
@@ -662,6 +683,23 @@ class LocalDatabase {
       WHERE session_id = ?
       ORDER BY created_at ASC
       LIMIT ?
+    ''');
+    final result = stmt.select([sessionId, limit]);
+    stmt.close();
+    return result.map((r) => Map<String, dynamic>.from(r)).toList();
+  }
+
+  /// Returns the most recent [limit] messages for a session, oldest first
+  /// (suitable for replaying conversation history to the model).
+  List<Map<String, dynamic>> getRecentConversationMessages(int sessionId,
+      {int limit = 50}) {
+    final stmt = _db!.prepare('''
+      SELECT * FROM (
+        SELECT * FROM conversation_messages
+        WHERE session_id = ?
+        ORDER BY created_at DESC, id DESC
+        LIMIT ?
+      ) ORDER BY created_at ASC, id ASC
     ''');
     final result = stmt.select([sessionId, limit]);
     stmt.close();

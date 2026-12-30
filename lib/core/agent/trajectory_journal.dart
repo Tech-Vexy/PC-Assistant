@@ -102,6 +102,42 @@ class TrajectoryJournal {
   }) =>
       db.listAgentRuns(agentId: agentId, status: status, limit: limit);
 
+  /// Case-insensitive substring search across run prompts, agent ids,
+  /// and (when [includeEvents]) event payloads. Returns run summaries
+  /// newest-first, capped at [limit].
+  List<Map<String, dynamic>> searchRuns({
+    required String query,
+    bool includeEvents = true,
+    int limit = 20,
+  }) {
+    final q = query.trim();
+    if (q.isEmpty) return [];
+    try {
+      final eventClause = includeEvents
+          ? ''' OR EXISTS (
+               SELECT 1 FROM agent_run_events e
+               WHERE e.run_id = agent_runs.id
+                 AND instr(lower(e.payload_json), lower(?)) > 0
+             )'''
+          : '';
+      final rows = db.rawSelect('''
+        SELECT * FROM agent_runs
+        WHERE instr(lower(prompt), lower(?)) > 0
+           OR instr(lower(agent_id), lower(?)) > 0
+           $eventClause
+        ORDER BY created_at DESC LIMIT ?
+      ''', [
+        q,
+        q,
+        if (includeEvents) q,
+        limit,
+      ]);
+      return rows;
+    } catch (_) {
+      return [];
+    }
+  }
+
   /// Deletes runs older than [olderThanMs] (epoch ms). Returns count removed.
   int prune({required int olderThanMs}) =>
       db.pruneAgentRuns(olderThan: olderThanMs);

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../features/tools/tool_definition.dart';
 import '../../features/tools/tool_dispatcher.dart';
 import '../agent/agent_thought_bus.dart';
+import '../agent/conversation_history.dart';
 import '../agent/trajectory_journal.dart';
 import '../database/local_database.dart';
 import 'llm_client.dart';
@@ -231,6 +232,7 @@ class CloudInferenceAgent implements AgentEngine {
     String agentRole = 'Zen',
     int agentDepth = 0,
     bool silentThoughts = false,
+    List<AgentHistoryTurn>? priorMessages,
   }) async {
     final res = await sendPromptResult(
       prompt: prompt,
@@ -246,6 +248,7 @@ class CloudInferenceAgent implements AgentEngine {
       agentRole: agentRole,
       agentDepth: agentDepth,
       silentThoughts: silentThoughts,
+      priorMessages: priorMessages,
     );
     return res.output;
   }
@@ -267,6 +270,7 @@ class CloudInferenceAgent implements AgentEngine {
     int agentDepth = 0,
     bool silentThoughts = false,
     bool isUiRecovery = false,
+    List<AgentHistoryTurn>? priorMessages,
   }) async {
     InferenceResult? completed;
     await for (final event in streamPrompt(
@@ -284,6 +288,7 @@ class CloudInferenceAgent implements AgentEngine {
       agentDepth: agentDepth,
       silentThoughts: silentThoughts,
       isUiRecovery: isUiRecovery,
+      priorMessages: priorMessages,
     )) {
       if (event.finalResult != null) {
         completed = event.finalResult;
@@ -319,6 +324,7 @@ class CloudInferenceAgent implements AgentEngine {
     int agentDepth = 0,
     bool silentThoughts = false,
     bool isUiRecovery = false,
+    List<AgentHistoryTurn>? priorMessages,
   }) async* {
     final hasTools = toolDeclarations != null && toolDeclarations.isNotEmpty;
     final hasImage = imageBytes != null && imageBytes.isNotEmpty;
@@ -375,6 +381,7 @@ class CloudInferenceAgent implements AgentEngine {
           targetModel: target,
           prompt: prompt,
           systemPrompt: systemPrompt,
+          priorMessages: priorMessages,
           toolDeclarations: toolDeclarations,
           temperature: temperature,
           imageBytes: imageBytes,
@@ -468,6 +475,7 @@ class CloudInferenceAgent implements AgentEngine {
     required String targetModel,
     required String prompt,
     String? systemPrompt,
+    List<AgentHistoryTurn>? priorMessages,
     List<Map<String, dynamic>>? toolDeclarations,
     required double temperature,
     Uint8List? imageBytes,
@@ -499,6 +507,7 @@ class CloudInferenceAgent implements AgentEngine {
           role: ChatMessageRole.system,
           parts: [TextPart(systemPrompt.trim())],
         ),
+      ...?priorMessages?.map(_historyTurnToChatMessage),
     ];
     final attachments = <Part>[
       if (imageBytes != null && imageBytes.isNotEmpty)
@@ -544,6 +553,18 @@ class CloudInferenceAgent implements AgentEngine {
     } finally {
       session.complete();
     }
+  }
+
+  /// Maps a persisted conversation turn onto the provider's chat model.
+  /// `assistant` rows map to [ChatMessageRole.model] (the dartantic
+  /// equivalent of the assistant role).
+  static ChatMessage _historyTurnToChatMessage(AgentHistoryTurn turn) {
+    final role = switch (turn.role) {
+      'assistant' => ChatMessageRole.model,
+      'system' => ChatMessageRole.system,
+      _ => ChatMessageRole.user,
+    };
+    return ChatMessage(role: role, parts: [TextPart(turn.text)]);
   }
 
   Future<Stream<InferenceStreamEvent>?> _runDartanticAgentStream({

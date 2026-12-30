@@ -803,6 +803,10 @@ class ToolDispatcher {
           result = _handleGetAgentRun(args);
           break;
 
+        case 'search_agent_runs':
+          result = _handleSearchAgentRuns(args);
+          break;
+
         case 'get_agent_guardrails':
           result = _handleGetAgentGuardrails();
           break;
@@ -933,6 +937,25 @@ class ToolDispatcher {
     final category = (args['category'] as String?) ?? 'general';
     final importance = (args['importance'] as num?)?.toDouble() ?? 0.5;
 
+    // Provenance: the model may declare who/what wrote the memory;
+    // anything unrecognized falls back to 'agent' (this is an
+    // agent-initiated write by definition).
+    const allowedSources = {
+      'user',
+      'agent',
+      'auto',
+      'import',
+      'manual',
+      'onboarding',
+    };
+    final rawSource = args['source'] as String?;
+    final source =
+        allowedSources.contains(rawSource) ? rawSource! : 'agent';
+    final rawOrigin = (args['origin'] as String?)?.trim();
+    final origin = (rawOrigin == null || rawOrigin.isEmpty)
+        ? null
+        : rawOrigin;
+
     final embedding = MemoryVectorEngine.serializeEmbedding(
       MemoryVectorEngine.generateEmbedding(content),
     );
@@ -940,7 +963,8 @@ class ToolDispatcher {
     final id = db.saveMemory(
       content: content,
       category: category,
-      source: 'manual',
+      source: source,
+      origin: origin,
       importance: importance,
       embedding: embedding,
     );
@@ -4338,6 +4362,19 @@ Return ONLY a JSON array:
       return {'status': 'not_found', 'run_id': runId};
     }
     return {'status': 'found', 'run': run};
+  }
+
+  Map<String, dynamic> _handleSearchAgentRuns(Map<String, dynamic> args) {
+    final query = args['query'] as String? ?? '';
+    if (query.trim().isEmpty) {
+      return {'error': 'query is required'};
+    }
+    final runs = trajectoryJournal.searchRuns(
+      query: query,
+      includeEvents: args['include_events'] as bool? ?? true,
+      limit: (args['limit'] as num?)?.toInt() ?? 20,
+    );
+    return {'count': runs.length, 'runs': runs};
   }
 
   Map<String, dynamic> _handleGetAgentGuardrails() {

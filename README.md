@@ -51,7 +51,10 @@ It uses **NVIDIA NIM** (OpenAI-compatible `chat/completions`) as the default clo
 - **Database passphrase**: the database refuses to open in plaintext when encryption is unavailable or the passphrase is wrong.
 
 ### 3. Agent Runtime
-- **Trajectory Journal**: persists each `streamPrompt` turn to `agent_runs` and `agent_run_events` for replay and debugging. Exposed through `list_agent_runs` and `get_agent_run`.
+- **Trajectory Journal**: persists each `streamPrompt` turn to `agent_runs` and `agent_run_events` for replay and debugging. Exposed through `list_agent_runs`, `get_agent_run`, and `search_agent_runs`.
+- **Conversation History**: recent persisted turns are replayed to the model under count/character budgets, so follow-ups keep context without unbounded prompt growth.
+- **Workspace Context Files**: `AGENTS.md`, `SOUL.md`, `IDENTITY.md`, `USER.md`, and `MEMORY.md` in the app-support workspace are injected into every system prompt as standing persona/instruction context.
+- **Context Expander**: Hermes-style `@`-references — `@path/to/file` and `@https://…` — are inlined into the prompt before inference (size-capped, failures leave the token untouched).
 - **Mission Engine**: resumable long-running objectives stored in `missions`. `advance_mission` runs a bounded number of steps per call and saves the cursor, so missions survive restarts. A failed step stalls the mission; 3 consecutive failures fail it. `resume_mission` retries.
 - **Self-Critique Replanning**: `execute_plan` accepts `max_replans` (default 2, max 5). On a failed step, the planner critiques the plan and revises the remaining steps.
 - **Sub-Agent Orchestration**: role-scoped sub-agents with tool allow-lists and MCP server merging. Deny-by-default: an empty allow-list grants no tools.

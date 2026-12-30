@@ -6,7 +6,8 @@ class RecalledMemory {
   final int id;
   final String content;
   final String category;
-  final String source; // 'auto' | 'manual' | 'onboarding'
+  final String source; // 'auto' | 'manual' | 'agent' | 'onboarding' | ...
+  final String? origin; // free-form provenance detail (session, tool call, …)
   final double importance;
   final String date; // ISO date string e.g. '2024-11-01'
   final double rank; // Lower = better for BM25; Higher = better for cosine
@@ -16,6 +17,7 @@ class RecalledMemory {
     required this.content,
     required this.category,
     required this.source,
+    this.origin,
     required this.importance,
     required this.date,
     required this.rank,
@@ -26,6 +28,7 @@ class RecalledMemory {
         'content': content,
         'category': category,
         'source': source,
+        'origin': origin,
         'importance': importance,
         'date': date,
         'rank': rank,
@@ -276,7 +279,7 @@ class MemoryRecallEngine {
 
     try {
       final result = db.rawSelect('''
-        SELECT m.id, m.content, m.category, m.source, m.importance, m.created_at,
+        SELECT m.id, m.content, m.category, m.source, m.origin, m.importance, m.created_at,
                bm25(memories_fts) AS rank
         FROM memories_fts
         JOIN memories_v2 m ON m.id = memories_fts.rowid
@@ -298,7 +301,7 @@ class MemoryRecallEngine {
     final queryVec = MemoryVectorEngine.generateEmbedding(query);
 
     final rows = db.rawSelect('''
-      SELECT m.id, m.content, m.category, m.source, m.importance, m.created_at, m.embedding
+      SELECT m.id, m.content, m.category, m.source, m.origin, m.importance, m.created_at, m.embedding
       FROM memories_v2 m
       WHERE m.embedding IS NOT NULL
     ''', []);
@@ -372,7 +375,7 @@ class MemoryRecallEngine {
 
   List<RecalledMemory> _allMemories({int limit = 20}) {
     final rows = db.rawSelect('''
-      SELECT id, content, category, source, importance, created_at,
+      SELECT id, content, category, source, origin, importance, created_at,
              -1.0 AS rank
       FROM memories_v2
       ORDER BY importance DESC, id DESC
@@ -486,6 +489,7 @@ class MemoryRecallEngine {
       content: row['content'] as String,
       category: (row['category'] as String?) ?? 'general',
       source: (row['source'] as String?) ?? 'manual',
+      origin: row['origin'] as String?,
       importance: (row['importance'] as num?)?.toDouble() ?? 0.5,
       date: date,
       rank: rank ?? (row['rank'] as num?)?.toDouble() ?? 0.0,

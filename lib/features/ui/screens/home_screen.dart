@@ -3,9 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import '../../../core/agent/agent_thought_bus.dart';
+import '../../../core/agent/conversation_history.dart';
+import '../../../core/agent/context_expander.dart';
 import '../../../core/agent/dartantic_agent.dart';
+import '../../../core/agent/workspace_context.dart';
 import '../../../core/audio/audio_playback_service.dart';
 import '../../../core/audio/audio_recording_service.dart';
 import '../../../core/database/local_database.dart';
@@ -119,6 +124,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String _activeThoughtPreview = '';
 
   late final MemoryRecallEngine _memoryRecall;
+  WorkspaceContext? _workspaceContext;
+  ContextExpander? _contextExpander;
   int? _currentSessionId;
 
   @override
@@ -280,6 +287,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _initClients() async {
     _voiceThoughtsEnabled = await widget.keyVault.isVoiceThoughtsEnabled();
+
+    // Workspace context files (SOUL.md / USER.md / AGENTS.md / …) injected
+    // into every system prompt — the OpenClaw/Hermes bootstrap-file layer.
+    try {
+      final supportDir = await getApplicationSupportDirectory();
+      final workspaceDir =
+          Directory('${supportDir.path}/assistant_workspace');
+      _workspaceContext = WorkspaceContext(directory: workspaceDir);
+      await _workspaceContext!.load();
+      _contextExpander = ContextExpander(workspaceDir: workspaceDir);
+    } catch (_) {
+      _workspaceContext = null;
+      _contextExpander = null;
+    }
+
     final pcUrl = await widget.keyVault.getPcServerUrl();
     final relayUrl = await widget.keyVault.getPcRelayUrl();
     final signingSecret =
@@ -930,6 +952,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
     }
 
+    // Replay recent persisted turns so follow-ups keep conversational
+    // context. The just-saved user message is the current prompt and is
+    // excluded; budgetConversationHistory bounds count and size.
+    var priorMessages = const <AgentHistoryTurn>[];
+    if (_currentSessionId != null) {
+      final rows = widget.database.getRecentConversationMessages(
+        _currentSessionId!,
+        limit: 42,
+      );
+      final historyRows = rows.isNotEmpty && rows.last['role'] == 'user'
+          ? rows.sublist(0, rows.length - 1)
+          : rows;
+      priorMessages = budgetConversationHistory(historyRows);
+    }
+
     final isComputerUse = ToolDispatcher.isComputerUseRequest(clean);
     final isScreenVision = ToolDispatcher.isScreenVisionRequest(clean);
 
@@ -950,19 +987,45 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ? ''
           : '\n--- RECALLED MEMORIES ABOUT THE USER ---\n${relevantMemories.map((m) => '• ${m.content}').join('\n')}\n--- END RECALLED MEMORIES ---\n';
 
+      // Refresh workspace context files each turn — they are small,
+      // user-editable, and may change between messages.
+      var workspaceContext = '';
+      final wc = _workspaceContext;
+      if (wc != null) {
+        try {
+          await wc.load();
+          workspaceContext = wc.buildSystemContext();
+        } catch (_) {}
+      }
+
+      // Expand `@file` / `@url` references (Hermes-style context refs)
+      // into what the model sees; the stored/displayed message keeps
+      // the original text.
+      var agentPrompt = clean;
+      final expander = _contextExpander;
+      if (expander != null && clean.contains('@')) {
+        try {
+          final expansion = await expander.expand(clean);
+          agentPrompt = expansion.text;
+          for (final note in expansion.notes) {
+            debugPrint('context-expander: $note');
+          }
+        } catch (_) {}
+      }
+
       final String systemPrompt;
       if (isComputerUse) {
         systemPrompt = '''
 You are Zen's Computer Use engine powered by cloud inference (NVIDIA NIM).
 Personality: Calm, composed, precise, and efficient.
-$memoryContext
+$memoryContext$workspaceContext
 Your role is to execute GUI computer use actions, screen navigation, clicks, typing, gestures, and desktop OS commands using your declared function-calling tools (preferring element_token via cua_list_windows, cua_get_window_state, and cua_act on desktop).
 ''';
       } else {
         systemPrompt = '''
 You are Zen, an intelligent, calm, mindful cross-platform companion powered by cloud inference (NVIDIA NIM).
 Personality: Composed, concise, attentive, and helpful. You speak naturally with clarity and warmth.
-$memoryContext
+$memoryContext$workspaceContext
 You handle conversational intelligence, multi-step task planning, sub-agents, memory retention, workflows, device control, and knowledge queries.
 Invoke your declared tools natively whenever device actions, memory operations, workflows, or CUA desktop automation are needed, and reply directly in natural language for conversational or knowledge questions.
 ''';
@@ -976,7 +1039,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
             ToolDefinitions.getAllDeclarations(isAndroid: Platform.isAndroid);
         final isSimpleTurn = !isComputerUse &&
             !isScreenVision &&
-            !CloudInferenceAgent.isComplexTask(taskDescription: clean);
+            !CloudInferenceAgent.isComplexTask(taskDescription: agentPrompt);
 
         final streamingMsg = ChatMessage(
           id: 'stream_${DateTime.now().millisecondsSinceEpoch}',
@@ -998,8 +1061,9 @@ Invoke your declared tools natively whenever device actions, memory operations, 
         }
 
         await for (final ev in _dartanticAgent!.streamPrompt(
-          prompt: clean,
+          prompt: agentPrompt,
           systemPrompt: systemPrompt,
+          priorMessages: priorMessages,
           toolDeclarations: toolDecls,
           preferFastFlash: isSimpleTurn,
           thinkingLevel:
