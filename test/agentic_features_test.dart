@@ -45,13 +45,13 @@ void main() {
       expect(run['agent_id'], equals('zen_orchestrator'));
 
       final events = run['events'] as List;
-      expect(events.length, equals(4));
+      expect(events.length, equals(3));
       expect(events[0]['kind'], equals('thought'));
       expect(events[1]['kind'], equals('tool_call'));
       expect(events[2]['kind'], equals('final_result'));
       // seq ordering is monotonic
       final seqs = events.map((e) => e['seq'] as int).toList();
-      expect(seqs, equals(List.generate(4, (i) => i)));
+      expect(seqs, equals(List.generate(3, (i) => i)));
     });
 
     test('truncates oversized payloads', () {

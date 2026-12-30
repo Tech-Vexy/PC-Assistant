@@ -1,8 +1,8 @@
 # Device Assistant
 
-Cross-platform intelligent assistant for **Android** and **Desktop** (Linux / Windows / macOS), built with **Flutter / Dart**.
+Cross-platform intelligent assistant for **Android** and **Desktop** (Linux / Windows), built with **Flutter / Dart**. The Dart code also contains macOS desktop branches, but the repo has no `macos/` runner folder, so macOS builds are not available yet.
 
-It uses **NVIDIA NIM** (OpenAI-compatible `chat/completions`) as the default cloud inference provider, with OpenRouter and other BYOK providers available in Settings. There is no hybrid or on-device inference tier: all model calls go to the configured cloud provider. Voice uses on-device `SpeechRecognizer` and `TextToSpeech`; memory, plans, workflows, and audit logs are stored in local encrypted SQLite.
+It uses **NVIDIA NIM** (OpenAI-compatible `chat/completions`) as the default cloud inference provider, with OpenRouter and other BYOK providers available in Settings. There is no hybrid or on-device inference tier: all model calls go to the configured cloud provider. Voice has two paths: the default uses Android `SpeechRecognizer` and device `TextToSpeech`; optional cloud LiveTalk uses Deepgram for speech-to-text and Cartesia or ElevenLabs for text-to-speech. Memory, plans, workflows, and audit logs are stored in local encrypted SQLite.
 
 ---
 
@@ -42,7 +42,7 @@ It uses **NVIDIA NIM** (OpenAI-compatible `chat/completions`) as the default clo
 ### 1. Cloud Inference & Voice
 - **CloudInferenceAgent**: streaming Chain-of-Thought and function calling through the configured cloud provider. Yields `thoughtDelta`, `textDelta`, `toolExecuted`, `finalResult`, and `error` events. Cloud failures surface as error events and a final result that describes the failure.
 - **Model fallback chain**: primary model, then fast tier, then the remaining chain (see `lib/core/network/byok_provider_catalog.dart`). `LlmClient` also retries failed fallback models on non-streaming and streaming paths.
-- **Voice**: Android `SpeechRecognizer` for speech-to-text, device `TextToSpeech` for output, `AudioRecordingService` + `VoiceActivityDetector` (zero-crossing rate and RMS with noise floor and echo ducking) for mic capture. `CameraStreamingService` grabs periodic JPEG frames for vision turns.
+- **Voice**: two paths. The default uses Android `SpeechRecognizer` for speech-to-text and device `TextToSpeech` for output. Optional cloud LiveTalk (`lib/core/voice/`) coordinates `AudioRecordingService` (24 kHz PCM, `VoiceActivityDetector` with echo ducking), `AudioPlaybackService`, and pluggable streaming providers: `DeepgramSttProvider`, `CartesiaTtsProvider`, and `ElevenLabsTtsProvider`. Provider choice and keys live in Settings under "Cloud Voice (LiveTalk)". `VoiceSessionManager` owns the shared session lifecycle for the home orb and `VoiceScreen`. `CameraStreamingService` grabs periodic JPEG frames for vision turns.
 
 ### 2. Privacy & Security Shield
 - **SensitiveAppGuard**: blocks screenshot capture, accessibility inspection, and camera streaming when banking apps, password managers, 2FA authenticators, SIM toolkits, or `FLAG_SECURE` windows are in the foreground.
@@ -68,6 +68,7 @@ It uses **NVIDIA NIM** (OpenAI-compatible `chat/completions`) as the default clo
 - **PC Bridge Client**: connects to a remote PC Assistant host for delegation, shared memories/workflows, and mobile approval of dangerous PC actions.
 - **NetMesh**: encrypted peer-to-peer mesh (Ed25519 identity, X25519 key exchange, XChaCha20-Poly1305 sessions, DNS-SD discovery). Dart SDK in `lib/core/network/netmesh/`, Android Kotlin SDK under `android/app/src/main/kotlin/netmesh/`. `delegate_to_pc` tries NetMesh first and falls back to the PC bridge.
 - **Pairing & Auth**: `KeyVault` mints and rotates the daemon pairing token. Clients send it as `X-Zen-Auth-Token` or as a WebSocket `?token=` parameter.
+- **Cross-Device Sync**: layered sync over `/ws/session` for memory, notifications, clipboard, and files (`lib/core/sync/`). Per-device layer toggles and resume cursors keep devices in step after gaps. `files` is opt-in, and its mutating operations need daemon approval.
 
 ### 6. Local Persistence & Scheduling
 - **LocalDatabase**: SQLite/SQLCipher storage for memories, plans, audit logs, workflows, scheduled workflows, agent runs, and missions.

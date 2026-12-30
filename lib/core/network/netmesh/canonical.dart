@@ -34,7 +34,7 @@ String normalizeTs(String ts) {
   if (ts.isEmpty) return ts;
   final m = _normalizeRe.firstMatch(ts);
   if (m == null) return ts;
-  final frac = (m.group(2) ?? '').substring(0, 3).padRight(3, '0');
+  final frac = (m.group(2) ?? '').padRight(3, '0').substring(0, 3);
   return '${m.group(1)}.$frac${m.group(3) ?? 'Z'}';
 }
 
