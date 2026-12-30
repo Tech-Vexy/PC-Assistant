@@ -14,6 +14,7 @@ import '../../../core/agent/workspace_context.dart';
 import '../../../core/audio/audio_playback_service.dart';
 import '../../../core/audio/audio_recording_service.dart';
 import '../../../core/database/local_database.dart';
+import '../../../core/security/approval_center.dart';
 import '../../../core/device_context/device_context_engine.dart';
 import '../../../core/intent/intent_compiler.dart';
 import '../../../core/memory/memory_extractor.dart';
@@ -56,12 +57,14 @@ class HomeScreen extends StatefulWidget {
   final KeyVault keyVault;
   final LocalDatabase database;
   final SensitiveAppGuard guard;
+  final ApprovalCenter approvalCenter;
 
   const HomeScreen({
     super.key,
     required this.keyVault,
     required this.database,
     required this.guard,
+    required this.approvalCenter,
   });
 
   @override
@@ -95,7 +98,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   StreamSubscription? _shieldAlertSub;
   StreamSubscription? _trayActionSub;
 
-  List<Map<String, dynamic>> _pendingPcApprovals = [];
   Timer? _approvalPollTimer;
   StreamSubscription? _pcEventsSub;
   StreamSubscription? _pcRelaySub;
@@ -317,6 +319,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           await widget.keyVault.getPcServerCertFingerprint(),
       guard: widget.guard,
     );
+
+    // Route approval decisions through the app-wide ApprovalCenter so
+    // the root-mounted ApprovalGateHost can popup over any screen.
+    // Sensitive tools additionally require biometric / device-credential
+    // step-up (Android); other platforms fall back to the explicit tap.
+    widget.approvalCenter
+      ..resolver = (id, approved) async =>
+          await _pcBridgeClient?.resolveApproval(
+                approvalId: id,
+                approved: approved,
+              ) ??
+          false
+      ..stepUp = (reason) async {
+        final bridge = _androidBridge;
+        if (bridge == null) return true;
+        try {
+          final res = await bridge.verifyOwnerCredential(reason: reason);
+          return res['verified'] == true;
+        } catch (_) {
+          return false;
+        }
+      };
     _startPcApprovalMonitoring();
 
     // Platform Driver setup
@@ -1346,13 +1370,13 @@ Invoke your declared tools natively whenever device actions, memory operations, 
         _pcBridgeClient!.relayWebSocketUrl!.isNotEmpty) {
       _pcRelaySub = _pcBridgeClient!.subscribeToRelayEvents().listen((event) {
         if (!mounted) return;
+        final data = event['data'];
         if (event['type'] == 'approval_request' &&
-            event['data'] is Map<String, dynamic>) {
-          final item = event['data'] as Map<String, dynamic>;
-          setState(() {
-            _pendingPcApprovals.removeWhere((e) => e['id'] == item['id']);
-            _pendingPcApprovals.insert(0, item);
-          });
+            data is Map<String, dynamic>) {
+          widget.approvalCenter.upsert(data);
+        } else if (event['type'] == 'approval_resolved' && data is Map) {
+          final id = data['id']?.toString();
+          if (id != null) widget.approvalCenter.remove(id);
         }
       });
     }
@@ -1362,29 +1386,9 @@ Invoke your declared tools natively whenever device actions, memory operations, 
     if (_pcBridgeClient == null) return;
     try {
       final approvals = await _pcBridgeClient!.getPendingApprovals();
-      if (approvals.isNotEmpty) {
-        setState(() => _pendingPcApprovals = approvals);
-      }
+      widget.approvalCenter.replaceAll(approvals);
     } catch (e) {
       // Ignore polling errors
-    }
-  }
-
-  Future<void> _resolvePcApproval(String id, bool approved) async {
-    try {
-      await _pcBridgeClient?.resolveApproval(
-        approvalId: id,
-        approved: approved,
-      );
-      setState(() {
-        _pendingPcApprovals.removeWhere((a) => a['id'] == id);
-      });
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to resolve approval: $e')),
-        );
-      }
     }
   }
 
@@ -1872,7 +1876,6 @@ Invoke your declared tools natively whenever device actions, memory operations, 
         child: Column(
           children: [
             if (missingPerms > 0) _buildPermissionsPill(theme, missingPerms),
-            if (_pendingPcApprovals.isNotEmpty) _buildPcApprovalCard(theme),
 
             // Animated Voice Orb Hero Section
             Padding(
@@ -2240,115 +2243,6 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                     ),
                   ),
                 ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPcApprovalCard(ThemeData theme) {
-    final scheme = theme.colorScheme;
-    final isDark = ZenAdaptive.isDark(context);
-    final warnColor =
-        isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
-    final request = _pendingPcApprovals.first;
-    final id = request['id']?.toString() ?? '';
-    final tool = request['tool'] ??
-        request['tool_name'] ??
-        request['action'] ??
-        'PC action';
-    final args = request['args'];
-    final extra = _pendingPcApprovals.length - 1;
-    Uint8List? thumbBytes;
-    final rawThumb = request['thumbnail_base64'];
-    if (rawThumb is String && rawThumb.isNotEmpty) {
-      try {
-        thumbBytes = base64Decode(rawThumb);
-      } catch (_) {}
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 2),
-      child: GlassContainer(
-        blur: 16,
-        opacity: 0.14,
-        color: warnColor,
-        borderRadius: BorderRadius.circular(20),
-        padding: const EdgeInsets.all(12),
-        border: Border.all(
-          color: warnColor.withValues(alpha: 0.55),
-          width: 1.2,
-        ),
-        child: Row(
-          children: [
-            if (thumbBytes != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.memory(
-                  thumbBytes,
-                  width: 48,
-                  height: 48,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Icon(
-                    Icons.devices_rounded,
-                    color: warnColor,
-                    size: 20,
-                  ),
-                ),
-              )
-            else
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: warnColor.withValues(alpha: 0.18),
-                ),
-                child: Icon(Icons.devices_rounded, color: warnColor, size: 20),
-              ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    extra > 0
-                        ? 'PC approval required (+$extra more)'
-                        : 'PC approval required',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: warnColor,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    args == null ? '$tool' : '$tool: $args',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            TextButton(
-              onPressed: () => _resolvePcApproval(id, false),
-              child: const Text('Deny'),
-            ),
-            const SizedBox(width: 4),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: warnColor,
-                foregroundColor: Colors.black,
-              ),
-              onPressed: () => _resolvePcApproval(id, true),
-              child: const Text(
-                'Approve',
-                style: TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
           ],

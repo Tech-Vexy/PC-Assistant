@@ -4,10 +4,12 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 import 'core/database/local_database.dart';
+import 'core/security/approval_center.dart';
 import 'core/security/key_vault.dart';
 import 'core/security/sensitive_app_guard.dart';
 import 'features/ui/screens/home_screen.dart';
 import 'features/ui/theme/zen_theme.dart';
+import 'features/ui/widgets/approval_gate.dart';
 
 final Logger _log = Logger('DeviceAssistant');
 
@@ -65,37 +67,56 @@ void main() async {
   final customBlacklist = database.loadCustomProtectedPackages();
   final guard = SensitiveAppGuard(customBlacklist: customBlacklist);
 
+  final approvalCenter = ApprovalCenter();
+
   runApp(DeviceAssistantApp(
     keyVault: keyVault,
     database: database,
     guard: guard,
+    approvalCenter: approvalCenter,
   ));
 }
 
-class DeviceAssistantApp extends StatelessWidget {
+class DeviceAssistantApp extends StatefulWidget {
   final KeyVault keyVault;
   final LocalDatabase database;
   final SensitiveAppGuard guard;
+  final ApprovalCenter approvalCenter;
 
   const DeviceAssistantApp({
     super.key,
     required this.keyVault,
     required this.database,
     required this.guard,
+    required this.approvalCenter,
   });
+
+  @override
+  State<DeviceAssistantApp> createState() => _DeviceAssistantAppState();
+}
+
+class _DeviceAssistantAppState extends State<DeviceAssistantApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'Zen',
       debugShowCheckedModeBanner: false,
       themeMode: ThemeMode.system,
       theme: ZenTheme.light(),
       darkTheme: ZenTheme.dark(),
+      builder: (context, child) => ApprovalGateHost(
+        center: widget.approvalCenter,
+        navigatorKey: _navigatorKey,
+        child: child,
+      ),
       home: HomeScreen(
-        keyVault: keyVault,
-        database: database,
-        guard: guard,
+        keyVault: widget.keyVault,
+        database: widget.database,
+        guard: widget.guard,
+        approvalCenter: widget.approvalCenter,
       ),
     );
   }

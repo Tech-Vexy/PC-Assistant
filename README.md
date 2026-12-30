@@ -69,6 +69,7 @@ It uses **NVIDIA NIM** (OpenAI-compatible `chat/completions`) as the default clo
 - **Local Bridge Daemon**: embedded in-process bridge host for desktop builds. Serves `/health`, `/api/discovery` (public), and token-protected `/test-tool`, `/api/approvals*`, `/api/events`, `/api/store/*`, `/ws/session`. Runs HTTPS/WSS when a TLS identity is available, with a plaintext listener alongside for compatibility.
 - **TLS Pinning**: clients pin the server certificate by SHA-256 fingerprint of the DER (TOFU). The fingerprint is advertised in `/health`, `/api/discovery`, and the UDP beacon.
 - **PC Bridge Client**: connects to a remote PC Assistant host for delegation, shared memories/workflows, and mobile approval of dangerous PC actions.
+- **Approval Popups**: pending remote approvals surface as modal dialogs over any screen (`ApprovalCenter` + `ApprovalGateHost`), not just the chat view. Sensitive actions (shell, SMS/calls, device-admin, remote GUI control, screen capture) require biometric or device-PIN verification before approving.
 - **NetMesh**: encrypted peer-to-peer mesh (Ed25519 identity, X25519 key exchange, XChaCha20-Poly1305 sessions, DNS-SD discovery). Dart SDK in `lib/core/network/netmesh/`, Android Kotlin SDK under `android/app/src/main/kotlin/netmesh/`. `delegate_to_pc` tries NetMesh first and falls back to the PC bridge.
 - **Pairing & Auth**: `KeyVault` mints and rotates the daemon pairing token. Clients send it as the `X-Zen-Auth-Token` header, including on the WebSocket handshake (a legacy `?token=` query parameter is still accepted for older companions).
 - **Cross-Device Sync**: layered sync over `/ws/session` for memory, notifications, clipboard, and files (`lib/core/sync/`). Per-device layer toggles and resume cursors keep devices in step after gaps. `files` is opt-in, and its mutating operations need daemon approval.
@@ -79,7 +80,7 @@ It uses **NVIDIA NIM** (OpenAI-compatible `chat/completions`) as the default clo
 
 ### 7. UI
 - Adaptive Material 3 Expressive and Cupertino controls that follow the system light/dark theme.
-- `HomeScreen`: voice-orb UI with live transcript, mic/camera/text controls, collapsible tool cards with one-tap undo, PC approval cards, and inline error bubbles.
+- `HomeScreen`: voice-orb UI with live transcript, mic/camera/text controls, collapsible tool cards with one-tap undo, approval popups with biometric step-up, and inline error bubbles.
 - `settings_screen.dart`: provider keys and models, PC bridge and pairing, NetMesh peer management, voice and floating-button preferences, and diagnostics.
 
 ---
