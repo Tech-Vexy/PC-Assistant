@@ -444,6 +444,64 @@ void main() {
         }
       }
     });
+
+    test('denies ../ traversal and absolute paths outside the root',
+        () async {
+      final rootDir = await Directory.systemTemp.createTemp('sync_root_');
+      final outsideDir = await Directory.systemTemp.createTemp('sync_out_');
+      final outsideName =
+          outsideDir.path.split(Platform.pathSeparator).last;
+      File('${outsideDir.path}/secret.txt').writeAsStringSync('top-secret');
+      File('${rootDir.path}/inside.txt').writeAsStringSync('hello');
+
+      final db = LocalDatabase();
+      await db.initialize(baseDirectory: rootDir);
+      final host = SyncLayerHost()
+        ..register(FileSyncHostLayer(
+          allowedRoots: [rootDir],
+          keyVault: _EnabledKeyVault(),
+          approvalRequester: (_, __) async => true,
+        ));
+      try {
+        final socket = _FakeSocket();
+        await host.handleMessage(socket, {
+          'type': 'sync.hello',
+          'layers': ['files'],
+        });
+        socket.sent.clear();
+
+        Future<Map<String, dynamic>> pull(String path, String id) async {
+          socket.sent.clear();
+          await host.handleMessage(socket, {
+            'type': 'sync.files.pull',
+            'id': id,
+            'path': path,
+          });
+          return socket.messages.firstWhere(
+            (m) => m['type'] == 'sync.files.result' && m['id'] == id,
+          );
+        }
+
+        // Relative traversal escaping the allowed root.
+        var reply = await pull('../$outsideName/secret.txt', 't1');
+        expect(reply['ok'], isFalse);
+
+        // Absolute path outside the allowed root.
+        reply = await pull('${outsideDir.path}/secret.txt', 't2');
+        expect(reply['ok'], isFalse);
+
+        // Positive control: a file inside the root still pulls fine.
+        reply = await pull('inside.txt', 't3');
+        expect(reply['ok'], isNot(false));
+      } finally {
+        await host.dispose();
+        db.close();
+        if (await rootDir.exists()) await rootDir.delete(recursive: true);
+        if (await outsideDir.exists()) {
+          await outsideDir.delete(recursive: true);
+        }
+      }
+    });
   });
 }
 

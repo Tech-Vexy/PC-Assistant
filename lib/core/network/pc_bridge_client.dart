@@ -18,7 +18,7 @@ class PcBridgeClient {
   final String? signingSecret;
 
   /// Optional pairing token presented to hosts that require authentication
-  /// (`X-Zen-Auth-Token` header / WS `?token=`).
+  /// (`X-Zen-Auth-Token` header on REST/SSE and the WS handshake).
   final String? authToken;
 
   /// SHA-256 fingerprint (lowercase hex) of the server's TLS certificate,

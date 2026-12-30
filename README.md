@@ -67,7 +67,7 @@ It uses **NVIDIA NIM** (OpenAI-compatible `chat/completions`) as the default clo
 - **TLS Pinning**: clients pin the server certificate by SHA-256 fingerprint of the DER (TOFU). The fingerprint is advertised in `/health`, `/api/discovery`, and the UDP beacon.
 - **PC Bridge Client**: connects to a remote PC Assistant host for delegation, shared memories/workflows, and mobile approval of dangerous PC actions.
 - **NetMesh**: encrypted peer-to-peer mesh (Ed25519 identity, X25519 key exchange, XChaCha20-Poly1305 sessions, DNS-SD discovery). Dart SDK in `lib/core/network/netmesh/`, Android Kotlin SDK under `android/app/src/main/kotlin/netmesh/`. `delegate_to_pc` tries NetMesh first and falls back to the PC bridge.
-- **Pairing & Auth**: `KeyVault` mints and rotates the daemon pairing token. Clients send it as `X-Zen-Auth-Token` or as a WebSocket `?token=` parameter.
+- **Pairing & Auth**: `KeyVault` mints and rotates the daemon pairing token. Clients send it as the `X-Zen-Auth-Token` header, including on the WebSocket handshake (a legacy `?token=` query parameter is still accepted for older companions).
 - **Cross-Device Sync**: layered sync over `/ws/session` for memory, notifications, clipboard, and files (`lib/core/sync/`). Per-device layer toggles and resume cursors keep devices in step after gaps. `files` is opt-in, and its mutating operations need daemon approval.
 
 ### 6. Local Persistence & Scheduling

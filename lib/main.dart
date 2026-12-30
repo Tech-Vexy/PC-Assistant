@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 import 'core/database/local_database.dart';
@@ -7,7 +9,32 @@ import 'core/security/sensitive_app_guard.dart';
 import 'features/ui/screens/home_screen.dart';
 import 'features/ui/theme/zen_theme.dart';
 
+final Logger _log = Logger('DeviceAssistant');
+
 void main() async {
+  Logger.root.level = Level.INFO;
+  Logger.root.onRecord.listen((record) {
+    debugPrint('${record.level.name}: [${record.loggerName}] '
+        '${record.message}'
+        '${record.error != null ? ' — ${record.error}' : ''}'
+        '${record.stackTrace != null ? '\n${record.stackTrace}' : ''}');
+  });
+
+  // Route uncaught framework and async errors to the log instead of
+  // letting them die silently (release builds have no console otherwise).
+  FlutterError.onError = (details) {
+    _log.severe(
+      'Flutter framework error',
+      details.exception,
+      details.stack,
+    );
+    FlutterError.presentError(details);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    _log.severe('Uncaught async error', error, stack);
+    return true;
+  };
+
   WidgetsFlutterBinding.ensureInitialized();
 
   // Desktop Window Configuration

@@ -83,7 +83,8 @@ class LocalBridgeDaemon {
 
   /// Pairing token required on protected endpoints. When null/empty the
   /// daemon is open (legacy/test mode). Clients authenticate via the
-  /// `X-Zen-Auth-Token` header or the WS `?token=` query parameter.
+  /// `X-Zen-Auth-Token` header (REST, SSE, and the WS handshake); a legacy
+  /// `?token=` query parameter is still accepted for older companions.
   final String? authToken;
 
   /// Wired by the host after [ToolDispatcher] is constructed.
@@ -127,10 +128,29 @@ class LocalBridgeDaemon {
   /// Defaults to `getApplicationSupportDirectory()/assistant_data/tls`.
   final Directory? tlsDirectory;
 
+  /// Whether to attempt TLS termination (HTTPS/WSS) on the primary
+  /// listener. When `false` the daemon serves plaintext HTTP only —
+  /// useful for tests and hosts without `openssl`/user certificates.
+  final bool enableTls;
+
   /// Whether to keep a plaintext HTTP listener running alongside TLS for
   /// legacy companions. Disabled by default to avoid exposing pairing tokens
   /// in cleartext over shared LANs.
   final bool allowPlaintextFallback;
+
+  /// Maximum concurrent `/api/events` SSE subscribers.
+  final int maxSseClients;
+
+  /// Maximum concurrent `/ws/session` WebSocket connections.
+  final int maxSessionSockets;
+
+  /// Maximum sockets subscribed to the live screen stream at once.
+  final int maxScreenSubscribers;
+
+  /// Failed-auth attempts tolerated per remote address within
+  /// [_authFailureWindow] before protected endpoints answer 429.
+  static const int _authMaxFailures = 10;
+  static const Duration _authFailureWindow = Duration(minutes: 1);
 
   HttpServer? _tlsServer;
   HttpServer? _plainServer;
@@ -148,6 +168,8 @@ class LocalBridgeDaemon {
       <String, _PendingApproval>{};
   String? _lanIp;
   DateTime? _startedAt;
+  final Map<String, List<DateTime>> _authFailures =
+      <String, List<DateTime>>{};
 
   LocalBridgeDaemon({
     required this.database,
@@ -161,7 +183,11 @@ class LocalBridgeDaemon {
     this.guard,
     this.desktopWindowsProvider,
     this.keyVault,
+    this.enableTls = true,
     this.allowPlaintextFallback = false,
+    this.maxSseClients = 8,
+    this.maxSessionSockets = 8,
+    this.maxScreenSubscribers = 8,
   }) {
     syncHost = SyncLayerHost(onEvent: _onSyncLayerEvent)
       ..register(MemorySyncHostLayer(database, keyVault: keyVault))
@@ -286,14 +312,17 @@ class LocalBridgeDaemon {
     _lanIp = lanIps.first;
     _startedAt = DateTime.now();
 
-    _tlsMaterial = await TlsCertificateManager.resolve(
-      directory: tlsDirectory ?? await TlsCertificateManager.defaultDirectory(),
-      certificatePath: tlsCertificatePath ??
-          Platform.environment['ZEN_TLS_CERT_PATH'],
-      privateKeyPath: tlsPrivateKeyPath ??
-          Platform.environment['ZEN_TLS_KEY_PATH'],
-      ipAddresses: lanIps,
-    );
+    _tlsMaterial = enableTls
+        ? await TlsCertificateManager.resolve(
+            directory: tlsDirectory ??
+                await TlsCertificateManager.defaultDirectory(),
+            certificatePath: tlsCertificatePath ??
+                Platform.environment['ZEN_TLS_CERT_PATH'],
+            privateKeyPath: tlsPrivateKeyPath ??
+                Platform.environment['ZEN_TLS_KEY_PATH'],
+            ipAddresses: lanIps,
+          )
+        : null;
 
     if (_tlsMaterial != null) {
       _tlsServer = await _bind(preferredPort, _tlsMaterial!.context);
@@ -306,10 +335,12 @@ class LocalBridgeDaemon {
         _plainPort = _plainServer?.port;
       }
     } else {
-      _log.warning(
-        'TLS unavailable; starting plaintext bridge listener on '
-        'port $preferredPort.',
-      );
+      if (enableTls) {
+        _log.warning(
+          'TLS unavailable; starting plaintext bridge listener on '
+          'port $preferredPort.',
+        );
+      }
       _plainServer = await _bind(preferredPort);
       _plainPort = _plainServer?.port;
     }
@@ -383,6 +414,7 @@ class LocalBridgeDaemon {
     }
     _sessionSockets.clear();
     _screenSubscribers.clear();
+    _authFailures.clear();
     syncHost.reset();
     for (final approval in _pendingApprovals.values) {
       if (!approval.completer.isCompleted) {
@@ -414,8 +446,48 @@ class LocalBridgeDaemon {
     if (headerToken != null && _constantTimeEquals(headerToken, token)) {
       return true;
     }
+    // Legacy companions may still pass the token as `?token=`; kept for
+    // backward compatibility but new clients use the header so tokens
+    // never land in URLs or access logs.
     final queryToken = request.uri.queryParameters['token'];
     return queryToken != null && _constantTimeEquals(queryToken, token);
+  }
+
+  /// Per-address sliding-window lockout for failed pairing-token attempts.
+  /// Only active when [authToken] is configured.
+  bool _authRateLimited(HttpRequest request) {
+    final token = authToken;
+    if (token == null || token.isEmpty) return false;
+    final ip = request.connectionInfo?.address.address ?? '';
+    if (ip.isEmpty) return false;
+    final cutoff = DateTime.now().subtract(_authFailureWindow);
+    final failures = _authFailures[ip];
+    if (failures == null) return false;
+    failures.removeWhere((t) => t.isBefore(cutoff));
+    if (failures.isEmpty) {
+      _authFailures.remove(ip);
+      return false;
+    }
+    return failures.length >= _authMaxFailures;
+  }
+
+  void _recordAuthFailure(HttpRequest request) {
+    final token = authToken;
+    if (token == null || token.isEmpty) return;
+    final ip = request.connectionInfo?.address.address ?? '';
+    if (ip.isEmpty) return;
+    final failures = _authFailures.putIfAbsent(ip, () => <DateTime>[]);
+    final cutoff = DateTime.now().subtract(_authFailureWindow);
+    failures.removeWhere((t) => t.isBefore(cutoff));
+    failures.add(DateTime.now());
+    if (failures.length > _authMaxFailures * 2) {
+      failures.removeRange(0, failures.length - _authMaxFailures);
+    }
+  }
+
+  void _clearAuthFailures(HttpRequest request) {
+    final ip = request.connectionInfo?.address.address ?? '';
+    if (ip.isNotEmpty) _authFailures.remove(ip);
   }
 
   static bool _constantTimeEquals(String a, String b) {
@@ -437,18 +509,36 @@ class LocalBridgeDaemon {
         return;
       }
 
-      if (!publicPaths.contains(path) && !_isAuthorized(request)) {
-        _json(request, HttpStatus.unauthorized, {
-          'status': 'error',
-          'error': 'Pairing token required',
-        });
-        return;
+      if (!publicPaths.contains(path)) {
+        if (_authRateLimited(request)) {
+          _json(request, HttpStatus.tooManyRequests, {
+            'status': 'error',
+            'error': 'Too many failed authentication attempts',
+          });
+          return;
+        }
+        if (!_isAuthorized(request)) {
+          _recordAuthFailure(request);
+          _json(request, HttpStatus.unauthorized, {
+            'status': 'error',
+            'error': 'Pairing token required',
+          });
+          return;
+        }
+        _clearAuthFailures(request);
       }
 
       // WebSocket remote session (screen stream + input + commands)
       if (request.method == 'GET' &&
           path == '/ws/session' &&
           WebSocketTransformer.isUpgradeRequest(request)) {
+        if (_sessionSockets.length >= maxSessionSockets) {
+          _json(request, HttpStatus.serviceUnavailable, {
+            'status': 'error',
+            'error': 'Too many remote sessions',
+          });
+          return;
+        }
         await _handleSessionSocket(request);
         return;
       }
@@ -605,6 +695,13 @@ class LocalBridgeDaemon {
   // ── SSE event stream ──────────────────────────────────────────────────────
 
   Future<void> _handleEventStream(HttpRequest request) async {
+    if (_sseClients.length >= maxSseClients) {
+      _json(request, HttpStatus.serviceUnavailable, {
+        'status': 'error',
+        'error': 'Too many event stream subscribers',
+      });
+      return;
+    }
     final response = request.response;
     _applyCors(request, response);
     response.statusCode = HttpStatus.ok;
@@ -855,8 +952,9 @@ class LocalBridgeDaemon {
         }
         await _handleSessionMessage(socket, msg);
       }
-    } catch (_) {
+    } catch (e, st) {
       // Socket closed or errored
+      _log.fine('Session socket ended', e, st);
     } finally {
       _sessionSockets.remove(socket);
       _screenSubscribers.remove(socket);
@@ -878,6 +976,14 @@ class LocalBridgeDaemon {
         final fps = (msg['fps'] as num?)?.toInt();
         if (fps != null && fps > 0 && fps <= 15) {
           _sessionFps = fps;
+        }
+        if (!_screenSubscribers.contains(socket) &&
+            _screenSubscribers.length >= maxScreenSubscribers) {
+          socket.add(jsonEncode({
+            'type': 'error',
+            'error': 'Too many screen subscribers',
+          }));
+          break;
         }
         _screenSubscribers.add(socket);
         _ensureFramePump();
@@ -937,7 +1043,12 @@ class LocalBridgeDaemon {
         if (handler != null && action.isNotEmpty) {
           try {
             success = await handler(action, args);
-          } catch (_) {
+          } catch (e, st) {
+            _log.warning(
+              'Remote input handler failed for "$action"',
+              e,
+              st,
+            );
             success = false;
           }
         }
@@ -1015,7 +1126,8 @@ class LocalBridgeDaemon {
     List<Map<String, dynamic>> windows;
     try {
       windows = await windowsProvider();
-    } catch (_) {
+    } catch (e, st) {
+      _log.warning('Remote input privacy check failed', e, st);
       return 'Unable to verify desktop privacy state; remote input denied.';
     }
     final targetPid = (args['pid'] as num?)?.toInt();
@@ -1064,8 +1176,9 @@ class LocalBridgeDaemon {
         }
       }
       _stopFramePumpIfIdle();
-    } catch (_) {
+    } catch (e, st) {
       // Frame capture failures are non-fatal; the pump retries next tick.
+      _log.fine('Screen frame pump failed', e, st);
     } finally {
       _frameCaptureInFlight = false;
     }

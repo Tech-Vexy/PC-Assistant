@@ -79,8 +79,8 @@ class KeyVault {
   }
 
   /// Retrieves or creates the local bridge daemon's pairing token. Companion
-  /// devices must present this token (header `X-Zen-Auth-Token` or WS
-  /// `?token=`) to access protected bridge endpoints.
+  /// devices must present this token (header `X-Zen-Auth-Token`, including
+  /// on the WebSocket handshake) to access protected bridge endpoints.
   Future<String> getOrCreateDaemonPairingToken() async {
     var token = await _storage.read(key: _daemonPairingTokenKey);
     if (token == null || token.isEmpty) {

@@ -49,8 +49,10 @@ class PcRemoteSession {
   }
 
   /// Connects to `serverUrl`'s `/ws/session` endpoint (http→ws, https→wss).
-  /// When [authToken] is provided it is sent as the `?token=` query parameter
-  /// (the daemon also accepts the `X-Zen-Auth-Token` handshake header).
+  /// When [authToken] is provided it is sent as the `X-Zen-Auth-Token`
+  /// handshake header so the token never appears in URLs or access logs.
+  /// (The daemon still accepts a legacy `?token=` query parameter for
+  /// older companions.)
   ///
   /// [certFingerprint] is the daemon's advertised `tls_fingerprint` (SHA-256
   /// of the certificate DER); required for `wss://` endpoints serving a
@@ -71,9 +73,6 @@ class PcRemoteSession {
     final uri = base.replace(
       scheme: wsScheme,
       path: '/ws/session',
-      query: authToken != null && authToken.isNotEmpty
-          ? 'token=${Uri.encodeQueryComponent(authToken)}'
-          : null,
     );
     final channel = connectWebSocketPinned(
       uri,
