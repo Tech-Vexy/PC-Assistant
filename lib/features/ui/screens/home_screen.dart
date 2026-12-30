@@ -10,6 +10,7 @@ import '../../../core/agent/agent_thought_bus.dart';
 import '../../../core/agent/conversation_history.dart';
 import '../../../core/agent/context_expander.dart';
 import '../../../core/agent/dartantic_agent.dart';
+import '../../../core/agent/workflow_pattern_miner.dart';
 import '../../../core/agent/workspace_context.dart';
 import '../../../core/audio/audio_playback_service.dart';
 import '../../../core/audio/audio_recording_service.dart';
@@ -130,12 +131,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late final MemoryRecallEngine _memoryRecall;
   WorkspaceContext? _workspaceContext;
   ContextExpander? _contextExpander;
+  WorkflowPatternMiner? _workflowMiner;
+  DateTime _lastWorkflowMineAt = DateTime.fromMillisecondsSinceEpoch(0);
+  static const _workflowMineInterval = Duration(minutes: 10);
   int? _currentSessionId;
 
   @override
   void initState() {
     super.initState();
     _memoryRecall = MemoryRecallEngine(widget.database);
+    _workflowMiner = WorkflowPatternMiner(db: widget.database);
     _ensureSession();
     // Voice session owner — shared with VoiceScreen. The agent brain stays
     // here: finalized utterances are dispatched as queries, replies go back
@@ -1350,6 +1355,8 @@ Invoke your declared tools natively whenever device actions, memory operations, 
 
       // Background auto-extraction of long-term user memories from this turn
       unawaited(_triggerBackgroundMemoryExtraction(clean, response));
+      // Learn repeated tool sequences as reusable workflows (throttled).
+      unawaited(_maybeMineWorkflows());
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -1394,18 +1401,46 @@ Invoke your declared tools natively whenever device actions, memory operations, 
 
       for (final memory in extracted) {
         final embedding = MemoryVectorEngine.serializeEmbedding(
-          MemoryVectorEngine.generateEmbedding(memory),
+          MemoryVectorEngine.generateEmbedding(memory.text),
         );
         widget.database.saveMemory(
-          content: memory,
-          category: 'general',
+          content: memory.text,
+          category: memory.category,
           source: 'auto',
-          importance: 0.6,
+          origin: 'auto_extract',
+          importance: memory.importance,
           embedding: embedding,
         );
       }
     } catch (_) {
       // Background extraction errors should not crash the foreground turn
+    }
+  }
+
+  /// Throttled scan for repeated tool-call sequences worth auto-saving as
+  /// workflows. Runs at most once every [_workflowMineInterval] after a
+  /// completed turn; the miner itself is idempotent via
+  /// `mined_workflow_patterns`.
+  Future<void> _maybeMineWorkflows() async {
+    final miner = _workflowMiner;
+    if (miner == null || !widget.database.isInitialized) return;
+    final now = DateTime.now();
+    if (now.difference(_lastWorkflowMineAt) < _workflowMineInterval) return;
+    _lastWorkflowMineAt = now;
+    try {
+      final saved = await miner.mine();
+      if (!mounted) return;
+      for (final wf in saved) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+            'Auto-saved workflow "${wf.name}" — repeated ${wf.occurrences}×. '
+            'Find it under Workflows or ask me to run it.',
+          ),
+          duration: const Duration(seconds: 6),
+        ));
+      }
+    } catch (_) {
+      // Mining is best-effort; never surface errors to the chat turn.
     }
   }
 

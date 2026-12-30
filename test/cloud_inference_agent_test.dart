@@ -396,7 +396,7 @@ void main() {
         );
 
         expect(
-          facts,
+          facts.map((f) => f.text),
           contains('User runs NVIDIA NIM llama-3.3-70b'),
         );
       },

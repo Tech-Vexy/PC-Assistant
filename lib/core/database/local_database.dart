@@ -176,6 +176,15 @@ class LocalDatabase {
     ''');
 
     _db!.execute('''
+      CREATE TABLE IF NOT EXISTS mined_workflow_patterns (
+        signature TEXT PRIMARY KEY,
+        workflow_name TEXT NOT NULL,
+        occurrences INTEGER NOT NULL,
+        mined_at INTEGER NOT NULL
+      );
+    ''');
+
+    _db!.execute('''
       CREATE TABLE IF NOT EXISTS plans (
         plan_id TEXT PRIMARY KEY,
         goal TEXT NOT NULL,
@@ -910,6 +919,39 @@ class LocalDatabase {
       onLocalMutation?.call('workflow', 'delete', {'name': name});
     }
     return changes > 0;
+  }
+
+  // ── Mined Workflow Pattern Bookkeeping ─────────────────────────────────────
+
+  /// Returns true when [signature] was already mined (saved or rejected).
+  bool isWorkflowPatternMined(String signature) {
+    final result = _db!.select(
+      'SELECT 1 FROM mined_workflow_patterns WHERE signature = ? LIMIT 1',
+      [signature],
+    );
+    return result.isNotEmpty;
+  }
+
+  /// Records a mined pattern so it is never re-evaluated. [workflowName] is
+  /// the saved workflow's name, or empty when the pattern was rejected
+  /// (guard-blocked or already covered by an existing workflow).
+  void recordMinedWorkflowPattern({
+    required String signature,
+    required String workflowName,
+    required int occurrences,
+  }) {
+    final stmt = _db!.prepare('''
+      INSERT OR REPLACE INTO mined_workflow_patterns
+        (signature, workflow_name, occurrences, mined_at)
+      VALUES (?, ?, ?, ?)
+    ''');
+    stmt.execute([
+      signature,
+      workflowName,
+      occurrences,
+      DateTime.now().millisecondsSinceEpoch,
+    ]);
+    stmt.close();
   }
 
   // ── Hermes-Style Workflow Skill CRUD & Version Ledger ──────────────────────

@@ -77,6 +77,7 @@ It uses **NVIDIA NIM** (OpenAI-compatible `chat/completions`) as the default clo
 ### 6. Local Persistence & Scheduling
 - **LocalDatabase**: SQLite/SQLCipher storage for memories, plans, audit logs, workflows, scheduled workflows, agent runs, and missions.
 - **WorkflowSchedulerService**: evaluates due schedules, runs each workflow through the dispatcher, and updates the next run time and last status.
+- **WorkflowPatternMiner**: watches the agent trajectory journal and automatically saves tool sequences you repeat (3+ times) as reusable, versioned workflow skills — no manual `learn_skill` call needed.
 
 ### 7. UI
 - Adaptive Material 3 Expressive and Cupertino controls that follow the system light/dark theme.

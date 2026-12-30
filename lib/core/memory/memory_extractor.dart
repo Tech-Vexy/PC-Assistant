@@ -1,4 +1,7 @@
 import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
 import '../network/cloud_inference_agent.dart';
 import '../network/llm_client.dart';
 
@@ -79,10 +82,25 @@ STRICT RULES — NEVER REMEMBER:
 - Small talk, trivia, or general code syntax
 
 FORMAT (JSON only, no markdown fences, no extra text):
-{"memories": ["Third-person statement about the user, max 180 chars", ...]}
+{"memories": [{"text": "Third-person statement about the user, max 180 chars",
+               "category": "preference|location|workflow|project|general",
+               "importance": 0.4-0.9}, ...]}
 
 Return at most 2 facts. Return {"memories": []} if nothing qualifies.
 ''';
+
+/// A single distilled memory fact produced by [MemoryExtractor].
+class ExtractedMemory {
+  final String text;
+  final String category;
+  final double importance;
+
+  const ExtractedMemory({
+    required this.text,
+    this.category = 'general',
+    this.importance = 0.6,
+  });
+}
 
 /// Auto-extraction pipeline: after every completed assistant turn, calls the
 /// cloud LLM to distill durable facts about the user.
@@ -99,9 +117,9 @@ class MemoryExtractor {
 
   /// Distills memories from a completed user/assistant exchange.
   ///
-  /// Returns the list of distilled memory strings that were newly written.
+  /// Returns the list of distilled memory facts that were newly written.
   /// Returns empty list if extraction was skipped (trivial turn, no LLM, error).
-  Future<List<String>> extractMemories({
+  Future<List<ExtractedMemory>> extractMemories({
     required String userMessage,
     required String assistantReply,
   }) async {
@@ -134,13 +152,28 @@ class MemoryExtractor {
         );
       }
 
-      return _parseMemories(raw);
+      return parseExtractionPayload(raw);
     } catch (_) {
       return [];
     }
   }
 
-  List<String> _parseMemories(String raw) {
+  /// Categories the extractor may assign; anything else falls back to
+  /// 'general' at save time.
+  static const Set<String> validCategories = {
+    'preference',
+    'location',
+    'workflow',
+    'project',
+    'general',
+  };
+
+  /// Parses the extractor's JSON payload into [ExtractedMemory] records.
+  /// Accepts both the structured form (`{"text", "category", "importance"}`)
+  /// and the legacy plain-string form for robustness against models that
+  /// ignore the schema.
+  @visibleForTesting
+  static List<ExtractedMemory> parseExtractionPayload(String raw) {
     final start = raw.indexOf('{');
     final end = raw.lastIndexOf('}');
     if (start == -1 || end <= start) return [];
@@ -150,12 +183,33 @@ class MemoryExtractor {
           jsonDecode(raw.substring(start, end + 1)) as Map<String, dynamic>;
       final list = obj['memories'];
       if (list is! List) return [];
-      return list
-          .whereType<String>()
-          .map((m) => m.trim())
-          .where((m) => m.isNotEmpty)
-          .take(3)
-          .toList();
+
+      final out = <ExtractedMemory>[];
+      for (final item in list) {
+        if (out.length >= 3) break;
+        if (item is String) {
+          final text = item.trim();
+          if (text.isNotEmpty) out.add(ExtractedMemory(text: text));
+        } else if (item is Map) {
+          final map = Map<String, dynamic>.from(item);
+          final text = map['text']?.toString().trim() ??
+              map['memory']?.toString().trim() ??
+              '';
+          if (text.isEmpty) continue;
+          var category = map['category']?.toString().toLowerCase() ?? '';
+          if (!validCategories.contains(category)) category = 'general';
+          final importance =
+              ((map['importance'] as num?)?.toDouble() ?? 0.6)
+                  .clamp(0.3, 0.95)
+                  .toDouble();
+          out.add(ExtractedMemory(
+            text: text,
+            category: category,
+            importance: importance,
+          ));
+        }
+      }
+      return out;
     } catch (_) {
       return [];
     }
