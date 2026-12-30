@@ -917,6 +917,27 @@ class MainActivity : FlutterActivity() {
                         result.success(launchShareSheet(text, subject))
                     }
 
+                    "configureApprovalBackend" -> {
+                        ApprovalNotifier.configure(
+                            applicationContext,
+                            call.argument<String>("serverUrl"),
+                            call.argument<String>("authToken"),
+                            call.argument<String>("signingSecret"),
+                        )
+                        result.success(true)
+                    }
+
+                    "showApprovalNotifications" -> {
+                        val items = call.argument<List<*>>("items") ?: emptyList<Any?>()
+                        ApprovalNotifier.showAll(applicationContext, items)
+                        result.success(true)
+                    }
+
+                    "dismissApprovalNotifications" -> {
+                        ApprovalNotifier.dismissAll(applicationContext)
+                        result.success(true)
+                    }
+
                     else -> {
                         result.notImplemented()
                     }

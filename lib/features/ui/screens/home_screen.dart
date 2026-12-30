@@ -102,6 +102,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   StreamSubscription? _pcEventsSub;
   StreamSubscription? _pcRelaySub;
   StreamSubscription? _notifPostedSub;
+  StreamSubscription? _approvalResolvedSub;
+  bool _approvalNotifsPosted = false;
 
   late final CameraStreamingService _cameraStreaming;
   DeviceContextEngine? _deviceContextEngine;
@@ -165,6 +167,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       },
     );
     _voice.addListener(_onVoiceChanged);
+    widget.approvalCenter.addListener(_syncApprovalNotifications);
     WidgetsBinding.instance.addObserver(this);
     _cameraStreaming = CameraStreamingService(guard: widget.guard);
     _cameraStreamSub = _cameraStreaming.streamingStateStream.listen((active) {
@@ -271,6 +274,37 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _androidBridge != null) {
       _checkAndroidPermissions();
     }
+    _syncApprovalNotifications();
+  }
+
+  /// Mirrors pending approvals into heads-up shade notifications while
+  /// the app is backgrounded (Android). Foreground approvals are handled
+  /// by the root ApprovalGateHost popup instead.
+  Future<void> _syncApprovalNotifications() async {
+    final bridge = _androidBridge;
+    if (bridge == null) return;
+    try {
+      final state = WidgetsBinding.instance.lifecycleState;
+      final backgrounded = state == AppLifecycleState.paused ||
+          state == AppLifecycleState.inactive ||
+          state == AppLifecycleState.hidden;
+      final pending = widget.approvalCenter.pending;
+      if (backgrounded && pending.isNotEmpty) {
+        await bridge.showApprovalNotifications([
+          for (final item in pending)
+            {
+              'id': ApprovalCenter.idOf(item),
+              'tool': ApprovalCenter.toolNameOf(item),
+              'args_preview': item['args']?.toString(),
+              'sensitive': ApprovalCenter.requiresStepUp(item),
+            },
+        ]);
+        _approvalNotifsPosted = true;
+      } else if (_approvalNotifsPosted) {
+        await bridge.dismissApprovalNotifications();
+        _approvalNotifsPosted = false;
+      }
+    } catch (_) {}
   }
 
   Future<void> _checkAndroidPermissions() async {
@@ -310,11 +344,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         await widget.keyVault.getOrCreatePcBridgeSigningSecret();
     final daemonPairingToken =
         await widget.keyVault.getOrCreateDaemonPairingToken();
+    final pcAuthToken = await widget.keyVault.getPcBridgeAuthToken();
     _pcBridgeClient = PcBridgeClient(
       serverUrl: pcUrl,
       relayWebSocketUrl: relayUrl,
       signingSecret: signingSecret,
-      authToken: await widget.keyVault.getPcBridgeAuthToken(),
+      authToken: pcAuthToken,
       serverCertFingerprint:
           await widget.keyVault.getPcServerCertFingerprint(),
       guard: widget.guard,
@@ -398,6 +433,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         );
         notifSession.complete();
       });
+
+      // Background approval notifications: push bridge credentials so
+      // shade actions can resolve approvals without the Flutter engine,
+      // and mirror natively-resolved decisions back into the center.
+      await _androidBridge!.configureApprovalBackend(
+        serverUrl: pcUrl,
+        authToken: pcAuthToken,
+        signingSecret: signingSecret,
+      );
+      _approvalResolvedSub?.cancel();
+      _approvalResolvedSub =
+          _androidBridge!.approvalResolvedStream.listen((event) {
+        final id = event['id']?.toString();
+        if (id != null) widget.approvalCenter.remove(id);
+      });
+      // Catch up on any approvals that queued before the bridge existed.
+      _syncApprovalNotifications();
+
       _shieldAlertSub = _androidBridge!.shieldAlertStream.listen((pkg) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -1422,6 +1475,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.approvalCenter.removeListener(_syncApprovalNotifications);
     _activePackageSub?.cancel();
     _shieldAlertSub?.cancel();
     _trayActionSub?.cancel();
@@ -1429,6 +1483,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
     _pcEventsSub?.cancel();
     _pcRelaySub?.cancel();
     _notifPostedSub?.cancel();
+    _approvalResolvedSub?.cancel();
     _playbackEndTimer?.cancel();
     _cameraStreamSub?.cancel();
     _cameraStreaming.dispose();

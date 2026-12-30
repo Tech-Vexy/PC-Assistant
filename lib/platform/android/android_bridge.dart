@@ -24,6 +24,8 @@ class AndroidBridge {
   static final _audioRmsController = StreamController<double>.broadcast();
   static final _notificationPostedController =
       StreamController<Map<String, dynamic>>.broadcast();
+  static final _approvalResolvedController =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   static bool _handlerInitialized = false;
   TelephonyService? _telephonyService;
@@ -118,6 +120,11 @@ class AndroidBridge {
         if (args != null) {
           _notificationPostedController.add(Map<String, dynamic>.from(args));
         }
+      } else if (call.method == 'onApprovalResolved') {
+        final args = call.arguments as Map<dynamic, dynamic>?;
+        if (args != null) {
+          _approvalResolvedController.add(Map<String, dynamic>.from(args));
+        }
       }
     });
   }
@@ -164,6 +171,49 @@ class AndroidBridge {
   /// Stream of scrubbed incoming notifications from AssistantNotificationListenerService
   Stream<Map<String, dynamic>> get notificationPostedStream =>
       _notificationPostedController.stream;
+
+  /// Stream emitting when an approval was resolved from a shade
+  /// notification action ({id, approved}) while the app was backgrounded.
+  Stream<Map<String, dynamic>> get approvalResolvedStream =>
+      _approvalResolvedController.stream;
+
+  /// Pushes bridge backend credentials to the native approval notifier so
+  /// shade actions can resolve approvals without the Flutter engine.
+  /// Held in native memory only — never persisted.
+  Future<void> configureApprovalBackend({
+    required String serverUrl,
+    String? authToken,
+    String? signingSecret,
+  }) async {
+    if (!_isAndroid) return;
+    try {
+      await _invoke<bool>('configureApprovalBackend', {
+        'serverUrl': serverUrl,
+        'authToken': authToken,
+        'signingSecret': signingSecret,
+      });
+    } catch (_) {}
+  }
+
+  /// Reconciles heads-up approval notifications with [items]
+  /// ({id, tool, args_preview, sensitive}). Non-sensitive items get
+  /// inline Approve/Deny actions; sensitive items only offer "Review"
+  /// (the biometric step-up lives in the app).
+  Future<void> showApprovalNotifications(
+      List<Map<String, dynamic>> items) async {
+    if (!_isAndroid) return;
+    try {
+      await _invoke<bool>('showApprovalNotifications', {'items': items});
+    } catch (_) {}
+  }
+
+  /// Cancels all posted approval notifications.
+  Future<void> dismissApprovalNotifications() async {
+    if (!_isAndroid) return;
+    try {
+      await _invoke<bool>('dismissApprovalNotifications');
+    } catch (_) {}
+  }
 
   /// Retrieves list of installed launcher applications (appName, packageName)
   Future<List<Map<String, String>>> getInstalledApps() async {

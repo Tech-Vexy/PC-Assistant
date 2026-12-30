@@ -39,6 +39,10 @@ class AssistantForegroundService : Service() {
         const val ACTION_UPDATE_STATUS = "ACTION_UPDATE_STATUS"
         const val ACTION_SHOW_FLOATING_BUTTON = "ACTION_SHOW_FLOATING_BUTTON"
         const val ACTION_HIDE_FLOATING_BUTTON = "ACTION_HIDE_FLOATING_BUTTON"
+        const val ACTION_APPROVAL_DECISION = "ACTION_APPROVAL_DECISION"
+
+        const val EXTRA_APPROVAL_ID = "approval_id"
+        const val EXTRA_APPROVAL_DECISION = "approval_decision"
 
         const val EXTRA_IS_ACTIVE = "EXTRA_IS_ACTIVE"
         const val EXTRA_STATUS_TEXT = "EXTRA_STATUS_TEXT"
@@ -295,6 +299,9 @@ class AssistantForegroundService : Service() {
             }
             ACTION_HIDE_FLOATING_BUTTON -> {
                 floatingButton?.hide()
+            }
+            ACTION_APPROVAL_DECISION -> {
+                intent?.let { ApprovalNotifier.handleDecision(this, it) }
             }
             else -> {
                 startForegroundService()
