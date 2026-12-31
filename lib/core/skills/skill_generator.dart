@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import '../network/cloud_inference_agent.dart';
 import '../network/llm_client.dart';
 
@@ -21,24 +22,25 @@ class SkillDefinition {
   });
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'description': description,
-        'parameters': parameters,
-        'steps': steps,
-        'generated_by': generatedBy,
-        'created_at': createdAt.millisecondsSinceEpoch,
-      };
+    'name': name,
+    'description': description,
+    'parameters': parameters,
+    'steps': steps,
+    'generated_by': generatedBy,
+    'created_at': createdAt.millisecondsSinceEpoch,
+  };
 
   factory SkillDefinition.fromJson(Map<String, dynamic> json) {
     return SkillDefinition(
       name: json['name'] as String,
       description: json['description'] as String? ?? '',
       parameters: (json['parameters'] as List<dynamic>? ?? []).cast<String>(),
-      steps:
-          (json['steps'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>(),
+      steps: (json['steps'] as List<dynamic>? ?? [])
+          .cast<Map<String, dynamic>>(),
       generatedBy: json['generated_by'] as String? ?? 'ai',
       createdAt: DateTime.fromMillisecondsSinceEpoch(
-          json['created_at'] as int? ?? DateTime.now().millisecondsSinceEpoch),
+        json['created_at'] as int? ?? DateTime.now().millisecondsSinceEpoch,
+      ),
     );
   }
 }
@@ -115,10 +117,7 @@ class DynamicSkillGenerator {
   final CloudInferenceAgent? dartanticAgent;
   final LlmClient? llmClient;
 
-  const DynamicSkillGenerator({
-    this.dartanticAgent,
-    this.llmClient,
-  });
+  const DynamicSkillGenerator({this.dartanticAgent, this.llmClient});
 
   bool get _hasLlm => dartanticAgent != null || llmClient != null;
 
@@ -165,7 +164,8 @@ class DynamicSkillGenerator {
         .map((h) => '- ${h['tool']}: ${jsonEncode(h['args'])}')
         .join('\n');
 
-    final prompt = '''
+    final prompt =
+        '''
 Skill name hint: "$skillName"
 Observed tool call sequence:
 $toolCallLog
@@ -205,10 +205,7 @@ Synthesize these into a reusable workflow skill.
         }
         return MapEntry(k, v);
       });
-      return {
-        ...step,
-        'args': resolved,
-      };
+      return {...step, 'args': resolved};
     }).toList();
   }
 
@@ -245,8 +242,10 @@ Synthesize these into a reusable workflow skill.
     throw StateError('No AI client configured for skill synthesis');
   }
 
-  SkillDefinition? _parseSkillDefinition(String raw,
-      {required String generatedBy}) {
+  SkillDefinition? _parseSkillDefinition(
+    String raw, {
+    required String generatedBy,
+  }) {
     final start = raw.indexOf('{');
     final end = raw.lastIndexOf('}');
     if (start == -1 || end <= start) return null;
@@ -254,8 +253,8 @@ Synthesize these into a reusable workflow skill.
     try {
       final obj =
           jsonDecode(raw.substring(start, end + 1)) as Map<String, dynamic>;
-      final steps =
-          (obj['steps'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+      final steps = (obj['steps'] as List<dynamic>? ?? [])
+          .cast<Map<String, dynamic>>();
       if (steps.isEmpty) return null;
 
       return SkillDefinition(

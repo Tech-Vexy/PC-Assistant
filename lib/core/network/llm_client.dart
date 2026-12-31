@@ -14,11 +14,7 @@ class LlmStreamChunk {
   final String? thoughtDelta;
   final Map<String, dynamic>? functionCall;
 
-  const LlmStreamChunk({
-    this.textDelta,
-    this.thoughtDelta,
-    this.functionCall,
-  });
+  const LlmStreamChunk({this.textDelta, this.thoughtDelta, this.functionCall});
 }
 
 /// OpenAI-compatible chat-completions client used as the default cloud
@@ -75,18 +71,18 @@ class LlmClient {
   /// Fast-tier model when configured, otherwise the primary [model].
   String get effectiveFastModel =>
       (fastModel != null && fastModel!.trim().isNotEmpty)
-          ? fastModel!.trim()
-          : model;
+      ? fastModel!.trim()
+      : model;
 
   /// A Dartantic [OpenAIProvider] bound to this client's endpoint, for use
   /// with `Agent.forProvider` inside [CloudInferenceAgent].
   Provider get dartanticProvider => _dartanticProvider ??= OpenAIProvider(
-        apiKey: apiKey,
-        name: providerId,
-        displayName: displayName,
-        baseUrl: Uri.parse(baseUrl),
-        defaultModelNames: {ModelKind.chat: model},
-      );
+    apiKey: apiKey,
+    name: providerId,
+    displayName: displayName,
+    baseUrl: Uri.parse(baseUrl),
+    defaultModelNames: {ModelKind.chat: model},
+  );
 
   Uri get _chatCompletionsUri =>
       Uri.parse('${baseUrl.replaceAll(RegExp(r'/+$'), '')}/chat/completions');
@@ -123,11 +119,11 @@ class LlmClient {
   }
 
   Map<String, String> get _headers => {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'Authorization': 'Bearer $apiKey',
-        ...extraHeaders,
-      };
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+    'Authorization': 'Bearer $apiKey',
+    ...extraHeaders,
+  };
 
   /// Builds the OpenAI `messages` array, including an inline base64 image
   /// part when [imageBytes] is provided.
@@ -159,7 +155,8 @@ class LlmClient {
   /// Translates Gemini-style function declarations
   /// (`{name, description, parameters}`) into OpenAI `tools` entries.
   List<Map<String, dynamic>>? _buildTools(
-      List<Map<String, dynamic>>? toolDeclarations) {
+    List<Map<String, dynamic>>? toolDeclarations,
+  ) {
     if (toolDeclarations == null || toolDeclarations.isEmpty) return null;
     final tools = <Map<String, dynamic>>[];
     for (final decl in toolDeclarations) {
@@ -191,7 +188,8 @@ class LlmClient {
     bool stream = false,
   }) {
     final tools = _buildTools(toolDeclarations);
-    final wantsJson = responseMimeType != null &&
+    final wantsJson =
+        responseMimeType != null &&
         responseMimeType.contains('json') &&
         tools == null;
     return {
@@ -204,10 +202,7 @@ class LlmClient {
       ),
       'temperature': temperature,
       'stream': stream,
-      if (tools != null) ...{
-        'tools': tools,
-        'tool_choice': 'auto',
-      },
+      if (tools != null) ...{'tools': tools, 'tool_choice': 'auto'},
       if (wantsJson) 'response_format': {'type': 'json_object'},
     };
   }
@@ -236,16 +231,18 @@ class LlmClient {
               .post(
                 _chatCompletionsUri,
                 headers: _headers,
-                body: jsonEncode(_buildRequestBody(
-                  prompt: prompt,
-                  systemInstruction: systemInstruction,
-                  toolDeclarations: toolDeclarations,
-                  temperature: temperature,
-                  modelId: candidate,
-                  responseMimeType: responseMimeType,
-                  imageBytes: imageBytes,
-                  imageMimeType: imageMimeType,
-                )),
+                body: jsonEncode(
+                  _buildRequestBody(
+                    prompt: prompt,
+                    systemInstruction: systemInstruction,
+                    toolDeclarations: toolDeclarations,
+                    temperature: temperature,
+                    modelId: candidate,
+                    responseMimeType: responseMimeType,
+                    imageBytes: imageBytes,
+                    imageMimeType: imageMimeType,
+                  ),
+                ),
               )
               .timeout(const Duration(seconds: 90));
 
@@ -344,21 +341,24 @@ class LlmClient {
             'Authorization': 'Bearer $apiKey',
             ...extraHeaders,
           })
-          ..body = jsonEncode(_buildRequestBody(
-            prompt: prompt,
-            systemInstruction: systemInstruction,
-            toolDeclarations: toolDeclarations,
-            temperature: temperature,
-            modelId: candidate,
-            responseMimeType: responseMimeType,
-            imageBytes: imageBytes,
-            imageMimeType: imageMimeType,
-            stream: true,
-          ));
+          ..body = jsonEncode(
+            _buildRequestBody(
+              prompt: prompt,
+              systemInstruction: systemInstruction,
+              toolDeclarations: toolDeclarations,
+              temperature: temperature,
+              modelId: candidate,
+              responseMimeType: responseMimeType,
+              imageBytes: imageBytes,
+              imageMimeType: imageMimeType,
+              stream: true,
+            ),
+          );
 
         try {
-          final res =
-              await client.send(request).timeout(const Duration(seconds: 90));
+          final res = await client
+              .send(request)
+              .timeout(const Duration(seconds: 90));
           if (res.statusCode >= 200 && res.statusCode < 300) {
             streamed = res;
             break;
@@ -485,9 +485,7 @@ class LlmClient {
     final client = httpClient ?? _httpClient ?? http.Client();
     final stopwatch = Stopwatch()..start();
     try {
-      final uri = Uri.parse(
-        '${baseUrl.replaceAll(RegExp(r'/+$'), '')}/models',
-      );
+      final uri = Uri.parse('${baseUrl.replaceAll(RegExp(r'/+$'), '')}/models');
       final response = await client
           .get(uri, headers: _headers)
           .timeout(const Duration(seconds: 15));

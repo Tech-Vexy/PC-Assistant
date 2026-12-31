@@ -21,13 +21,15 @@ void main() {
   });
 
   Future<Mesh> startMesh(String? keyPath, {KeyPair? key}) async {
-    final mesh = Mesh(MeshOptions(
-      keyPath: keyPath,
-      key: key,
-      advertise: false,
-      port: 0,
-      handler: (_) async => const <String, dynamic>{'ok': true},
-    ));
+    final mesh = Mesh(
+      MeshOptions(
+        keyPath: keyPath,
+        key: key,
+        advertise: false,
+        port: 0,
+        handler: (_) async => const <String, dynamic>{'ok': true},
+      ),
+    );
     await mesh.start();
     addTearDown(mesh.close);
     return mesh;
@@ -74,12 +76,14 @@ void main() {
   });
 
   test('missing keyPath file surfaces an error from start()', () async {
-    final mesh = Mesh(MeshOptions(
-      keyPath: '${tmp.path}/does-not-exist.bin',
-      advertise: false,
-      port: 0,
-      handler: (_) async => const <String, dynamic>{},
-    ));
+    final mesh = Mesh(
+      MeshOptions(
+        keyPath: '${tmp.path}/does-not-exist.bin',
+        advertise: false,
+        port: 0,
+        handler: (_) async => const <String, dynamic>{},
+      ),
+    );
     await expectLater(mesh.start(), throwsA(isA<FileSystemException>()));
   });
 }

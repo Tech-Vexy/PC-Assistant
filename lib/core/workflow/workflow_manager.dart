@@ -14,9 +14,10 @@ class HermesSkillDocument {
   String get name => frontmatter['name']?.toString() ?? 'unnamed_workflow';
   String get description => frontmatter['description']?.toString() ?? '';
   String get version => frontmatter['version']?.toString() ?? '1.0.0';
-  List<String> get platforms => (frontmatter['platforms'] as List<dynamic>? ??
-          ['android', 'linux', 'windows', 'macos'])
-      .cast<String>();
+  List<String> get platforms =>
+      (frontmatter['platforms'] as List<dynamic>? ??
+              ['android', 'linux', 'windows', 'macos'])
+          .cast<String>();
   Map<String, dynamic> get parameters =>
       (frontmatter['parameters'] as Map<String, dynamic>? ?? {});
   List<String> get tags =>
@@ -54,18 +55,12 @@ class HermesSkillDocument {
   static HermesSkillDocument parse(String text) {
     final trimmed = text.trim();
     if (!trimmed.startsWith('---')) {
-      return HermesSkillDocument(
-        frontmatter: {},
-        markdownBody: text,
-      );
+      return HermesSkillDocument(frontmatter: {}, markdownBody: text);
     }
 
     final secondFence = trimmed.indexOf('---', 3);
     if (secondFence == -1) {
-      return HermesSkillDocument(
-        frontmatter: {},
-        markdownBody: text,
-      );
+      return HermesSkillDocument(frontmatter: {}, markdownBody: text);
     }
 
     final yamlBlock = trimmed.substring(3, secondFence).trim();
@@ -94,10 +89,7 @@ class HermesSkillDocument {
       }
     }
 
-    return HermesSkillDocument(
-      frontmatter: frontmatter,
-      markdownBody: body,
-    );
+    return HermesSkillDocument(frontmatter: frontmatter, markdownBody: body);
   }
 }
 

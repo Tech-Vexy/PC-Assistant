@@ -46,7 +46,8 @@ class NetMeshNode {
   final Future<Map<String, dynamic>> Function(
     String skill,
     Map<String, dynamic> args,
-  ) _executor;
+  )
+  _executor;
   final String _displayName;
   final List<String>? _capabilities;
   final List<String>? _protocols;
@@ -109,20 +110,22 @@ class NetMeshNode {
       }
     }
 
-    final mesh = Mesh(MeshOptions(
-      name: _displayName,
-      capabilities: _capabilities ?? const <String>['*'],
-      protocols: _protocols,
-      key: kp,
-      host: host,
-      port: port,
-      advertise: advertise,
-      mdnsPort: mdnsPort,
-      expectedPeer: expectedPeer,
-      gate: gate,
-      authorize: authorize,
-      handler: _handleRequest,
-    ));
+    final mesh = Mesh(
+      MeshOptions(
+        name: _displayName,
+        capabilities: _capabilities ?? const <String>['*'],
+        protocols: _protocols,
+        key: kp,
+        host: host,
+        port: port,
+        advertise: advertise,
+        mdnsPort: mdnsPort,
+        expectedPeer: expectedPeer,
+        gate: gate,
+        authorize: authorize,
+        handler: _handleRequest,
+      ),
+    );
     await mesh.start();
 
     _mesh = mesh;

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+
 import '../database/local_database.dart';
 import '../../features/tools/tool_dispatcher.dart';
 
@@ -48,11 +49,13 @@ class WorkflowSchedulerService {
     final workflow = _database.getWorkflow(workflowName);
     if (workflow == null) {
       throw ArgumentError(
-          'Workflow "$workflowName" does not exist in database.');
+        'Workflow "$workflowName" does not exist in database.',
+      );
     }
 
     final id =
-        customId ?? 'sched_${workflowName}_${DateTime.now().microsecondsSinceEpoch}';
+        customId ??
+        'sched_${workflowName}_${DateTime.now().microsecondsSinceEpoch}';
     final now = DateTime.now().millisecondsSinceEpoch;
     final delay = (firstRunDelaySeconds ?? intervalSeconds) * 1000;
     final nextRunAt = now + delay;
@@ -94,47 +97,47 @@ class WorkflowSchedulerService {
         final intervalSec = (sched['interval_seconds'] as num?)?.toInt() ?? 60;
 
         if (isActive && nextRunAt <= now) {
-        // Execute workflow via dispatcher
-        String status = 'success';
-        Map<String, dynamic> execResult = {};
-        try {
-          execResult = await _dispatcher.dispatch(
-            toolName: 'run_workflow',
-            args: {'name': workflowName},
-          );
-          final execStatus = execResult['status']?.toString();
-          if (execResult.containsKey('error') ||
-              execResult['success'] == false ||
-              execStatus == 'error' ||
-              execStatus == 'halted' ||
-              execStatus == 'denied' ||
-              execStatus == 'device_locked') {
-            status = 'failed';
+          // Execute workflow via dispatcher
+          String status = 'success';
+          Map<String, dynamic> execResult = {};
+          try {
+            execResult = await _dispatcher.dispatch(
+              toolName: 'run_workflow',
+              args: {'name': workflowName},
+            );
+            final execStatus = execResult['status']?.toString();
+            if (execResult.containsKey('error') ||
+                execResult['success'] == false ||
+                execStatus == 'error' ||
+                execStatus == 'halted' ||
+                execStatus == 'denied' ||
+                execStatus == 'device_locked') {
+              status = 'failed';
+            }
+          } catch (e) {
+            status = 'error';
+            execResult = {'status': 'error', 'error': e.toString()};
           }
-        } catch (e) {
-          status = 'error';
-          execResult = {'status': 'error', 'error': e.toString()};
-        }
 
-        final nextRun = now + (intervalSec * 1000);
-        _database.updateScheduledWorkflowRun(
-          id: id,
-          lastRunAt: now,
-          nextRunAt: nextRun,
-          lastStatus: status,
-        );
+          final nextRun = now + (intervalSec * 1000);
+          _database.updateScheduledWorkflowRun(
+            id: id,
+            lastRunAt: now,
+            nextRunAt: nextRun,
+            lastStatus: status,
+          );
 
-        final event = {
-          'id': id,
-          'workflow': workflowName,
-          'status': status,
-          'result': execResult,
-          'executed_at': now,
-          'next_run_at': nextRun,
-        };
+          final event = {
+            'id': id,
+            'workflow': workflowName,
+            'status': status,
+            'result': execResult,
+            'executed_at': now,
+            'next_run_at': nextRun,
+          };
 
-        _executionController.add(event);
-        results.add(event);
+          _executionController.add(event);
+          results.add(event);
         }
       }
 
@@ -169,7 +172,8 @@ class WorkflowSchedulerService {
       );
 
       final execStatus = execResult['status']?.toString();
-      final status = (execResult.containsKey('error') ||
+      final status =
+          (execResult.containsKey('error') ||
               execResult['success'] == false ||
               execStatus == 'error' ||
               execStatus == 'halted' ||

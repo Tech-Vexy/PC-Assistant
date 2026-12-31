@@ -112,8 +112,10 @@ class VoiceActivityDetector {
   }
 
   /// Process an incoming PCM16 audio frame
-  VadProcessResult process(Uint8List frameBuffer,
-      {bool isAssistantSpeaking = false}) {
+  VadProcessResult process(
+    Uint8List frameBuffer, {
+    bool isAssistantSpeaking = false,
+  }) {
     final rms = calculateRms(frameBuffer);
     final zcr = calculateZcr(frameBuffer);
 

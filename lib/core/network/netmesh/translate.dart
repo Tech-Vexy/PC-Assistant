@@ -94,8 +94,7 @@ Map<String, dynamic> openAIToAnthropicMessage(Map<String, dynamic> inp) =>
 
 /// Anthropic message → OpenAI chat messages (one or more: a
 /// `tool_result` block becomes its own `tool` role message).
-List<Map<String, dynamic>> anthropicToOpenAIMessage(
-    Map<String, dynamic> inp) {
+List<Map<String, dynamic>> anthropicToOpenAIMessage(Map<String, dynamic> inp) {
   final role = inp['role'] as String? ?? '';
   if (role != 'user' && role != 'assistant') {
     throw ConvertError('anthropic', 'openai', 'unknown role $role');
@@ -123,7 +122,10 @@ List<Map<String, dynamic>> anthropicToOpenAIMessage(
           // every SDK sends the same argument string. The shared
           // translation vectors pin this.
           'arguments': canonicalArguments(
-              b['input'] is Map ? Map<String, dynamic>.from(b['input'] as Map) : b['input']),
+            b['input'] is Map
+                ? Map<String, dynamic>.from(b['input'] as Map)
+                : b['input'],
+          ),
         },
       });
     } else if (type == 'tool_result') {

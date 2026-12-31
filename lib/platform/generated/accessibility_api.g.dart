@@ -8,27 +8,18 @@ import 'dart:typed_data' show Float64List, Int32List, Int64List, Uint8List;
 import 'package:flutter/services.dart';
 
 class TapRequest {
-  TapRequest({
-    required this.x,
-    required this.y,
-  });
+  TapRequest({required this.x, required this.y});
 
   double x;
   double y;
 
   Object encode() {
-    return <Object?>[
-      x,
-      y,
-    ];
+    return <Object?>[x, y];
   }
 
   static TapRequest decode(Object result) {
     result as List<Object?>;
-    return TapRequest(
-      x: result[0]! as double,
-      y: result[1]! as double,
-    );
+    return TapRequest(x: result[0]! as double, y: result[1]! as double);
   }
 }
 
@@ -48,13 +39,7 @@ class SwipeRequest {
   int durationMs;
 
   Object encode() {
-    return <Object?>[
-      startX,
-      startY,
-      endX,
-      endY,
-      durationMs,
-    ];
+    return <Object?>[startX, startY, endX, endY, durationMs];
   }
 
   static SwipeRequest decode(Object result) {
@@ -85,13 +70,7 @@ class SomCaptureResultDto {
   String? error;
 
   Object encode() {
-    return <Object?>[
-      status,
-      redacted,
-      screenshotJpeg,
-      somMarks,
-      error,
-    ];
+    return <Object?>[status, redacted, screenshotJpeg, somMarks, error];
   }
 
   static SomCaptureResultDto decode(Object result) {
@@ -118,11 +97,7 @@ class UiSettledResultDto {
   String? uiTreeHash;
 
   Object encode() {
-    return <Object?>[
-      settled,
-      waitedMs,
-      uiTreeHash,
-    ];
+    return <Object?>[settled, waitedMs, uiTreeHash];
   }
 
   static UiSettledResultDto decode(Object result) {
@@ -220,11 +195,13 @@ class _PigeonCodec extends StandardMessageCodec {
 }
 
 class AccessibilityHostApi {
-  AccessibilityHostApi(
-      {BinaryMessenger? binaryMessenger, String messageChannelSuffix = ''})
-      : pigeonVar_binaryMessenger = binaryMessenger,
-        pigeonVar_messageChannelSuffix =
-            messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+  AccessibilityHostApi({
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
   final BinaryMessenger? pigeonVar_binaryMessenger;
   final String pigeonVar_messageChannelSuffix;
 
@@ -235,10 +212,10 @@ class AccessibilityHostApi {
         'dev.flutter.pigeon.device_assistant.AccessibilityHostApi.isAccessibilityEnabled$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(null) as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -264,10 +241,10 @@ class AccessibilityHostApi {
         'dev.flutter.pigeon.device_assistant.AccessibilityHostApi.openAccessibilitySettings$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(null) as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -293,10 +270,10 @@ class AccessibilityHostApi {
         'dev.flutter.pigeon.device_assistant.AccessibilityHostApi.clickByText$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(<Object?>[text, viewId]) as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -322,10 +299,10 @@ class AccessibilityHostApi {
         'dev.flutter.pigeon.device_assistant.AccessibilityHostApi.updateProtectedPackages$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(<Object?>[packages]) as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -344,10 +321,10 @@ class AccessibilityHostApi {
         'dev.flutter.pigeon.device_assistant.AccessibilityHostApi.injectTap$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(<Object?>[request]) as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -373,10 +350,10 @@ class AccessibilityHostApi {
         'dev.flutter.pigeon.device_assistant.AccessibilityHostApi.injectSwipe$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(<Object?>[request]) as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -402,10 +379,10 @@ class AccessibilityHostApi {
         'dev.flutter.pigeon.device_assistant.AccessibilityHostApi.performNavigation$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(<Object?>[action]) as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -431,10 +408,10 @@ class AccessibilityHostApi {
         'dev.flutter.pigeon.device_assistant.AccessibilityHostApi.getActivePackageName$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(null) as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -455,10 +432,10 @@ class AccessibilityHostApi {
         'dev.flutter.pigeon.device_assistant.AccessibilityHostApi.takeScreenCapture$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(null) as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -475,17 +452,19 @@ class AccessibilityHostApi {
   }
 
   Future<SomCaptureResultDto> captureScreenWithSom(
-      bool annotateAllInteractive) async {
+    bool annotateAllInteractive,
+  ) async {
     final String pigeonVar_channelName =
         'dev.flutter.pigeon.device_assistant.AccessibilityHostApi.captureScreenWithSom$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final List<Object?>? pigeonVar_replyList = await pigeonVar_channel
-        .send(<Object?>[annotateAllInteractive]) as List<Object?>?;
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final List<Object?>? pigeonVar_replyList = await pigeonVar_channel.send(
+      <Object?>[annotateAllInteractive],
+    ) as List<Object?>?;
     if (pigeonVar_replyList == null) {
       throw _createConnectionError(pigeonVar_channelName);
     } else if (pigeonVar_replyList.length > 1) {
@@ -505,17 +484,20 @@ class AccessibilityHostApi {
   }
 
   Future<UiSettledResultDto> waitForUiSettled(
-      int quietWindowMs, int maxWaitMs) async {
+    int quietWindowMs,
+    int maxWaitMs,
+  ) async {
     final String pigeonVar_channelName =
         'dev.flutter.pigeon.device_assistant.AccessibilityHostApi.waitForUiSettled$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final List<Object?>? pigeonVar_replyList = await pigeonVar_channel
-        .send(<Object?>[quietWindowMs, maxWaitMs]) as List<Object?>?;
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final List<Object?>? pigeonVar_replyList = await pigeonVar_channel.send(
+      <Object?>[quietWindowMs, maxWaitMs],
+    ) as List<Object?>?;
     if (pigeonVar_replyList == null) {
       throw _createConnectionError(pigeonVar_channelName);
     } else if (pigeonVar_replyList.length > 1) {
@@ -539,10 +521,10 @@ class AccessibilityHostApi {
         'dev.flutter.pigeon.device_assistant.AccessibilityHostApi.getSystemInterruptState$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(null) as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -568,10 +550,10 @@ class AccessibilityHostApi {
         'dev.flutter.pigeon.device_assistant.AccessibilityHostApi.resolvePermissionModal$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(<Object?>[allow]) as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -597,10 +579,10 @@ class AccessibilityHostApi {
         'dev.flutter.pigeon.device_assistant.AccessibilityHostApi.inputText$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(<Object?>[text, viewId]) as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -626,10 +608,10 @@ class AccessibilityHostApi {
         'dev.flutter.pigeon.device_assistant.AccessibilityHostApi.scroll$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(<Object?>[forward]) as List<Object?>?;
     if (pigeonVar_replyList == null) {

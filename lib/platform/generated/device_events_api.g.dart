@@ -17,10 +17,7 @@ class PackageChangedEventDto {
   bool isProtected;
 
   Object encode() {
-    return <Object?>[
-      packageName,
-      isProtected,
-    ];
+    return <Object?>[packageName, isProtected];
   }
 
   static PackageChangedEventDto decode(Object result) {
@@ -33,19 +30,13 @@ class PackageChangedEventDto {
 }
 
 class HotwordEventDto {
-  HotwordEventDto({
-    required this.hotword,
-    this.command,
-  });
+  HotwordEventDto({required this.hotword, this.command});
 
   String hotword;
   String? command;
 
   Object encode() {
-    return <Object?>[
-      hotword,
-      command,
-    ];
+    return <Object?>[hotword, command];
   }
 
   static HotwordEventDto decode(Object result) {
@@ -171,25 +162,30 @@ abstract class DeviceEventsFlutterApi {
     BinaryMessenger? binaryMessenger,
     String messageChannelSuffix = '',
   }) {
-    messageChannelSuffix =
-        messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+    messageChannelSuffix = messageChannelSuffix.isNotEmpty
+        ? '.$messageChannelSuffix'
+        : '';
 
     {
-      final BasicMessageChannel<Object?> pigeonVar_channel =
-          BasicMessageChannel<Object?>(
+      final BasicMessageChannel<Object?>
+      pigeonVar_channel = BasicMessageChannel<Object?>(
         'dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onActivePackageChanged$messageChannelSuffix',
         pigeonChannelCodec,
         binaryMessenger: binaryMessenger,
       );
       if (api != null) {
         pigeonVar_channel.setMessageHandler((Object? message) async {
-          assert(message != null,
-              'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onActivePackageChanged was null.');
+          assert(
+            message != null,
+            'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onActivePackageChanged was null.',
+          );
           final List<Object?> args = (message as List<Object?>?)!;
           final PackageChangedEventDto? arg_event =
               (args[0] as PackageChangedEventDto?);
-          assert(arg_event != null,
-              'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onActivePackageChanged was null, expected non-null PackageChangedEventDto.');
+          assert(
+            arg_event != null,
+            'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onActivePackageChanged was null, expected non-null PackageChangedEventDto.',
+          );
           api.onActivePackageChanged(arg_event!);
           return;
         });
@@ -199,20 +195,24 @@ abstract class DeviceEventsFlutterApi {
     }
 
     {
-      final BasicMessageChannel<Object?> pigeonVar_channel =
-          BasicMessageChannel<Object?>(
+      final BasicMessageChannel<Object?>
+      pigeonVar_channel = BasicMessageChannel<Object?>(
         'dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onHotwordDetected$messageChannelSuffix',
         pigeonChannelCodec,
         binaryMessenger: binaryMessenger,
       );
       if (api != null) {
         pigeonVar_channel.setMessageHandler((Object? message) async {
-          assert(message != null,
-              'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onHotwordDetected was null.');
+          assert(
+            message != null,
+            'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onHotwordDetected was null.',
+          );
           final List<Object?> args = (message as List<Object?>?)!;
           final HotwordEventDto? arg_event = (args[0] as HotwordEventDto?);
-          assert(arg_event != null,
-              'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onHotwordDetected was null, expected non-null HotwordEventDto.');
+          assert(
+            arg_event != null,
+            'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onHotwordDetected was null, expected non-null HotwordEventDto.',
+          );
           api.onHotwordDetected(arg_event!);
           return;
         });
@@ -222,20 +222,24 @@ abstract class DeviceEventsFlutterApi {
     }
 
     {
-      final BasicMessageChannel<Object?> pigeonVar_channel =
-          BasicMessageChannel<Object?>(
+      final BasicMessageChannel<Object?>
+      pigeonVar_channel = BasicMessageChannel<Object?>(
         'dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onAudioRmsChanged$messageChannelSuffix',
         pigeonChannelCodec,
         binaryMessenger: binaryMessenger,
       );
       if (api != null) {
         pigeonVar_channel.setMessageHandler((Object? message) async {
-          assert(message != null,
-              'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onAudioRmsChanged was null.');
+          assert(
+            message != null,
+            'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onAudioRmsChanged was null.',
+          );
           final List<Object?> args = (message as List<Object?>?)!;
           final double? arg_rms = (args[0] as double?);
-          assert(arg_rms != null,
-              'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onAudioRmsChanged was null, expected non-null double.');
+          assert(
+            arg_rms != null,
+            'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onAudioRmsChanged was null, expected non-null double.',
+          );
           api.onAudioRmsChanged(arg_rms!);
           return;
         });
@@ -245,20 +249,24 @@ abstract class DeviceEventsFlutterApi {
     }
 
     {
-      final BasicMessageChannel<Object?> pigeonVar_channel =
-          BasicMessageChannel<Object?>(
+      final BasicMessageChannel<Object?>
+      pigeonVar_channel = BasicMessageChannel<Object?>(
         'dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onPartialTranscript$messageChannelSuffix',
         pigeonChannelCodec,
         binaryMessenger: binaryMessenger,
       );
       if (api != null) {
         pigeonVar_channel.setMessageHandler((Object? message) async {
-          assert(message != null,
-              'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onPartialTranscript was null.');
+          assert(
+            message != null,
+            'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onPartialTranscript was null.',
+          );
           final List<Object?> args = (message as List<Object?>?)!;
           final String? arg_text = (args[0] as String?);
-          assert(arg_text != null,
-              'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onPartialTranscript was null, expected non-null String.');
+          assert(
+            arg_text != null,
+            'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onPartialTranscript was null, expected non-null String.',
+          );
           api.onPartialTranscript(arg_text!);
           return;
         });
@@ -268,20 +276,24 @@ abstract class DeviceEventsFlutterApi {
     }
 
     {
-      final BasicMessageChannel<Object?> pigeonVar_channel =
-          BasicMessageChannel<Object?>(
+      final BasicMessageChannel<Object?>
+      pigeonVar_channel = BasicMessageChannel<Object?>(
         'dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onTtsStateChanged$messageChannelSuffix',
         pigeonChannelCodec,
         binaryMessenger: binaryMessenger,
       );
       if (api != null) {
         pigeonVar_channel.setMessageHandler((Object? message) async {
-          assert(message != null,
-              'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onTtsStateChanged was null.');
+          assert(
+            message != null,
+            'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onTtsStateChanged was null.',
+          );
           final List<Object?> args = (message as List<Object?>?)!;
           final bool? arg_isSpeaking = (args[0] as bool?);
-          assert(arg_isSpeaking != null,
-              'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onTtsStateChanged was null, expected non-null bool.');
+          assert(
+            arg_isSpeaking != null,
+            'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onTtsStateChanged was null, expected non-null bool.',
+          );
           api.onTtsStateChanged(arg_isSpeaking!);
           return;
         });
@@ -291,21 +303,25 @@ abstract class DeviceEventsFlutterApi {
     }
 
     {
-      final BasicMessageChannel<Object?> pigeonVar_channel =
-          BasicMessageChannel<Object?>(
+      final BasicMessageChannel<Object?>
+      pigeonVar_channel = BasicMessageChannel<Object?>(
         'dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onNotificationPosted$messageChannelSuffix',
         pigeonChannelCodec,
         binaryMessenger: binaryMessenger,
       );
       if (api != null) {
         pigeonVar_channel.setMessageHandler((Object? message) async {
-          assert(message != null,
-              'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onNotificationPosted was null.');
+          assert(
+            message != null,
+            'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onNotificationPosted was null.',
+          );
           final List<Object?> args = (message as List<Object?>?)!;
           final NotificationPostedDto? arg_event =
               (args[0] as NotificationPostedDto?);
-          assert(arg_event != null,
-              'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onNotificationPosted was null, expected non-null NotificationPostedDto.');
+          assert(
+            arg_event != null,
+            'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onNotificationPosted was null, expected non-null NotificationPostedDto.',
+          );
           api.onNotificationPosted(arg_event!);
           return;
         });
@@ -315,20 +331,24 @@ abstract class DeviceEventsFlutterApi {
     }
 
     {
-      final BasicMessageChannel<Object?> pigeonVar_channel =
-          BasicMessageChannel<Object?>(
+      final BasicMessageChannel<Object?>
+      pigeonVar_channel = BasicMessageChannel<Object?>(
         'dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onTrayAction$messageChannelSuffix',
         pigeonChannelCodec,
         binaryMessenger: binaryMessenger,
       );
       if (api != null) {
         pigeonVar_channel.setMessageHandler((Object? message) async {
-          assert(message != null,
-              'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onTrayAction was null.');
+          assert(
+            message != null,
+            'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onTrayAction was null.',
+          );
           final List<Object?> args = (message as List<Object?>?)!;
           final String? arg_action = (args[0] as String?);
-          assert(arg_action != null,
-              'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onTrayAction was null, expected non-null String.');
+          assert(
+            arg_action != null,
+            'Argument for dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onTrayAction was null, expected non-null String.',
+          );
           api.onTrayAction(arg_action!);
           return;
         });
@@ -338,8 +358,8 @@ abstract class DeviceEventsFlutterApi {
     }
 
     {
-      final BasicMessageChannel<Object?> pigeonVar_channel =
-          BasicMessageChannel<Object?>(
+      final BasicMessageChannel<Object?>
+      pigeonVar_channel = BasicMessageChannel<Object?>(
         'dev.flutter.pigeon.device_assistant.DeviceEventsFlutterApi.onMicrophonePermissionGranted$messageChannelSuffix',
         pigeonChannelCodec,
         binaryMessenger: binaryMessenger,

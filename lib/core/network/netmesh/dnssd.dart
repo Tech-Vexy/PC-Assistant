@@ -116,11 +116,8 @@ String _truncate(String value, int limit) {
 }
 
 /// Splits a comma-separated TXT value.
-List<String> splitList(String value) => value
-    .split(',')
-    .map((p) => p.trim())
-    .where((p) => p.isNotEmpty)
-    .toList();
+List<String> splitList(String value) =>
+    value.split(',').map((p) => p.trim()).where((p) => p.isNotEmpty).toList();
 
 /// The record layout of an answer, as a human reads it.
 List<String> answerRecords(
@@ -213,16 +210,15 @@ DnsService defaultService(
   String address, [
   List<String> capabilities = const [],
   List<String> protocols = const [],
-]) =>
-    DnsService(
-      peerId: peerId,
-      instance: instanceName(peerId),
-      host: hostName(peerId),
-      port: port,
-      address: address,
-      capabilities: capabilities,
-      protocols: protocols,
-    );
+]) => DnsService(
+  peerId: peerId,
+  instance: instanceName(peerId),
+  host: hostName(peerId),
+  port: port,
+  address: address,
+  capabilities: capabilities,
+  protocols: protocols,
+);
 
 /// The service with a new instance name, for a responder that has
 /// lost a name conflict (RFC 6762 §9: append " (n)").
@@ -267,7 +263,9 @@ List<DnsRecord> serviceRecords(DnsService service) {
       rtype: typeTxt,
       rclass: classInet | cacheFlushBit,
       ttl: ttlSeconds,
-      rdata: encodeTxt(txtRecords(service.peerId, service.capabilities, service.protocols)),
+      rdata: encodeTxt(
+        txtRecords(service.peerId, service.capabilities, service.protocols),
+      ),
     ),
     DnsRecord(
       name: service.host,
@@ -282,7 +280,9 @@ List<DnsRecord> serviceRecords(DnsService service) {
 /// The records whose owner name is the given name. The PTR is not in
 /// the set: it is shared, so it is not probed for or defended.
 List<DnsRecord> uniqueRecords(DnsService service, String name) =>
-    serviceRecords(service).where((r) => r.name == name && r.rtype != typePtr).toList();
+    serviceRecords(service)
+        .where((r) => r.name == name && r.rtype != typePtr)
+        .toList();
 
 // ----- the wire format ------------------------------------------------------
 
@@ -305,7 +305,8 @@ Uint8List encodeName(String name) {
 ({String name, int off}) decodeName(Uint8List msg, int off) {
   final labels = <String>[];
   for (;;) {
-    if (off >= msg.length) throw FormatException('dnssd: the name runs off the end');
+    if (off >= msg.length)
+      throw FormatException('dnssd: the name runs off the end');
     final length = msg[off];
     if (length == 0) {
       off += 1;
@@ -333,7 +334,8 @@ Uint8List encodeName(String name) {
   final labels = <String>[];
   var hops = 0;
   for (;;) {
-    if (off >= msg.length) throw FormatException('dnssd: the name runs off the end');
+    if (off >= msg.length)
+      throw FormatException('dnssd: the name runs off the end');
     final length = msg[off];
     if (length == 0) {
       off += 1;
@@ -345,7 +347,8 @@ Uint8List encodeName(String name) {
       }
       final ptr = ((msg[off] << 8) | msg[off + 1]) & 0x3fff;
       hops += 1;
-      if (hops > 16) throw FormatException('dnssd: too many compression pointers');
+      if (hops > 16)
+        throw FormatException('dnssd: too many compression pointers');
       if (ptr >= msg.length) {
         throw FormatException('dnssd: a compression pointer points outside');
       }
@@ -355,7 +358,9 @@ Uint8List encodeName(String name) {
       return (name: '${labels.join('.')}.', off: off);
     }
     if ((length & 0xc0) != 0) {
-      throw FormatException('dnssd: unknown label type 0x${length.toRadixString(16)}');
+      throw FormatException(
+        'dnssd: unknown label type 0x${length.toRadixString(16)}',
+      );
     }
     if (length > maxLabelLength) {
       throw FormatException('dnssd: a label of $length bytes is too long');
@@ -420,15 +425,18 @@ Uint8List encodeRecord(DnsRecord record) {
   final nameBytes = encodeName(record.name);
   final out = Uint8List(nameBytes.length + 10 + record.rdata.length);
   out.setRange(0, nameBytes.length, nameBytes);
-  out.setRange(nameBytes.length, nameBytes.length + 10, head.buffer.asUint8List());
+  out.setRange(
+    nameBytes.length,
+    nameBytes.length + 10,
+    head.buffer.asUint8List(),
+  );
   out.setRange(nameBytes.length + 10, out.length, record.rdata);
   return out;
 }
 
 /// The canonical DNS-SD query for the NetMesh service type.
 Uint8List queryBytes() {
-  final head = ByteData(12)
-    ..setUint16(4, 1); // one question
+  final head = ByteData(12)..setUint16(4, 1); // one question
   final tail = ByteData(4)
     ..setUint16(0, typePtr)
     ..setUint16(2, classInet);
@@ -505,11 +513,13 @@ DnsMessage parseMessage(Uint8List msg) {
     if (off + 4 > msg.length) {
       throw FormatException('dnssd: the question runs off the end');
     }
-    out.questions.add(DnsQuestion(
-      name: decoded.name,
-      qtype: view.getUint16(off),
-      qclass: view.getUint16(off + 2),
-    ));
+    out.questions.add(
+      DnsQuestion(
+        name: decoded.name,
+        qtype: view.getUint16(off),
+        qclass: view.getUint16(off + 2),
+      ),
+    );
     off += 4;
   }
   var parsed = _parseRecords(msg, off, ancount);
@@ -546,13 +556,15 @@ DnsMessage parseMessage(Uint8List msg) {
       throw FormatException("dnssd: a record's data runs off the end");
     }
     final rdata = msg.sublist(dataStart, dataStart + rdlen);
-    out.add(DnsRecord(
-      name: decoded.name,
-      rtype: rtype,
-      rclass: rclass,
-      ttl: ttl,
-      rdata: normalizeRData(msg, rtype, rdata, dataStart),
-    ));
+    out.add(
+      DnsRecord(
+        name: decoded.name,
+        rtype: rtype,
+        rclass: rclass,
+        ttl: ttl,
+        rdata: normalizeRData(msg, rtype, rdata, dataStart),
+      ),
+    );
     off = dataStart + rdlen;
   }
   return (records: out, off: off);
@@ -560,7 +572,12 @@ DnsMessage parseMessage(Uint8List msg) {
 
 /// Writes the names inside a record's data out uncompressed (RFC
 /// 6762 §8.2).
-Uint8List normalizeRData(Uint8List msg, int rtype, Uint8List rdata, int rdataOff) {
+Uint8List normalizeRData(
+  Uint8List msg,
+  int rtype,
+  Uint8List rdata,
+  int rdataOff,
+) {
   try {
     if (rtype == typePtr) {
       final decoded = decodeNameAny(msg, rdataOff);
@@ -635,13 +652,15 @@ Uint8List probeBytes(String name, List<DnsRecord> records) {
   var size = 12 + nameBytes.length + 4;
   final encoded = <Uint8List>[];
   for (final record in records) {
-    final bytes = encodeRecord(DnsRecord(
-      name: record.name,
-      rtype: record.rtype,
-      rclass: serviceClass(record),
-      ttl: 0,
-      rdata: record.rdata,
-    ));
+    final bytes = encodeRecord(
+      DnsRecord(
+        name: record.name,
+        rtype: record.rtype,
+        rclass: serviceClass(record),
+        ttl: 0,
+        rdata: record.rdata,
+      ),
+    );
     encoded.add(bytes);
     size += bytes.length;
   }
@@ -662,7 +681,9 @@ Uint8List probeBytes(String name, List<DnsRecord> records) {
 
 /// A response with no question and the given records in the answer.
 Uint8List unsolicited(List<DnsRecord> records) {
-  final head = ByteData(12)..setUint16(2, responseFlags)..setUint16(6, records.length);
+  final head = ByteData(12)
+    ..setUint16(2, responseFlags)
+    ..setUint16(6, records.length);
   final parts = <Uint8List>[head.buffer.asUint8List()];
   var size = 12;
   for (final record in records) {
@@ -680,18 +701,23 @@ Uint8List unsolicited(List<DnsRecord> records) {
 }
 
 /// The unsolicited announcement of RFC 6762 §8.3.
-Uint8List announcementBytes(DnsService service) => unsolicited(serviceRecords(service));
+Uint8List announcementBytes(DnsService service) =>
+    unsolicited(serviceRecords(service));
 
 /// The goodbye packet of RFC 6762 §10.1: same records, TTL zero.
 Uint8List goodbyeBytes(DnsService service) => unsolicited(
-      serviceRecords(service).map((r) => DnsRecord(
-            name: r.name,
-            rtype: r.rtype,
-            rclass: r.rclass,
-            ttl: 0,
-            rdata: r.rdata,
-          )).toList(),
-    );
+  serviceRecords(service)
+      .map(
+        (r) => DnsRecord(
+          name: r.name,
+          rtype: r.rtype,
+          rclass: r.rclass,
+          ttl: 0,
+          rdata: r.rdata,
+        ),
+      )
+      .toList(),
+);
 
 /// The answer to a query.
 Uint8List answerBytes(Uint8List query, DnsService service) {
@@ -819,11 +845,10 @@ Uint8List responseBytes(
   String address, [
   List<String> capabilities = const [],
   List<String> protocols = const [],
-]) =>
-    answerBytes(
-      query,
-      defaultService(peerId, port, address, capabilities, protocols),
-    );
+]) => answerBytes(
+  query,
+  defaultService(peerId, port, address, capabilities, protocols),
+);
 
 /// The answer to a parsed query.
 Uint8List buildResponse(
@@ -833,11 +858,10 @@ Uint8List buildResponse(
   String address, [
   List<String> capabilities = const [],
   List<String> protocols = const [],
-]) =>
-    answerBytes(
-      query.question,
-      defaultService(peerId, port, address, capabilities, protocols),
-    );
+]) => answerBytes(
+  query.question,
+  defaultService(peerId, port, address, capabilities, protocols),
+);
 
 /// Turns an IPv4 address into the four bytes of an A record's rdata.
 Uint8List addressToBytes(String address) {
@@ -890,7 +914,11 @@ Uint8List stripFlush(Uint8List packet) {
       final decoded = decodeNameAny(out, off);
       off = decoded.off + 4;
     }
-    for (final section in [parsed.answers, parsed.authorities, parsed.additionals]) {
+    for (final section in [
+      parsed.answers,
+      parsed.authorities,
+      parsed.additionals,
+    ]) {
       for (final _ in section) {
         final decoded = decodeNameAny(out, off);
         off = decoded.off;

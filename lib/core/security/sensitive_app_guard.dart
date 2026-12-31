@@ -167,8 +167,7 @@ class SensitiveAppGuard {
     if (isFlagSecure) {
       return const SecurityDecision(
         isBlocked: true,
-        reason:
-            'Window has FLAG_SECURE enabled. Screen capture and reading blocked.',
+        reason: 'Window has FLAG_SECURE enabled. Screen capture and reading blocked.',
       );
     }
 
@@ -261,7 +260,8 @@ class SensitiveAppGuard {
       );
     }
 
-    final sensitiveNameHint = pkg.contains('bank') ||
+    final sensitiveNameHint =
+        pkg.contains('bank') ||
         pkg.contains('wallet') ||
         pkg.contains('vault') ||
         pkg.contains('authenticator') ||
@@ -339,7 +339,8 @@ class SensitiveAppGuard {
       packageName: packageName,
       isFlagSecure: isFlagSecure,
     ).isBlocked;
-    final desktopBlocked = desktopWindows != null &&
+    final desktopBlocked =
+        desktopWindows != null &&
         evaluateDesktopWindows(desktopWindows).isBlocked;
 
     if (mobileBlocked || desktopBlocked) {
@@ -615,7 +616,8 @@ class SensitiveAppGuard {
 
       if (targetPid != null || targetWindowId != null) {
         final matchesPid = targetPid != null && winPid == targetPid;
-        final matchesId = targetWindowId != null &&
+        final matchesId =
+            targetWindowId != null &&
             winId != null &&
             winId.toString() == targetWindowId.toString();
         if (!matchesPid && !matchesId) {
@@ -648,10 +650,7 @@ class SecurityDecision {
   final bool isBlocked;
   final String? reason;
 
-  const SecurityDecision({
-    required this.isBlocked,
-    this.reason,
-  });
+  const SecurityDecision({required this.isBlocked, this.reason});
 
   @override
   String toString() => isBlocked ? 'BLOCKED: $reason' : 'ALLOWED';

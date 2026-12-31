@@ -48,9 +48,15 @@ void main() {
     }
 
     List<Map<String, dynamic>> routine({String url = 'example.com'}) => [
-          {'tool': 'open_url', 'args': {'url': url}},
-          {'tool': 'set_volume', 'args': {'level': 30}},
-        ];
+      {
+        'tool': 'open_url',
+        'args': {'url': url},
+      },
+      {
+        'tool': 'set_volume',
+        'args': {'level': 30},
+      },
+    ];
 
     test('saves a workflow after minOccurrences identical runs', () async {
       for (var i = 0; i < 3; i++) {
@@ -61,8 +67,10 @@ void main() {
       expect(saved, hasLength(1));
       expect(saved.first.name, startsWith('auto_'));
       expect(saved.first.occurrences, 3);
-      expect(saved.first.steps.map((s) => s['tool']),
-          ['open_url', 'set_volume']);
+      expect(saved.first.steps.map((s) => s['tool']), [
+        'open_url',
+        'set_volume',
+      ]);
 
       // Persisted to both the executable workflows table and the skill store.
       expect(db.getWorkflow(saved.first.name), isNotNull);
@@ -83,25 +91,38 @@ void main() {
     test('ignores runs whose tool results failed', () async {
       addRun('good_1', tools: routine());
       addRun('good_2', tools: routine());
-      addRun('bad',
-          tools: routine(), badResult: {'error': 'boom'});
+      addRun('bad', tools: routine(), badResult: {'error': 'boom'});
       expect(await miner.mine(), isEmpty);
     });
 
     test('meta tools are stripped from mined sequences', () async {
       final tools = [
-        {'tool': 'recall', 'args': {'query': 'x'}},
-        {'tool': 'open_application', 'args': {'name': 'music'}},
-        {'tool': 'remember', 'args': {'key': 'k', 'value': 'v'}},
-        {'tool': 'set_volume', 'args': {'level': 20}},
+        {
+          'tool': 'recall',
+          'args': {'query': 'x'},
+        },
+        {
+          'tool': 'open_application',
+          'args': {'name': 'music'},
+        },
+        {
+          'tool': 'remember',
+          'args': {'key': 'k', 'value': 'v'},
+        },
+        {
+          'tool': 'set_volume',
+          'args': {'level': 20},
+        },
       ];
       for (var i = 0; i < 3; i++) {
         addRun('meta_$i', tools: tools, prompt: 'play some music quietly');
       }
       final saved = await miner.mine();
       expect(saved, hasLength(1));
-      expect(saved.first.steps.map((s) => s['tool']),
-          ['open_application', 'set_volume']);
+      expect(saved.first.steps.map((s) => s['tool']), [
+        'open_application',
+        'set_volume',
+      ]);
     });
 
     test('different arguments produce different signatures', () async {
@@ -111,10 +132,8 @@ void main() {
       expect(await miner.mine(), isEmpty);
     });
 
-    test('skips sequences already covered by an existing workflow',
-        () async {
-      db.saveWorkflow('my_routine',
-          description: 'manual', steps: routine());
+    test('skips sequences already covered by an existing workflow', () async {
+      db.saveWorkflow('my_routine', description: 'manual', steps: routine());
       for (var i = 0; i < 3; i++) {
         addRun('dup_$i', tools: routine());
       }
@@ -125,10 +144,15 @@ void main() {
 
     test('single-tool runs are not mined', () async {
       for (var i = 0; i < 3; i++) {
-        addRun('single_$i',
-            tools: [
-              {'tool': 'open_url', 'args': {'url': 'x.com'}}
-            ]);
+        addRun(
+          'single_$i',
+          tools: [
+            {
+              'tool': 'open_url',
+              'args': {'url': 'x.com'},
+            },
+          ],
+        );
       }
       expect(await miner.mine(), isEmpty);
     });
@@ -150,14 +174,14 @@ void main() {
 
     test('still accepts legacy plain-string memories', () {
       final out = MemoryExtractor.parseExtractionPayload(
-          '{"memories": ["User likes tea", "User codes in Dart"]}');
+        '{"memories": ["User likes tea", "User codes in Dart"]}',
+      );
       expect(out, hasLength(2));
       expect(out[0].category, 'general');
       expect(out[0].importance, 0.6);
     });
 
-    test('invalid category falls back to general; importance is clamped',
-        () {
+    test('invalid category falls back to general; importance is clamped', () {
       final out = MemoryExtractor.parseExtractionPayload('''
         {"memories": [
           {"text": "Fact", "category": "bogus", "importance": 5.0},
@@ -171,8 +195,10 @@ void main() {
 
     test('returns empty on malformed payloads', () {
       expect(MemoryExtractor.parseExtractionPayload('no json'), isEmpty);
-      expect(MemoryExtractor.parseExtractionPayload('{"memories": {}}'),
-          isEmpty);
+      expect(
+        MemoryExtractor.parseExtractionPayload('{"memories": {}}'),
+        isEmpty,
+      );
       expect(MemoryExtractor.parseExtractionPayload(''), isEmpty);
     });
   });

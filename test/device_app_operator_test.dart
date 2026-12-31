@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:device_assistant/core/database/local_database.dart';
 import 'package:device_assistant/core/security/sensitive_app_guard.dart';
@@ -81,9 +82,7 @@ void main() {
   });
 
   group('DeviceAppOperator & Operate Dialer / Device Tests', () {
-    test(
-        'First run: captures screenshot & hierarchy to determine layout, executes, and saves workflow',
-        () async {
+    test('First run: captures screenshot & hierarchy to determine layout, executes, and saves workflow', () async {
       // Setup mock dialer layout in hierarchy
       mockBridge.mockHierarchy = [
         {
@@ -143,41 +142,43 @@ void main() {
     });
 
     test(
-        'Second run: references and replays learned workflow with new parameters',
-        () async {
-      // Pre-save a learned workflow
-      db.saveWorkflow('workflow_phone_call_contact', steps: [
-        {
-          'tool': 'remember',
-          'args': {'key': 'called_contact', 'value': '{{contact_name}}'},
-        },
-        {
-          'tool': 'remember',
-          'args': {'key': 'called_sim', 'value': 'SIM {{sim_slot}}'},
-        },
-      ]);
+      'Second run: references and replays learned workflow with new parameters',
+      () async {
+        // Pre-save a learned workflow
+        db.saveWorkflow(
+          'workflow_phone_call_contact',
+          steps: [
+            {
+              'tool': 'remember',
+              'args': {'key': 'called_contact', 'value': '{{contact_name}}'},
+            },
+            {
+              'tool': 'remember',
+              'args': {'key': 'called_sim', 'value': 'SIM {{sim_slot}}'},
+            },
+          ],
+        );
 
-      final res = await operator.operateApp(
-        appName: 'Phone',
-        goal: 'call contact',
-        parameters: {'contact_name': 'Alice', 'sim_slot': 2},
-      );
+        final res = await operator.operateApp(
+          appName: 'Phone',
+          goal: 'call contact',
+          parameters: {'contact_name': 'Alice', 'sim_slot': 2},
+        );
 
-      expect(res['status'], equals('success'));
-      expect(res['mode'], equals('replayed_workflow'));
-      expect(res['workflow_name'], equals('workflow_phone_call_contact'));
+        expect(res['status'], equals('success'));
+        expect(res['mode'], equals('replayed_workflow'));
+        expect(res['workflow_name'], equals('workflow_phone_call_contact'));
 
-      // Check substituted parameter values in database
-      expect(db.recall('called_contact'), equals('Alice'));
-      expect(db.recall('called_sim'), equals('SIM 2'));
+        // Check substituted parameter values in database
+        expect(db.recall('called_contact'), equals('Alice'));
+        expect(db.recall('called_sim'), equals('SIM 2'));
 
-      // Screenshot should NOT have been captured on replay
-      expect(mockBridge.takeScreenshotCalled, isFalse);
-    });
+        // Screenshot should NOT have been captured on replay
+        expect(mockBridge.takeScreenshotCalled, isFalse);
+      },
+    );
 
-    test(
-        'Operate dialer with phone number synthesizes dialpad actions and replays subsequently',
-        () async {
+    test('Operate dialer with phone number synthesizes dialpad actions and replays subsequently', () async {
       mockBridge.mockHierarchy = [
         {
           'id': 'com.google.android.dialer:id/dialpad_floating_action_button',
@@ -233,26 +234,28 @@ void main() {
       expect(replayRes['mode'], equals('replayed_workflow'));
     });
 
-    test('ToolDispatcher dispatches operate_dialer as operate_device',
-        () async {
-      db.saveWorkflow('workflow_phone_call_contact', steps: [
-        {
-          'tool': 'remember',
-          'args': {'key': 'dialer_called', 'value': '{{contact_name}}'},
-        },
-      ]);
+    test(
+      'ToolDispatcher dispatches operate_dialer as operate_device',
+      () async {
+        db.saveWorkflow(
+          'workflow_phone_call_contact',
+          steps: [
+            {
+              'tool': 'remember',
+              'args': {'key': 'dialer_called', 'value': '{{contact_name}}'},
+            },
+          ],
+        );
 
-      final res = await dispatcher.dispatch(
-        toolName: 'operate_dialer',
-        args: {
-          'contact_name': 'Bob',
-          'sim_slot': 1,
-        },
-      );
+        final res = await dispatcher.dispatch(
+          toolName: 'operate_dialer',
+          args: {'contact_name': 'Bob', 'sim_slot': 1},
+        );
 
-      expect(res['status'], equals('success'));
-      expect(res['mode'], equals('replayed_workflow'));
-      expect(db.recall('dialer_called'), equals('Bob'));
-    });
+        expect(res['status'], equals('success'));
+        expect(res['mode'], equals('replayed_workflow'));
+        expect(db.recall('dialer_called'), equals('Bob'));
+      },
+    );
   });
 }

@@ -70,14 +70,14 @@ class MissionEngine {
       if (controlTools.contains(tool)) {
         return {
           'status': 'error',
-          'error': 'mission steps cannot use mission-control tools '
+          'error':
+              'mission steps cannot use mission-control tools '
               '($tool would recurse without bound)',
         };
       }
     }
 
-    final id = missionId ??
-        'mission_${DateTime.now().microsecondsSinceEpoch}';
+    final id = missionId ?? 'mission_${DateTime.now().microsecondsSinceEpoch}';
     db.saveMission(missionId: id, goal: goal, steps: steps);
     return {
       'status': 'created',
@@ -100,9 +100,7 @@ class MissionEngine {
       'progress': {
         'completed': cursor,
         'total': steps.length,
-        'percent': steps.isEmpty
-            ? 0
-            : ((cursor / steps.length) * 100).round(),
+        'percent': steps.isEmpty ? 0 : ((cursor / steps.length) * 100).round(),
       },
     };
   }
@@ -165,7 +163,8 @@ class MissionEngine {
       }
 
       final stepStatus = stepRes['status']?.toString();
-      final failed = stepRes.containsKey('error') ||
+      final failed =
+          stepRes.containsKey('error') ||
           stepStatus == 'error' ||
           stepStatus == 'blocked' ||
           stepStatus == 'denied' ||
@@ -182,11 +181,12 @@ class MissionEngine {
 
       if (failed) {
         failures++;
-        final lastError = (stepRes['error'] ??
-                stepRes['security_alert'] ??
-                stepRes['reason'] ??
-                'step failed')
-            .toString();
+        final lastError =
+            (stepRes['error'] ??
+                    stepRes['security_alert'] ??
+                    stepRes['reason'] ??
+                    'step failed')
+                .toString();
         final newStatus = failures >= maxConsecutiveFailures
             ? 'failed'
             : status;
@@ -256,17 +256,16 @@ class MissionEngine {
   }
 
   /// Cancels a mission permanently. The record is kept for audit.
-  Map<String, dynamic> cancel(String missionId) =>
-      _setStatus(missionId, 'cancelled',
-          allowedFrom: const {'active', 'paused', 'failed'});
+  Map<String, dynamic> cancel(String missionId) => _setStatus(
+    missionId,
+    'cancelled',
+    allowedFrom: const {'active', 'paused', 'failed'},
+  );
 
   /// Deletes a mission record entirely.
   Map<String, dynamic> delete(String missionId) {
     final ok = db.deleteMission(missionId);
-    return {
-      'status': ok ? 'deleted' : 'not_found',
-      'mission_id': missionId,
-    };
+    return {'status': ok ? 'deleted' : 'not_found', 'mission_id': missionId};
   }
 
   Map<String, dynamic> _setStatus(
@@ -312,8 +311,7 @@ class MissionEngine {
       'progress': {
         'completed': cursor,
         'total': steps.length,
-        'percent':
-            steps.isEmpty ? 0 : ((cursor / steps.length) * 100).round(),
+        'percent': steps.isEmpty ? 0 : ((cursor / steps.length) * 100).round(),
       },
     };
   }

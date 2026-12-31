@@ -50,8 +50,7 @@ List<AgentHistoryTurn> budgetConversationHistory(
       ? turns.sublist(turns.length - maxMessages)
       : List<AgentHistoryTurn>.of(turns);
 
-  int totalChars() =>
-      window.fold(0, (sum, t) => sum + t.text.length);
+  int totalChars() => window.fold(0, (sum, t) => sum + t.text.length);
 
   while (window.length > 1 && totalChars() > maxChars) {
     window = window.sublist(1);
@@ -62,10 +61,7 @@ List<AgentHistoryTurn> budgetConversationHistory(
     final last = window.last;
     window = <AgentHistoryTurn>[
       ...window.sublist(0, window.length - 1),
-      AgentHistoryTurn(
-        role: last.role,
-        text: last.text.substring(0, maxChars),
-      ),
+      AgentHistoryTurn(role: last.role, text: last.text.substring(0, maxChars)),
     ];
   }
 

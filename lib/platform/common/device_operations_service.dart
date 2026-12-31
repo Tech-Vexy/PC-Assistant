@@ -1,5 +1,7 @@
 import 'dart:io';
+
 import 'package:flutter/services.dart';
+
 import '../android/android_bridge.dart';
 import '../desktop/desktop_driver.dart';
 
@@ -28,10 +30,10 @@ class DeviceOperationsService {
     Future<void> Function(String text)? writeClipboard,
     this._lockStateProbe,
     String? operatingSystem,
-  })  : _runCommand = commandRunner ?? _defaultCommandRunner,
-        _readClipboard = readClipboard ?? _defaultReadClipboard,
-        _writeClipboard = writeClipboard ?? _defaultWriteClipboard,
-        _operatingSystem = operatingSystem ?? Platform.operatingSystem;
+  }) : _runCommand = commandRunner ?? _defaultCommandRunner,
+       _readClipboard = readClipboard ?? _defaultReadClipboard,
+       _writeClipboard = writeClipboard ?? _defaultWriteClipboard,
+       _operatingSystem = operatingSystem ?? Platform.operatingSystem;
 
   bool get _isAndroid =>
       _operatingSystem == 'android' || (androidBridge?.isAndroid ?? false);
@@ -69,11 +71,7 @@ class DeviceOperationsService {
   Future<Map<String, dynamic>> setClipboard(String text) async {
     final previous = await _readClipboard();
     await _writeClipboard(text);
-    return {
-      'status': 'done',
-      'length': text.length,
-      'previous_text': previous,
-    };
+    return {'status': 'done', 'length': text.length, 'previous_text': previous};
   }
 
   // ── BATTERY & POWER ────────────────────────────────────────────────────────
@@ -89,8 +87,9 @@ class DeviceOperationsService {
         if (await powerDir.exists()) {
           final entries = await powerDir.list().toList();
           for (final entry in entries) {
-            final name =
-                entry.uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull;
+            final name = entry.uri.pathSegments
+                .where((s) => s.isNotEmpty)
+                .lastOrNull;
             if (name != null && name.startsWith('BAT')) {
               final capFile = File('${entry.path}/capacity');
               final statFile = File('${entry.path}/status');
@@ -279,8 +278,9 @@ class DeviceOperationsService {
               ((total / 1073741824) * 100).roundToDouble() / 100,
           'storage_available_gb':
               ((free / 1073741824) * 100).roundToDouble() / 100,
-          'storage_used_percent':
-              total > 0 ? (((used * 1000) / total).roundToDouble() / 10) : 0.0,
+          'storage_used_percent': total > 0
+              ? (((used * 1000) / total).roundToDouble() / 10)
+              : 0.0,
           'platform': 'windows',
         };
       }
@@ -297,35 +297,37 @@ class DeviceOperationsService {
     }
 
     if (_operatingSystem == 'linux') {
-      final pactl = await _runCommand(
-        'pactl',
-        ['get-sink-volume', '@DEFAULT_SINK@'],
-      );
+      final pactl = await _runCommand('pactl', [
+        'get-sink-volume',
+        '@DEFAULT_SINK@',
+      ]);
       if (pactl.exitCode == 0) {
         final match = RegExp(r'(\d+)%').firstMatch(pactl.stdout.toString());
-        final muteRes = await _runCommand(
-          'pactl',
-          ['get-sink-mute', '@DEFAULT_SINK@'],
-        );
+        final muteRes = await _runCommand('pactl', [
+          'get-sink-mute',
+          '@DEFAULT_SINK@',
+        ]);
         final muted = muteRes.stdout.toString().toLowerCase().contains('yes');
         return {
           'status': 'done',
           'stream': stream,
-          'level_percent':
-              match != null ? int.tryParse(match.group(1)!) ?? 0 : 0,
+          'level_percent': match != null
+              ? int.tryParse(match.group(1)!) ?? 0
+              : 0,
           'is_muted': muted,
           'platform': 'linux',
         };
       }
       final amixer = await _runCommand('amixer', ['get', 'Master']);
       if (amixer.exitCode == 0) {
-        final match =
-            RegExp(r'\[(\d+)%\]').firstMatch(amixer.stdout.toString());
+        final match = RegExp(r'\[(\d+)%\]')
+            .firstMatch(amixer.stdout.toString());
         return {
           'status': 'done',
           'stream': stream,
-          'level_percent':
-              match != null ? int.tryParse(match.group(1)!) ?? 0 : 0,
+          'level_percent': match != null
+              ? int.tryParse(match.group(1)!) ?? 0
+              : 0,
           'is_muted': amixer.stdout.toString().contains('[off]'),
           'platform': 'linux',
         };
@@ -333,10 +335,10 @@ class DeviceOperationsService {
     }
 
     if (_operatingSystem == 'macos') {
-      final res = await _runCommand(
-        'osascript',
-        ['-e', 'output volume of (get volume settings)'],
-      );
+      final res = await _runCommand('osascript', [
+        '-e',
+        'output volume of (get volume settings)',
+      ]);
       if (res.exitCode == 0) {
         return {
           'status': 'done',
@@ -375,25 +377,29 @@ class DeviceOperationsService {
 
       ProcessResult res;
       if (act == 'mute' || act == 'unmute') {
-        res = await _runCommand(
-          'pactl',
-          ['set-sink-mute', '@DEFAULT_SINK@', act == 'mute' ? '1' : '0'],
-        );
+        res = await _runCommand('pactl', [
+          'set-sink-mute',
+          '@DEFAULT_SINK@',
+          act == 'mute' ? '1' : '0',
+        ]);
       } else if (act == 'up' || act == 'raise' || act == 'increase') {
-        res = await _runCommand(
-          'pactl',
-          ['set-sink-volume', '@DEFAULT_SINK@', '+10%'],
-        );
+        res = await _runCommand('pactl', [
+          'set-sink-volume',
+          '@DEFAULT_SINK@',
+          '+10%',
+        ]);
       } else if (act == 'down' || act == 'lower' || act == 'decrease') {
-        res = await _runCommand(
-          'pactl',
-          ['set-sink-volume', '@DEFAULT_SINK@', '-10%'],
-        );
+        res = await _runCommand('pactl', [
+          'set-sink-volume',
+          '@DEFAULT_SINK@',
+          '-10%',
+        ]);
       } else if (clamped != null) {
-        res = await _runCommand(
-          'pactl',
-          ['set-sink-volume', '@DEFAULT_SINK@', '$clamped%'],
-        );
+        res = await _runCommand('pactl', [
+          'set-sink-volume',
+          '@DEFAULT_SINK@',
+          '$clamped%',
+        ]);
         if (res.exitCode != 0) {
           res = await _runCommand('amixer', ['sset', 'Master', '$clamped%']);
         }
@@ -427,10 +433,10 @@ class DeviceOperationsService {
         };
       }
       if (clamped != null) {
-        final res = await _runCommand(
-          'osascript',
-          ['-e', 'set volume output volume $clamped'],
-        );
+        final res = await _runCommand('osascript', [
+          '-e',
+          'set volume output volume $clamped',
+        ]);
         return {
           'status': res.exitCode == 0 ? 'done' : 'error',
           'level_percent': clamped,
@@ -443,8 +449,8 @@ class DeviceOperationsService {
       final keyCode = act == 'mute'
           ? 173
           : (act == 'down' || act == 'lower')
-              ? 174
-              : 175;
+          ? 174
+          : 175;
       final res = await _runCommand('powershell', [
         '-NoProfile',
         '-Command',
@@ -609,7 +615,8 @@ class DeviceOperationsService {
     if (trimmed.isEmpty) {
       return {'status': 'error', 'error': 'url is required'};
     }
-    final normalized = trimmed.contains('://') ||
+    final normalized =
+        trimmed.contains('://') ||
             trimmed.startsWith('mailto:') ||
             trimmed.startsWith('tel:') ||
             trimmed.startsWith('geo:')
@@ -634,10 +641,11 @@ class DeviceOperationsService {
     } else if (_operatingSystem == 'macos') {
       res = await _runCommand('open', [normalized]);
     } else if (_operatingSystem == 'windows') {
-      res = await _runCommand(
-        'powershell',
-        ['-NoProfile', '-Command', 'Start-Process "$normalized"'],
-      );
+      res = await _runCommand('powershell', [
+        '-NoProfile',
+        '-Command',
+        'Start-Process "$normalized"',
+      ]);
     } else {
       return {'status': 'error', 'error': 'Unsupported platform'};
     }
@@ -654,7 +662,8 @@ class DeviceOperationsService {
     if (trimmed.isEmpty) {
       return {'status': 'error', 'error': 'path is required'};
     }
-    final home = Platform.environment['HOME'] ??
+    final home =
+        Platform.environment['HOME'] ??
         Platform.environment['USERPROFILE'] ??
         '';
     final expanded = trimmed.startsWith('~/') && home.isNotEmpty
@@ -683,10 +692,7 @@ class DeviceOperationsService {
     final target = panel?.toLowerCase().trim();
     if (_isAndroid && androidBridge != null) {
       final ok = await androidBridge!.openSystemSettings(panel: target);
-      return {
-        'status': ok ? 'done' : 'error',
-        'panel': target ?? 'main',
-      };
+      return {'status': ok ? 'done' : 'error', 'panel': target ?? 'main'};
     }
 
     if (_operatingSystem == 'linux') {
@@ -713,10 +719,11 @@ class DeviceOperationsService {
         'apps' => 'ms-settings:appsfeatures',
         _ => 'ms-settings:',
       };
-      final res = await _runCommand(
-        'powershell',
-        ['-NoProfile', '-Command', 'Start-Process "$uri"'],
-      );
+      final res = await _runCommand('powershell', [
+        '-NoProfile',
+        '-Command',
+        'Start-Process "$uri"',
+      ]);
       return {
         'status': res.exitCode == 0 ? 'done' : 'error',
         'panel': target ?? 'main',
@@ -757,10 +764,7 @@ class DeviceOperationsService {
   }) async {
     if (_isAndroid && androidBridge != null) {
       final res = await androidBridge!.getDeviceAdminStatus();
-      return {
-        ...res,
-        'lockscreen_tool_policy': 'safe_hands_free_only',
-      };
+      return {...res, 'lockscreen_tool_policy': 'safe_hands_free_only'};
     }
 
     if (_operatingSystem == 'linux') {
@@ -773,7 +777,8 @@ class DeviceOperationsService {
           .split(RegExp(r'\s+'))
           .where((g) => g.isNotEmpty)
           .toSet();
-      final isAdmin = uid == 0 ||
+      final isAdmin =
+          uid == 0 ||
           groups.contains('sudo') ||
           groups.contains('wheel') ||
           groups.contains('adm');
@@ -782,19 +787,21 @@ class DeviceOperationsService {
       if (_lockStateProbe != null) {
         isLocked = await _lockStateProbe();
       } else {
-        final sessionRes = await _runCommand(
-          'loginctl',
-          ['show-session', '-p', 'LockedHint'],
+        final sessionRes = await _runCommand('loginctl', [
+          'show-session',
+          '-p',
+          'LockedHint',
+        ]);
+        isLocked = sessionRes.stdout.toString().toLowerCase().contains(
+          'lockedhint=yes',
         );
-        isLocked = sessionRes.stdout
-            .toString()
-            .toLowerCase()
-            .contains('lockedhint=yes');
       }
 
       final blkRes = await _runCommand('lsblk', ['-no', 'TYPE']);
-      final encrypted =
-          blkRes.stdout.toString().split('\n').any((l) => l.trim() == 'crypt');
+      final encrypted = blkRes.stdout
+          .toString()
+          .split('\n')
+          .any((l) => l.trim() == 'crypt');
 
       return {
         'status': 'done',
@@ -845,10 +852,12 @@ class DeviceOperationsService {
       final grpRes = await _runCommand('groups', []);
       final isAdmin = grpRes.stdout.toString().split(' ').contains('admin');
       final fdeRes = await _runCommand('fdesetup', ['isactive']);
-      final encrypted = fdeRes.exitCode == 0 &&
+      final encrypted =
+          fdeRes.exitCode == 0 &&
           fdeRes.stdout.toString().trim().toLowerCase() == 'true';
-      final isLocked =
-          _lockStateProbe != null ? await _lockStateProbe() : false;
+      final isLocked = _lockStateProbe != null
+          ? await _lockStateProbe()
+          : false;
 
       return {
         'status': 'done',
@@ -902,7 +911,8 @@ class DeviceOperationsService {
         'status': 'prompted_os_auth',
         'platform': 'linux',
         'greeter_triggered': dbus.exitCode == 0,
-        'message': 'Display woken and native PAM lockscreen greeter requested '
+        'message':
+            'Display woken and native PAM lockscreen greeter requested '
             '(passwords are never stored by Zen).',
       };
     }
@@ -918,7 +928,8 @@ class DeviceOperationsService {
       return {
         'status': 'prompted_os_auth',
         'platform': 'windows',
-        'message': 'Display woken for Windows Hello Face / Fingerprint '
+        'message':
+            'Display woken for Windows Hello Face / Fingerprint '
             'authentication (credentials are never stored by Zen).',
       };
     }
@@ -928,7 +939,8 @@ class DeviceOperationsService {
       return {
         'status': 'prompted_os_auth',
         'platform': 'macos',
-        'message': 'Display woken for Apple Watch Auto Unlock or Touch ID '
+        'message':
+            'Display woken for Apple Watch Auto Unlock or Touch ID '
             '(credentials are never stored by Zen).',
       };
     }
@@ -955,7 +967,8 @@ class DeviceOperationsService {
         await androidBridge!.requestDeviceAdmin();
         return {
           'status': 'admin_required',
-          'message': 'Device Administrator permission is required. '
+          'message':
+              'Device Administrator permission is required. '
               'Elevation prompt opened.',
         };
       }
@@ -980,10 +993,9 @@ class DeviceOperationsService {
     }
 
     if (_operatingSystem == 'windows') {
-      final res = await _runCommand(
-        'rundll32.exe',
-        ['user32.dll,LockWorkStation'],
-      );
+      final res = await _runCommand('rundll32.exe', [
+        'user32.dll,LockWorkStation',
+      ]);
       return {
         'status': res.exitCode == 0 ? 'locked' : 'error',
         'platform': 'windows',

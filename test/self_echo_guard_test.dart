@@ -4,10 +4,8 @@ import 'package:device_assistant/core/audio/self_echo_guard.dart';
 void main() {
   group('SelfEchoGuard', () {
     late DateTime clock;
-    SelfEchoGuard guardWithClock() => SelfEchoGuard(
-          lookback: const Duration(seconds: 8),
-          now: () => clock,
-        );
+    SelfEchoGuard guardWithClock() =>
+        SelfEchoGuard(lookback: const Duration(seconds: 8), now: () => clock);
 
     setUp(() {
       clock = DateTime(2026, 10, 30, 12);

@@ -36,18 +36,23 @@ class _SseMockHttpClient extends http.BaseClient {
   }
 }
 
-class _StreamingThinkingProvider extends Provider<OpenAIChatOptions,
-    EmbeddingsModelOptions, MediaGenerationModelOptions> {
+class _StreamingThinkingProvider
+    extends
+        Provider<
+          OpenAIChatOptions,
+          EmbeddingsModelOptions,
+          MediaGenerationModelOptions
+        > {
   bool lastEnableThinking = false;
 
   _StreamingThinkingProvider()
-      : super(
-          name: 'streaming_thinking_mock',
-          displayName: 'Streaming Thinking Mock',
-          defaultModelNames: const {
-            ModelKind.chat: CloudInferenceAgent.defaultPrimaryModel,
-          },
-        );
+    : super(
+        name: 'streaming_thinking_mock',
+        displayName: 'Streaming Thinking Mock',
+        defaultModelNames: const {
+          ModelKind.chat: CloudInferenceAgent.defaultPrimaryModel,
+        },
+      );
 
   @override
   Stream<ModelInfo> listModels() => const Stream.empty();
@@ -72,16 +77,14 @@ class _StreamingThinkingProvider extends Provider<OpenAIChatOptions,
   EmbeddingsModel<EmbeddingsModelOptions> createEmbeddingsModel({
     String? name,
     EmbeddingsModelOptions? options,
-  }) =>
-      throw UnimplementedError();
+  }) => throw UnimplementedError();
 
   @override
   MediaGenerationModel<MediaGenerationModelOptions> createMediaModel({
     String? name,
     List<Tool>? tools,
     MediaGenerationModelOptions? options,
-  }) =>
-      throw UnimplementedError();
+  }) => throw UnimplementedError();
 }
 
 class _StreamingThinkingChatModel extends ChatModel<OpenAIChatOptions> {
@@ -124,7 +127,8 @@ class _StreamingThinkingChatModel extends ChatModel<OpenAIChatOptions> {
 void main() {
   group('AgentThoughtBus & ThoughtCondenser Tests', () {
     test('condenses Markdown headings and strips JSON/code for spoken CoT', () {
-      const raw = '**Inspecting Active Window**\n'
+      const raw =
+          '**Inspecting Active Window**\n'
           'Calling `cua_get_window_state` with {"window_id": 42}. '
           'Next I will summarize the browser tab.';
       final first = ThoughtCondenser.extractNextBeat(raw);
@@ -168,43 +172,38 @@ void main() {
   });
 
   group('LlmClient SSE Streaming Tests', () {
-    test(
-        'streamGenerateContent parses OpenAI SSE textDelta and tool_call chunks',
-        () async {
+    test('streamGenerateContent parses OpenAI SSE textDelta and tool_call chunks', () async {
       final sseFrames = <String>[
         'data: ${jsonEncode({
-              'choices': [
-                {
-                  'delta': {'content': 'Checking '}
-                }
-              ]
-            })}',
+          'choices': [
+            {
+              'delta': {'content': 'Checking '},
+            },
+          ],
+        })}',
         '',
         'data: ${jsonEncode({
-              'choices': [
-                {
-                  'delta': {'content': 'storage first.'}
-                }
-              ]
-            })}',
+          'choices': [
+            {
+              'delta': {'content': 'storage first.'},
+            },
+          ],
+        })}',
         'data: ${jsonEncode({
-              'choices': [
-                {
-                  'delta': {
-                    'tool_calls': [
-                      {
-                        'index': 0,
-                        'id': 'call_1',
-                        'function': {
-                          'name': 'remember',
-                          'arguments': '{"key":"ui_theme","value":"dark"}',
-                        },
-                      }
-                    ]
-                  }
-                }
-              ]
-            })}',
+          'choices': [
+            {
+              'delta': {
+                'tool_calls': [
+                  {
+                    'index': 0,
+                    'id': 'call_1',
+                    'function': {'name': 'remember', 'arguments': '{"key":"ui_theme","value":"dark"}'},
+                  },
+                ],
+              },
+            },
+          ],
+        })}',
         'data: [DONE]',
       ];
 
@@ -240,12 +239,11 @@ void main() {
         if (chunk.functionCall != null) calls.add(chunk.functionCall!);
       }
 
+      expect(sseHttp.requestedUri.toString(), endsWith('/chat/completions'));
       expect(
-        sseHttp.requestedUri.toString(),
-        endsWith('/chat/completions'),
+        sseHttp.requestedBody!['model'],
+        equals('meta/llama-3.3-70b-instruct'),
       );
-      expect(sseHttp.requestedBody!['model'],
-          equals('meta/llama-3.3-70b-instruct'));
       expect(sseHttp.requestedBody!['stream'], isTrue);
       expect(sseHttp.requestedBody!.containsKey('tools'), isTrue);
       expect(texts.join(), equals('Checking storage first.'));
@@ -326,46 +324,46 @@ void main() {
       },
     );
 
-    testWidgets('AgentThoughtCollapsible expands and collapses CoT in ChatTab',
-        (tester) async {
-      final msg = ui.ChatMessage(
-        id: 'cot_1',
-        isUser: false,
-        text: 'Firefox and VS Code are open.',
-        thinking: 'Checked AT-SPI window list and filtered hidden panels.',
-        modelUsed: 'meta/llama-3.3-70b-instruct',
-        timestamp: DateTime.now(),
-      );
+    testWidgets(
+      'AgentThoughtCollapsible expands and collapses CoT in ChatTab',
+      (tester) async {
+        final msg = ui.ChatMessage(
+          id: 'cot_1',
+          isUser: false,
+          text: 'Firefox and VS Code are open.',
+          thinking: 'Checked AT-SPI window list and filtered hidden panels.',
+          modelUsed: 'meta/llama-3.3-70b-instruct',
+          timestamp: DateTime.now(),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ZenTheme.light(),
-          home: Scaffold(
-            body: ui.ChatTab(
-              messages: [msg],
-              onSendMessage: (_) async {},
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ZenTheme.light(),
+            home: Scaffold(
+              body: ui.ChatTab(messages: [msg], onSendMessage: (_) async {}),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(
-        find.text('Thought process · meta/llama-3.3-70b-instruct'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('Checked AT-SPI window list and filtered hidden panels.'),
-        findsNothing,
-      );
+        expect(
+          find.text('Thought process · meta/llama-3.3-70b-instruct'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Checked AT-SPI window list and filtered hidden panels.'),
+          findsNothing,
+        );
 
-      await tester
-          .tap(find.text('Thought process · meta/llama-3.3-70b-instruct'));
-      await tester.pumpAndSettle();
+        await tester.tap(
+          find.text('Thought process · meta/llama-3.3-70b-instruct'),
+        );
+        await tester.pumpAndSettle();
 
-      expect(
-        find.text('Checked AT-SPI window list and filtered hidden panels.'),
-        findsOneWidget,
-      );
-    });
+        expect(
+          find.text('Checked AT-SPI window list and filtered hidden panels.'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }

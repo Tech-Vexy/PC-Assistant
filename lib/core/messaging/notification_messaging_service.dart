@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import '../../platform/android/android_bridge.dart';
 import '../database/local_database.dart';
 import '../security/sensitive_app_guard.dart';
@@ -13,7 +14,7 @@ class NotificationItem {
   final DateTime timestamp;
   final bool canReply;
   final String
-      triageCategory; // 'urgent_message', 'important_info', 'low_priority'
+  triageCategory; // 'urgent_message', 'important_info', 'low_priority'
 
   const NotificationItem({
     required this.key,
@@ -27,15 +28,15 @@ class NotificationItem {
   });
 
   Map<String, dynamic> toJson() => {
-        'key': key,
-        'package_name': packageName,
-        'app_name': appName,
-        'title': title,
-        'content': content,
-        'timestamp': timestamp.toIso8601String(),
-        'can_reply': canReply,
-        'triage_category': triageCategory,
-      };
+    'key': key,
+    'package_name': packageName,
+    'app_name': appName,
+    'title': title,
+    'content': content,
+    'timestamp': timestamp.toIso8601String(),
+    'can_reply': canReply,
+    'triage_category': triageCategory,
+  };
 }
 
 /// Triaged executive summary of device notifications.
@@ -53,11 +54,11 @@ class NotificationTriage {
   });
 
   Map<String, dynamic> toJson() => {
-        'urgent_messages': urgentMessages.map((m) => m.toJson()).toList(),
-        'informational': informational.map((m) => m.toJson()).toList(),
-        'low_priority': lowPriority.map((m) => m.toJson()).toList(),
-        'executive_summary': executiveSummary,
-      };
+    'urgent_messages': urgentMessages.map((m) => m.toJson()).toList(),
+    'informational': informational.map((m) => m.toJson()).toList(),
+    'low_priority': lowPriority.map((m) => m.toJson()).toList(),
+    'executive_summary': executiveSummary,
+  };
 }
 
 /// Core service for reading, triaging, and replying to device notifications & messages.
@@ -137,16 +138,18 @@ class NotificationMessagingService {
 
         final category = _classifyCategory(pkg, title, text);
 
-        items.add(NotificationItem(
-          key: key,
-          packageName: pkg,
-          appName: appName,
-          title: title,
-          content: text,
-          timestamp: DateTime.fromMillisecondsSinceEpoch(ts),
-          canReply: canReply,
-          triageCategory: category,
-        ));
+        items.add(
+          NotificationItem(
+            key: key,
+            packageName: pkg,
+            appName: appName,
+            title: title,
+            content: text,
+            timestamp: DateTime.fromMillisecondsSinceEpoch(ts),
+            canReply: canReply,
+            triageCategory: category,
+          ),
+        );
       }
     }
 
@@ -169,16 +172,18 @@ class NotificationMessagingService {
       final ts =
           row['timestamp'] as int? ?? DateTime.now().millisecondsSinceEpoch;
 
-      items.add(NotificationItem(
-        key: key,
-        packageName: pkg,
-        appName: row['app_name']?.toString() ?? _formatPackageName(pkg),
-        title: title,
-        content: content,
-        timestamp: DateTime.fromMillisecondsSinceEpoch(ts),
-        canReply: false,
-        triageCategory: _classifyCategory(pkg, title, content),
-      ));
+      items.add(
+        NotificationItem(
+          key: key,
+          packageName: pkg,
+          appName: row['app_name']?.toString() ?? _formatPackageName(pkg),
+          title: title,
+          content: content,
+          timestamp: DateTime.fromMillisecondsSinceEpoch(ts),
+          canReply: false,
+          triageCategory: _classifyCategory(pkg, title, content),
+        ),
+      );
     }
 
     // Filter by app if requested
@@ -186,9 +191,11 @@ class NotificationMessagingService {
     if (appFilter != null && appFilter.trim().isNotEmpty) {
       final f = appFilter.toLowerCase().trim();
       filtered = filtered
-          .where((i) =>
-              i.appName.toLowerCase().contains(f) ||
-              i.packageName.toLowerCase().contains(f))
+          .where(
+            (i) =>
+                i.appName.toLowerCase().contains(f) ||
+                i.packageName.toLowerCase().contains(f),
+          )
           .toList();
     }
 
@@ -256,7 +263,7 @@ class NotificationMessagingService {
     if (!Platform.isAndroid || androidBridge == null) {
       return {
         'status': 'error',
-        'error': 'SMS sending is only supported on Android devices.'
+        'error': 'SMS sending is only supported on Android devices.',
       };
     }
 
@@ -314,12 +321,14 @@ class NotificationMessagingService {
     if (informational.isNotEmpty) {
       final count = informational.length;
       parts.add(
-          '$count update${count > 1 ? 's' : ''} (including ${informational.first.appName})');
+        '$count update${count > 1 ? 's' : ''} (including ${informational.first.appName})',
+      );
     }
 
     if (lowPriority.isNotEmpty) {
       parts.add(
-          '${lowPriority.length} low-priority alert${lowPriority.length > 1 ? 's' : ''}');
+        '${lowPriority.length} low-priority alert${lowPriority.length > 1 ? 's' : ''}',
+      );
     }
 
     return 'Summary: ${parts.join('; ')}.';

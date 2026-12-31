@@ -145,8 +145,10 @@ class DeviceInventory {
   }
 
   /// Bulk-saves entries from a list of maps (e.g., from AndroidBridge).
-  void bulkSave(List<Map<String, dynamic>> apps,
-      {String source = 'PackageManager'}) {
+  void bulkSave(
+    List<Map<String, dynamic>> apps, {
+    String source = 'PackageManager',
+  }) {
     final now = DateTime.now().millisecondsSinceEpoch;
     for (final app in apps) {
       final packageName =
@@ -206,9 +208,11 @@ class DeviceInventory {
     if (query.isEmpty) return _cache.values.toList();
     final lower = query.toLowerCase();
     return _cache.values
-        .where((e) =>
-            e.label.toLowerCase().contains(lower) ||
-            e.packageName.toLowerCase().contains(lower))
+        .where(
+          (e) =>
+              e.label.toLowerCase().contains(lower) ||
+              e.packageName.toLowerCase().contains(lower),
+        )
         .toList();
   }
 
@@ -216,8 +220,9 @@ class DeviceInventory {
   DeviceInventoryEntry? findByLabel(String label) {
     final lower = label.toLowerCase();
     // Exact match first
-    final exact =
-        _cache.values.where((e) => e.label.toLowerCase() == lower).toList();
+    final exact = _cache.values
+        .where((e) => e.label.toLowerCase() == lower)
+        .toList();
     if (exact.isNotEmpty) return exact.first;
 
     // Fuzzy match
@@ -232,8 +237,9 @@ class DeviceInventory {
   /// Returns all entries sorted by label.
   List<DeviceInventoryEntry> getAll() {
     final entries = _cache.values.toList();
-    entries
-        .sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+    entries.sort(
+      (a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()),
+    );
     return entries;
   }
 

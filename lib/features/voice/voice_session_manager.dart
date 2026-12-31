@@ -137,10 +137,9 @@ class VoiceSessionManager extends ChangeNotifier {
   // ------------------------------------------------------------------
 
   VoiceMode get mode => _mode;
-  bool get isActive =>
-      _mode == VoiceMode.cloud
-          ? _pipeline?.isRunning == true
-          : _deviceListening;
+  bool get isActive => _mode == VoiceMode.cloud
+      ? _pipeline?.isRunning == true
+      : _deviceListening;
   bool get isCloud => _mode == VoiceMode.cloud && isActive;
   bool get toggling => _toggling;
   bool get userSpeaking => _userSpeaking;
@@ -265,6 +264,7 @@ class VoiceSessionManager extends ChangeNotifier {
       _notify();
     }
   }
+
   /// Ends the session unconditionally (tray "exit", leaving VoiceScreen).
   Future<void> stop() => _stop();
 
@@ -389,23 +389,23 @@ class VoiceSessionManager extends ChangeNotifier {
         if (tcfg != null) {
           tts = switch (tspec.id) {
             'cartesia' => CartesiaTtsProvider(
-                apiKey: tcfg.apiKey,
-                voiceId: tcfg.voice,
-                modelId: tcfg.model,
-                baseUrl: tcfg.baseUrl,
-              ),
+              apiKey: tcfg.apiKey,
+              voiceId: tcfg.voice,
+              modelId: tcfg.model,
+              baseUrl: tcfg.baseUrl,
+            ),
             'elevenlabs' => ElevenLabsTtsProvider(
-                apiKey: tcfg.apiKey,
-                voiceId: tcfg.voice,
-                modelId: tcfg.model,
-                baseUrl: tcfg.baseUrl,
-              ),
+              apiKey: tcfg.apiKey,
+              voiceId: tcfg.voice,
+              modelId: tcfg.model,
+              baseUrl: tcfg.baseUrl,
+            ),
             'openai' => OpenAiTtsProvider(
-                apiKey: tcfg.apiKey,
-                voiceId: tcfg.voice,
-                modelId: tcfg.model,
-                baseUrl: tcfg.baseUrl,
-              ),
+              apiKey: tcfg.apiKey,
+              voiceId: tcfg.voice,
+              modelId: tcfg.model,
+              baseUrl: tcfg.baseUrl,
+            ),
             _ => null,
           };
           if (tts != null) ttsLabel = tspec.displayName;
@@ -438,8 +438,7 @@ class VoiceSessionManager extends ChangeNotifier {
     pipeline.onMicLevel = (rms) {
       // Throttle level notifications — the recorder emits ~20 chunks/sec.
       final now = DateTime.now();
-      if (now.difference(_lastLevelNotify) <
-          const Duration(milliseconds: 80)) {
+      if (now.difference(_lastLevelNotify) < const Duration(milliseconds: 80)) {
         return;
       }
       _lastLevelNotify = now;
@@ -599,9 +598,7 @@ class VoiceSessionManager extends ChangeNotifier {
     final estimate = Duration(
       milliseconds: (text.length * 70).clamp(1500, 60000),
     );
-    final deadline = DateTime.now().add(
-      estimate + const Duration(seconds: 4),
-    );
+    final deadline = DateTime.now().add(estimate + const Duration(seconds: 4));
 
     var sawSpeaking = _deviceTtsSpeaking;
     final startDeadline = DateTime.now().add(const Duration(seconds: 2));
@@ -633,23 +630,23 @@ class VoiceSessionManager extends ChangeNotifier {
     if (cfg == null) return null;
     final provider = switch (spec.id) {
       'cartesia' => CartesiaTtsProvider(
-          apiKey: cfg.apiKey,
-          voiceId: cfg.voice,
-          modelId: cfg.model,
-          baseUrl: cfg.baseUrl,
-        ),
+        apiKey: cfg.apiKey,
+        voiceId: cfg.voice,
+        modelId: cfg.model,
+        baseUrl: cfg.baseUrl,
+      ),
       'elevenlabs' => ElevenLabsTtsProvider(
-          apiKey: cfg.apiKey,
-          voiceId: cfg.voice,
-          modelId: cfg.model,
-          baseUrl: cfg.baseUrl,
-        ),
+        apiKey: cfg.apiKey,
+        voiceId: cfg.voice,
+        modelId: cfg.model,
+        baseUrl: cfg.baseUrl,
+      ),
       'openai' => OpenAiTtsProvider(
-          apiKey: cfg.apiKey,
-          voiceId: cfg.voice,
-          modelId: cfg.model,
-          baseUrl: cfg.baseUrl,
-        ),
+        apiKey: cfg.apiKey,
+        voiceId: cfg.voice,
+        modelId: cfg.model,
+        baseUrl: cfg.baseUrl,
+      ),
       _ => null,
     };
     _cloudTts = provider;

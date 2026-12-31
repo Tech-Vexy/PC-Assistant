@@ -24,7 +24,9 @@ class MockTelephonyHostApi implements TelephonyHostApi {
 
   @override
   Future<TelephonyActionResultDto> sendSms(
-      String phoneNumber, String message) async {
+    String phoneNumber,
+    String message,
+  ) async {
     return sendSmsResult ??
         TelephonyActionResultDto(
           status: 'sent',
@@ -61,10 +63,7 @@ class MockTelephonyHostApi implements TelephonyHostApi {
   @override
   Future<TelephonyActionResultDto> makeCall(String phoneNumber) async {
     return makeCallResult ??
-        TelephonyActionResultDto(
-          status: 'calling',
-          phoneNumber: phoneNumber,
-        );
+        TelephonyActionResultDto(status: 'calling', phoneNumber: phoneNumber);
   }
 
   @override
@@ -111,17 +110,19 @@ void main() {
       expect(res.error, isNull);
     });
 
-    test('sendSms returns backward-compatible Map for existing tools',
-        () async {
-      final res = await service.sendSms(
-        phoneNumber: '+15551234',
-        message: 'Test message',
-      );
+    test(
+      'sendSms returns backward-compatible Map for existing tools',
+      () async {
+        final res = await service.sendSms(
+          phoneNumber: '+15551234',
+          message: 'Test message',
+        );
 
-      expect(res['status'], equals('sent'));
-      expect(res['phone_number'], equals('+15551234'));
-      expect(res['message'], equals('Test message'));
-    });
+        expect(res['status'], equals('sent'));
+        expect(res['phone_number'], equals('+15551234'));
+        expect(res['message'], equals('Test message'));
+      },
+    );
 
     test('getSmsMessages returns parsed list of messages', () async {
       final res = await service.getSmsMessages(limit: 10);
@@ -151,23 +152,26 @@ void main() {
     });
 
     test(
-        'Non-Android platform safely returns error state without calling native',
-        () async {
-      final desktopService =
-          TelephonyService.custom(hostApi: mockApi, isAndroid: false);
+      'Non-Android platform safely returns error state without calling native',
+      () async {
+        final desktopService = TelephonyService.custom(
+          hostApi: mockApi,
+          isAndroid: false,
+        );
 
-      expect(await desktopService.initialize(), isFalse);
-      expect(await desktopService.isTelephonyAvailable(), isFalse);
+        expect(await desktopService.initialize(), isFalse);
+        expect(await desktopService.isTelephonyAvailable(), isFalse);
 
-      final sms = await desktopService.sendSms(
-        phoneNumber: '123',
-        message: 'hi',
-      );
-      expect(sms['status'], equals('error'));
+        final sms = await desktopService.sendSms(
+          phoneNumber: '123',
+          message: 'hi',
+        );
+        expect(sms['status'], equals('error'));
 
-      final call = await desktopService.makeCall('123');
-      expect(call['status'], equals('error'));
-    });
+        final call = await desktopService.makeCall('123');
+        expect(call['status'], equals('error'));
+      },
+    );
 
     test('DTO encode/decode round-trip integrity', () {
       final dto = SmsMessageDto(

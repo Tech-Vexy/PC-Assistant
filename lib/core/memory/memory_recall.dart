@@ -24,15 +24,15 @@ class RecalledMemory {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'content': content,
-        'category': category,
-        'source': source,
-        'origin': origin,
-        'importance': importance,
-        'date': date,
-        'rank': rank,
-      };
+    'id': id,
+    'content': content,
+    'category': category,
+    'source': source,
+    'origin': origin,
+    'importance': importance,
+    'date': date,
+    'rank': rank,
+  };
 }
 
 /// A prior deliverable record found by the repetition guard.
@@ -50,11 +50,11 @@ class PriorDeliverable {
   });
 
   Map<String, dynamic> toJson() => {
-        'session_id': sessionId,
-        'date': date,
-        'user_request': userRequest,
-        'assistant_summary': assistantSummary,
-      };
+    'session_id': sessionId,
+    'date': date,
+    'user_request': userRequest,
+    'assistant_summary': assistantSummary,
+  };
 }
 
 /// Hybrid memory recall engine.
@@ -224,8 +224,10 @@ class MemoryRecallEngine {
 
   /// Returns true if the user is asking what the assistant knows about them.
   bool isMetaMemoryQuery(String text) {
-    final norm =
-        text.toLowerCase().trim().replaceAll(RegExp(r'''[.,!?;:'"]'''), ' ');
+    final norm = text.toLowerCase().trim().replaceAll(
+      RegExp(r'''[.,!?;:'"]'''),
+      ' ',
+    );
     final patterns = [
       RegExp(r'what\s+(do\s+you\s+)?know\s+(about\s+)?(me|myself)'),
       RegExp(r'what\s+(do\s+you\s+)?remember(\s+about\s+(me|us))?'),
@@ -246,21 +248,29 @@ class MemoryRecallEngine {
   String? detectForgetDirective(String text) {
     final patterns = [
       RegExp(
-          r'^(?:please\s+)?forget\s+(?:about\s+)?(?:all\s+(?:about\s+)?)?(.+)',
-          caseSensitive: false),
+        r'^(?:please\s+)?forget\s+(?:about\s+)?(?:all\s+(?:about\s+)?)?(.+)',
+        caseSensitive: false,
+      ),
       RegExp(
-          r'^(?:please\s+)?(?:delete|remove)\s+(.+?)\s+(?:from\s+(?:your\s+|my\s+)?memory|from\s+vault)',
-          caseSensitive: false),
-      RegExp(r"^(?:please\s+)?don'?t\s+remember\s+(?:about\s+)?(.+)",
-          caseSensitive: false),
-      RegExp(r'^(?:please\s+)?erase\s+(.+?)\s+from\s+memory',
-          caseSensitive: false),
+        r'^(?:please\s+)?(?:delete|remove)\s+(.+?)\s+(?:from\s+(?:your\s+|my\s+)?memory|from\s+vault)',
+        caseSensitive: false,
+      ),
+      RegExp(
+        r"^(?:please\s+)?don'?t\s+remember\s+(?:about\s+)?(.+)",
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'^(?:please\s+)?erase\s+(.+?)\s+from\s+memory',
+        caseSensitive: false,
+      ),
     ];
     for (final p in patterns) {
       final m = p.firstMatch(text.trim());
       if (m != null && m.groupCount >= 1) {
-        final topic =
-            (m.group(1) ?? '').trim().replaceAll(RegExp(r'[.,!?;:]+$'), '');
+        final topic = (m.group(1) ?? '').trim().replaceAll(
+          RegExp(r'[.,!?;:]+$'),
+          '',
+        );
         if (topic.length >= 2) return topic;
       }
     }
@@ -278,7 +288,8 @@ class MemoryRecallEngine {
     final matchExpr = terms.map((w) => '"$w"*').join(' OR ');
 
     try {
-      final result = db.rawSelect('''
+      final result = db.rawSelect(
+        '''
         SELECT m.id, m.content, m.category, m.source, m.origin, m.importance, m.created_at,
                bm25(memories_fts) AS rank
         FROM memories_fts
@@ -286,7 +297,9 @@ class MemoryRecallEngine {
         WHERE memories_fts MATCH ?
         ORDER BY rank
         LIMIT 8
-      ''', [matchExpr]);
+      ''',
+        [matchExpr],
+      );
 
       return result.map(_rowToMemory).toList();
     } catch (_) {
@@ -352,8 +365,10 @@ class MemoryRecallEngine {
       final score = 1.0 / (rrfK + i + 1);
       if (fusedMap.containsKey(m.id)) {
         final existing = fusedMap[m.id]!;
-        fusedMap[m.id] =
-            (memory: existing.memory, rrfScore: existing.rrfScore + score);
+        fusedMap[m.id] = (
+          memory: existing.memory,
+          rrfScore: existing.rrfScore + score,
+        );
       } else {
         fusedMap[m.id] = (memory: m, rrfScore: score);
       }
@@ -374,21 +389,26 @@ class MemoryRecallEngine {
   }
 
   List<RecalledMemory> _allMemories({int limit = 20}) {
-    final rows = db.rawSelect('''
+    final rows = db.rawSelect(
+      '''
       SELECT id, content, category, source, origin, importance, created_at,
              -1.0 AS rank
       FROM memories_v2
       ORDER BY importance DESC, id DESC
       LIMIT ?
-    ''', [limit]);
+    ''',
+      [limit],
+    );
     return rows.map(_rowToMemory).toList();
   }
 
   // ── Repetition Guard ───────────────────────────────────────────────────────
 
   /// Scans recent conversation messages to detect repeated deliverable requests.
-  List<PriorDeliverable> findPriorDeliverables(String userMessage,
-      {int? excludeSessionId}) {
+  List<PriorDeliverable> findPriorDeliverables(
+    String userMessage, {
+    int? excludeSessionId,
+  }) {
     final words = keywordsFrom(userMessage);
     if (words.isEmpty) return [];
 
@@ -396,7 +416,8 @@ class MemoryRecallEngine {
     final seenSessionIds = <int>{};
 
     for (final word in words.take(4)) {
-      final rows = db.rawSelect('''
+      final rows = db.rawSelect(
+        '''
         SELECT cm.id AS msgId,
                cm.session_id AS sessionId,
                cm.content AS content,
@@ -407,34 +428,41 @@ class MemoryRecallEngine {
           AND lower(cm.content) LIKE ?
         ORDER BY cm.id DESC
         LIMIT 3
-      ''', [excludeSessionId ?? 0, '%${word.toLowerCase()}%']);
+      ''',
+        [excludeSessionId ?? 0, '%${word.toLowerCase()}%'],
+      );
 
       for (final row in rows) {
         final sessionId = row['sessionId'] as int;
         if (seenSessionIds.contains(sessionId)) continue;
 
-        final assistantRows = db.rawSelect('''
+        final assistantRows = db.rawSelect(
+          '''
           SELECT content FROM conversation_messages
           WHERE session_id = ? AND role = 'assistant' AND id > ?
           ORDER BY id ASC LIMIT 1
-        ''', [sessionId, row['msgId'] as int]);
+        ''',
+          [sessionId, row['msgId'] as int],
+        );
 
         if (assistantRows.isNotEmpty) {
           final summary = (assistantRows.first['content'] as String).substring(
-              0,
-              (assistantRows.first['content'] as String).length > 280
-                  ? 280
-                  : (assistantRows.first['content'] as String).length);
-          final date =
-              DateTime.fromMillisecondsSinceEpoch(row['createdAt'] as int)
-                  .toIso8601String()
-                  .substring(0, 10);
-          candidates.add(PriorDeliverable(
-            sessionId: sessionId,
-            date: date,
-            userRequest: row['content'] as String,
-            assistantSummary: summary,
-          ));
+            0,
+            (assistantRows.first['content'] as String).length > 280
+                ? 280
+                : (assistantRows.first['content'] as String).length,
+          );
+          final date = DateTime.fromMillisecondsSinceEpoch(
+            row['createdAt'] as int,
+          ).toIso8601String().substring(0, 10);
+          candidates.add(
+            PriorDeliverable(
+              sessionId: sessionId,
+              date: date,
+              userRequest: row['content'] as String,
+              assistantSummary: summary,
+            ),
+          );
           seenSessionIds.add(sessionId);
         }
       }
@@ -456,7 +484,8 @@ class MemoryRecallEngine {
     int count = 0;
 
     try {
-      final rows = db.rawSelect('''
+      final rows = db.rawSelect(
+        '''
         SELECT m.id
         FROM memories_v2 m
         WHERE m.id IN (
@@ -464,7 +493,9 @@ class MemoryRecallEngine {
         )
         OR lower(m.category) LIKE ?
         OR lower(m.content) LIKE ?
-      ''', [matchExpr, '%${topic.toLowerCase()}%', '%${topic.toLowerCase()}%']);
+      ''',
+        [matchExpr, '%${topic.toLowerCase()}%', '%${topic.toLowerCase()}%'],
+      );
 
       for (final row in rows) {
         final id = row['id'] as int;

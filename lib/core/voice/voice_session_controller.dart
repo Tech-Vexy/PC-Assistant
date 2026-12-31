@@ -80,13 +80,15 @@ class VoiceSessionController {
     }
     _state = next;
     if (!_events.isClosed) {
-      _events.add(VoiceSessionEvent(
-        state: next,
-        turnId: _turnId,
-        transcript: transcript,
-        partial: partial,
-        error: error,
-      ));
+      _events.add(
+        VoiceSessionEvent(
+          state: next,
+          turnId: _turnId,
+          transcript: transcript,
+          partial: partial,
+          error: error,
+        ),
+      );
     }
   }
 

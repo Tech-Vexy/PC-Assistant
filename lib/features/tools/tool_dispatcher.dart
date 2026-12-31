@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:dartantic_ai/dartantic_ai.dart';
 import 'package:flutter/foundation.dart';
+
 import '../../core/agent/agent_thought_bus.dart';
 import '../../core/agent/dartantic_agent.dart';
 import '../../core/agent/mission_engine.dart';
@@ -45,7 +47,8 @@ class ToolDispatcher {
   final Future<Map<String, dynamic>?> Function(
     String tool,
     Map<String, dynamic> args,
-  )? netMeshDelegate;
+  )?
+  netMeshDelegate;
   final DesktopDriver? desktopDriver;
   final KeyVault? keyVault;
   String? activePackageName; // Tracked foreground app on Android
@@ -107,10 +110,9 @@ class ToolDispatcher {
   /// Lazily-constructed mission engine bound to this dispatcher's
   /// [dispatch] for step execution.
   MissionEngine get missionEngine => _missionEngine ??= MissionEngine(
-        db: db,
-        executeStep: (toolName, args) =>
-            dispatch(toolName: toolName, args: args),
-      );
+    db: db,
+    executeStep: (toolName, args) => dispatch(toolName: toolName, args: args),
+  );
 
   /// Trajectory journal for agent run inspection tools.
   TrajectoryJournal get trajectoryJournal =>
@@ -138,9 +140,10 @@ class ToolDispatcher {
     this.intentCompiler,
     AgentPolicyEngine? policyEngine,
     DeviceOperationsService? deviceOperations,
-  })  : policyEngine = policyEngine ?? AgentPolicyEngine(),
-        _hasCustomDeviceOps = deviceOperations != null {
-    _deviceOps = deviceOperations ??
+  }) : policyEngine = policyEngine ?? AgentPolicyEngine(),
+       _hasCustomDeviceOps = deviceOperations != null {
+    _deviceOps =
+        deviceOperations ??
         DeviceOperationsService(
           androidBridge: androidBridge,
           desktopDriver: desktopDriver,
@@ -266,10 +269,7 @@ class ToolDispatcher {
 
   void setDartanticAgent(CloudInferenceAgent agent) {
     dartanticAgent = agent;
-    _extractor = MemoryExtractor(
-      dartanticAgent: agent,
-      llmClient: llmClient,
-    );
+    _extractor = MemoryExtractor(dartanticAgent: agent, llmClient: llmClient);
     _skillGen = DynamicSkillGenerator(
       dartanticAgent: agent,
       llmClient: llmClient,
@@ -298,7 +298,8 @@ class ToolDispatcher {
           'status': 'device_locked',
           'unlock_required': true,
           'security_alert': reason,
-          'message': 'Device is currently locked. Call unlock_device first so '
+          'message':
+              'Device is currently locked. Call unlock_device first so '
               'the owner can authenticate via Face Unlock, Biometrics, or '
               'Extend Unlock.',
         };
@@ -314,9 +315,9 @@ class ToolDispatcher {
           toolName == 'input_text' ||
           toolName == 'open_application' ||
           toolName == 'get_clipboard') {
-        final targetPkg = (args['package_name'] ??
-                args['app_name'] ??
-                args['app']) as String? ??
+        final targetPkg =
+            (args['package_name'] ?? args['app_name'] ?? args['app'])
+                as String? ??
             activePackageName;
         final decision = guard.evaluate(packageName: targetPkg);
         if (decision.isBlocked) {
@@ -335,8 +336,10 @@ class ToolDispatcher {
       }
 
       // 1.5 Agent Policy Gate — rate limits + catastrophic command patterns
-      final policyDecision =
-          policyEngine.evaluate(toolName: toolName, args: args);
+      final policyDecision = policyEngine.evaluate(
+        toolName: toolName,
+        args: args,
+      );
       if (!policyDecision.allowed) {
         db.logAudit(
           toolName: toolName,
@@ -347,7 +350,8 @@ class ToolDispatcher {
         return {
           'status': 'policy_blocked',
           'policy': policyDecision.toJson(),
-          'message': policyDecision.reason ??
+          'message':
+              policyDecision.reason ??
               'Tool call blocked by agent policy engine',
         };
       }
@@ -855,7 +859,11 @@ class ToolDispatcher {
     } catch (e) {
       final errResult = {'error': e.toString()};
       db.logAudit(
-          toolName: toolName, args: args, result: errResult, isBlocked: false);
+        toolName: toolName,
+        args: args,
+        result: errResult,
+        isBlocked: false,
+      );
       return errResult;
     }
   }
@@ -913,7 +921,7 @@ class ToolDispatcher {
         reversalData: {
           'action': 'restore',
           'key': key,
-          'previous_value': previous
+          'previous_value': previous,
         },
       );
       return {'status': 'forgotten', 'key': key};
@@ -949,12 +957,9 @@ class ToolDispatcher {
       'onboarding',
     };
     final rawSource = args['source'] as String?;
-    final source =
-        allowedSources.contains(rawSource) ? rawSource! : 'agent';
+    final source = allowedSources.contains(rawSource) ? rawSource! : 'agent';
     final rawOrigin = (args['origin'] as String?)?.trim();
-    final origin = (rawOrigin == null || rawOrigin.isEmpty)
-        ? null
-        : rawOrigin;
+    final origin = (rawOrigin == null || rawOrigin.isEmpty) ? null : rawOrigin;
 
     final embedding = MemoryVectorEngine.serializeEmbedding(
       MemoryVectorEngine.generateEmbedding(content),
@@ -972,14 +977,14 @@ class ToolDispatcher {
     if (id == -1) {
       return {
         'status': 'duplicate',
-        'message': 'A similar memory already exists'
+        'message': 'A similar memory already exists',
       };
     }
     return {
       'status': 'saved',
       'id': id,
       'content': content,
-      'category': category
+      'category': category,
     };
   }
 
@@ -1030,7 +1035,8 @@ class ToolDispatcher {
 
   /// Generates a new workflow skill from a natural language description.
   Future<Map<String, dynamic>> _handleGenerateSkill(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final description = args['description'] as String? ?? '';
     if (description.trim().isEmpty) return {'error': 'description is required'};
     final isAndroid = args['platform'] == 'android';
@@ -1045,33 +1051,43 @@ class ToolDispatcher {
     }
 
     // Auto-save as a workflow
-    db.saveWorkflow(skill.name,
-        description: skill.description, steps: skill.steps);
+    db.saveWorkflow(
+      skill.name,
+      description: skill.description,
+      steps: skill.steps,
+    );
 
     return {
       'status': 'generated',
       'skill': skill.toJson(),
-      'message': 'Skill "${skill.name}" generated and saved as a workflow. '
+      'message':
+          'Skill "${skill.name}" generated and saved as a workflow. '
           'Call run_workflow with name "${skill.name}" to execute it.',
     };
   }
 
   /// Learns a skill from a recent tool-call history.
   Future<Map<String, dynamic>> _handleLearnSkill(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final skillName = args['name'] as String? ?? '';
     if (skillName.trim().isEmpty) return {'error': 'name is required'};
     final rawHistory = args['history'] as List<dynamic>? ?? [];
-    final history =
-        rawHistory.map((h) => Map<String, dynamic>.from(h as Map)).toList();
+    final history = rawHistory
+        .map((h) => Map<String, dynamic>.from(h as Map))
+        .toList();
 
     if (history.isEmpty) {
       // Fall back to recent audit log
       final audits = db.getRecentAudits(limit: 20);
-      history.addAll(audits.map((a) => {
+      history.addAll(
+        audits.map(
+          (a) => {
             'tool': a['tool_name'],
             'args': jsonDecode(a['args_json'] as String? ?? '{}'),
-          }));
+          },
+        ),
+      );
     }
 
     final skill = await _skillGen.learnFromHistory(
@@ -1081,12 +1097,15 @@ class ToolDispatcher {
 
     if (skill == null) {
       return {
-        'error': 'Could not synthesize a skill from the provided history.'
+        'error': 'Could not synthesize a skill from the provided history.',
       };
     }
 
-    db.saveWorkflow(skill.name,
-        description: skill.description, steps: skill.steps);
+    db.saveWorkflow(
+      skill.name,
+      description: skill.description,
+      steps: skill.steps,
+    );
 
     return {
       'status': 'learned',
@@ -1138,7 +1157,8 @@ class ToolDispatcher {
           db.deleteWorkflow(name);
         } else if (action == 'restore') {
           final desc = reversal['previous_description'] as String?;
-          final steps = (reversal['previous_steps'] as List<dynamic>?)
+          final steps =
+              (reversal['previous_steps'] as List<dynamic>?)
                   ?.cast<Map<String, dynamic>>() ??
               [];
           db.saveWorkflow(name, description: desc, steps: steps);
@@ -1147,7 +1167,8 @@ class ToolDispatcher {
     } else if (tool == 'delete_workflow') {
       final name = reversal['name'] as String?;
       final desc = reversal['previous_description'] as String?;
-      final steps = (reversal['previous_steps'] as List<dynamic>?)
+      final steps =
+          (reversal['previous_steps'] as List<dynamic>?)
               ?.cast<Map<String, dynamic>>() ??
           [];
       if (name != null) {
@@ -1206,7 +1227,8 @@ class ToolDispatcher {
   /// for [prompt]. Returns null when no planner is configured or the
   /// response cannot be parsed.
   Future<List<Map<String, dynamic>>?> _generateStepsViaLlm(
-      String prompt) async {
+    String prompt,
+  ) async {
     if (dartanticAgent == null && llmClient == null) return null;
     try {
       String raw = '';
@@ -1234,18 +1256,18 @@ class ToolDispatcher {
       final end = raw.lastIndexOf(']');
       if (start != -1 && end > start) {
         final decoded = jsonDecode(raw.substring(start, end + 1)) as List;
-        return decoded
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
+        return decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
       }
     } catch (_) {}
     return null;
   }
 
   Future<Map<String, dynamic>> _handlePlanTask(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final goal = args['goal'] as String;
-    final planPrompt = '''
+    final planPrompt =
+        '''
 Decompose this goal into a JSON array of executable tool steps for ${Platform.operatingSystem}.
 Goal: "$goal"
 Allowed tools: ${_planAvailableTools.join(', ')}
@@ -1255,9 +1277,7 @@ Return ONLY a JSON array:
 
     final steps = await _generateStepsViaLlm(planPrompt);
     if (steps == null) {
-      return {
-        'error': 'No AI planner configured (configure NVIDIA NIM)',
-      };
+      return {'error': 'No AI planner configured (configure NVIDIA NIM)'};
     }
 
     final planId = 'plan_${DateTime.now().millisecondsSinceEpoch}';
@@ -1273,19 +1293,21 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleExecutePlan(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final planId = args['plan_id'] as String;
     final plan = db.getPlan(planId);
     if (plan == null) {
       return {'error': 'Plan "$planId" not found'};
     }
 
-    var steps = (plan['steps'] as List<dynamic>)
-        .cast<Map<String, dynamic>>();
+    var steps = (plan['steps'] as List<dynamic>).cast<Map<String, dynamic>>();
     // Self-critique budget: on step failure the planner is asked to revise
     // the remaining steps (replan) instead of aborting outright.
-    final maxReplans =
-        ((args['max_replans'] as num?)?.toInt() ?? 2).clamp(0, 5);
+    final maxReplans = ((args['max_replans'] as num?)?.toInt() ?? 2).clamp(
+      0,
+      5,
+    );
     var replansUsed = 0;
     db.updatePlanStatus(planId, 'running');
     final planSession = AgentThoughtBus.instance.startSession(
@@ -1302,12 +1324,11 @@ Return ONLY a JSON array:
         final step = steps[i];
         final stepTool = step['tool'] as String;
         final stepArgs = (step['args'] as Map<String, dynamic>?) ?? {};
-        final stepDesc = step['description']?.toString() ??
+        final stepDesc =
+            step['description']?.toString() ??
             step['purpose']?.toString() ??
             stepTool;
-        planSession.emitBeat(
-          'Step ${i + 1} of ${steps.length}: $stepDesc',
-        );
+        planSession.emitBeat('Step ${i + 1} of ${steps.length}: $stepDesc');
 
         final stepRes = await dispatch(toolName: stepTool, args: stepArgs);
         executionLog.add({
@@ -1318,7 +1339,8 @@ Return ONLY a JSON array:
         });
 
         final stepStatus = stepRes['status']?.toString();
-        final failed = stepRes.containsKey('error') ||
+        final failed =
+            stepRes.containsKey('error') ||
             stepRes.containsKey('blocked') ||
             stepStatus == 'blocked' ||
             stepStatus == 'device_locked' ||
@@ -1357,7 +1379,8 @@ Return ONLY a JSON array:
             'plan_id': planId,
             'failed_step': i + 1,
             'replans_used': replansUsed,
-            'reason': stepRes['error'] ??
+            'reason':
+                stepRes['error'] ??
                 stepRes['security_alert'] ??
                 'Execution halted',
             'log': executionLog,
@@ -1395,12 +1418,16 @@ Return ONLY a JSON array:
     final completedSummary = executionLog
         .where((e) => e['tool'] != null)
         .take(failedIndex)
-        .map((e) => '- step ${e['step_id']}: ${e['tool']} → '
-            '${(e['result'] as Map?)?['status'] ?? 'done'}')
+        .map(
+          (e) =>
+              '- step ${e['step_id']}: ${e['tool']} → '
+              '${(e['result'] as Map?)?['status'] ?? 'done'}',
+        )
         .join('\n');
     final failedStep = steps[failedIndex];
 
-    final prompt = '''
+    final prompt =
+        '''
 A plan execution failed. Critique what went wrong and produce a REVISED
 JSON array of steps to accomplish the remaining objective — include
 retrying or working around the failed step. Do not repeat already-
@@ -1430,8 +1457,9 @@ Return ONLY a JSON array:
     final name = args['name'] as String;
     final desc = args['description'] as String?;
     final rawSteps = args['steps'] as List<dynamic>;
-    final steps =
-        rawSteps.map((s) => Map<String, dynamic>.from(s as Map)).toList();
+    final steps = rawSteps
+        .map((s) => Map<String, dynamic>.from(s as Map))
+        .toList();
 
     final previous = db.getWorkflow(name);
     db.saveWorkflow(name, description: desc, steps: steps);
@@ -1455,17 +1483,20 @@ Return ONLY a JSON array:
   Map<String, dynamic> _handleSaveWorkflowSkill(Map<String, dynamic> args) {
     final name = args['name'] as String? ?? 'unnamed_workflow';
     final description = args['description'] as String? ?? '';
-    final markdownContent = args['markdown_content'] as String? ??
+    final markdownContent =
+        args['markdown_content'] as String? ??
         args['instructions'] as String? ??
         '# $name\n\n$description';
     final version = args['version'] as String? ?? '1.0.0';
-    final platforms = (args['platforms'] as List<dynamic>? ??
-            ['android', 'linux', 'windows', 'macos'])
-        .cast<String>();
+    final platforms =
+        (args['platforms'] as List<dynamic>? ??
+                ['android', 'linux', 'windows', 'macos'])
+            .cast<String>();
     final parameters = (args['parameters'] as Map<String, dynamic>? ?? {});
     final rawSteps = args['steps'] as List<dynamic>? ?? [];
-    final steps =
-        rawSteps.map((s) => Map<String, dynamic>.from(s as Map)).toList();
+    final steps = rawSteps
+        .map((s) => Map<String, dynamic>.from(s as Map))
+        .toList();
     final tags = (args['tags'] as List<dynamic>? ?? []).cast<String>();
     final changeSummary =
         args['change_summary'] as String? ?? 'Created via workflow tool';
@@ -1517,8 +1548,7 @@ Return ONLY a JSON array:
     return {
       'count': summary.length,
       'skills': summary,
-      'message':
-          'Lightweight skills summary (Progressive Disclosure L1). Call view_workflow_skill for full instructions.',
+      'message': 'Lightweight skills summary (Progressive Disclosure L1). Call view_workflow_skill for full instructions.',
     };
   }
 
@@ -1532,15 +1562,16 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleRunWorkflow(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final name = args['name'] as String;
     final workflow = db.getWorkflow(name);
     if (workflow == null) {
       return {'error': 'Workflow "$name" not found'};
     }
 
-    final steps =
-        (workflow['steps'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final steps = (workflow['steps'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
     final results = <Map<String, dynamic>>[];
 
     for (int i = 0; i < steps.length; i++) {
@@ -1549,11 +1580,7 @@ Return ONLY a JSON array:
       final stepArgs = (step['args'] as Map<String, dynamic>?) ?? {};
 
       final stepRes = await dispatch(toolName: stepTool, args: stepArgs);
-      results.add({
-        'step': i + 1,
-        'tool': stepTool,
-        'result': stepRes,
-      });
+      results.add({'step': i + 1, 'tool': stepTool, 'result': stepRes});
 
       final stepStatus = stepRes['status']?.toString();
       if (stepRes.containsKey('error') ||
@@ -1619,8 +1646,7 @@ Return ONLY a JSON array:
     // Microsecond timestamp keeps ids unique — a modulo-truncated millisecond
     // value wraps every ~100s and would silently overwrite an existing
     // schedule via ON CONFLICT(id).
-    final id =
-        'sched_${workflowName}_${DateTime.now().microsecondsSinceEpoch}';
+    final id = 'sched_${workflowName}_${DateTime.now().microsecondsSinceEpoch}';
     final now = DateTime.now().millisecondsSinceEpoch;
     final nextRunAt = now + (intervalSeconds * 1000);
 
@@ -1636,8 +1662,8 @@ Return ONLY a JSON array:
       'schedule_id': id,
       'workflow_name': workflowName,
       'interval_seconds': intervalSeconds,
-      'next_run_at':
-          DateTime.fromMillisecondsSinceEpoch(nextRunAt).toIso8601String(),
+      'next_run_at': DateTime.fromMillisecondsSinceEpoch(nextRunAt)
+          .toIso8601String(),
     };
   }
 
@@ -1647,17 +1673,19 @@ Return ONLY a JSON array:
   }
 
   Map<String, dynamic> _handleCancelScheduledWorkflow(
-      Map<String, dynamic> args) {
+    Map<String, dynamic> args,
+  ) {
     final scheduleId = args['schedule_id'] as String;
     final ok = db.deleteScheduledWorkflow(scheduleId);
     return {
       'status': ok ? 'cancelled' : 'not_found',
-      'schedule_id': scheduleId
+      'schedule_id': scheduleId,
     };
   }
 
   Future<Map<String, dynamic>> _handleShellCommand(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (Platform.isAndroid || Platform.isIOS) {
       return {'error': 'Shell commands are not permitted on mobile platforms'};
     }
@@ -1672,15 +1700,12 @@ Return ONLY a JSON array:
         ? ['-NoProfile', '-Command', cmd]
         : ['-c', cmd];
     final process = await Process.start(executable, commandArgs);
-    final stdoutFuture =
-        process.stdout.transform(utf8.decoder).join();
-    final stderrFuture =
-        process.stderr.transform(utf8.decoder).join();
+    final stdoutFuture = process.stdout.transform(utf8.decoder).join();
+    final stderrFuture = process.stderr.transform(utf8.decoder).join();
 
     int exitCode;
     try {
-      exitCode = await process.exitCode
-          .timeout(const Duration(seconds: 60));
+      exitCode = await process.exitCode.timeout(const Duration(seconds: 60));
     } on TimeoutException {
       process.kill();
       exitCode = await process.exitCode;
@@ -1708,8 +1733,7 @@ Return ONLY a JSON array:
     if (query.isEmpty) {
       return {
         'status': 'error',
-        'error':
-            'Provide app_name or package_name. Use list_installed_apps to find the exact package_name.',
+        'error': 'Provide app_name or package_name. Use list_installed_apps to find the exact package_name.',
         'success': false,
       };
     }
@@ -1733,16 +1757,22 @@ Return ONLY a JSON array:
         'success': success,
         if (packageName.isNotEmpty) 'package_name': packageName,
         if (!success)
-          'error': 'Application "$query" was not found on this device. '
+          'error':
+              'Application "$query" was not found on this device. '
               'Use list_installed_apps to see all installed apps with their exact package names.',
       };
     } else if (Platform.isLinux) {
-      await Process.start('gtk-launch', [query],
-          mode: ProcessStartMode.detached);
+      await Process.start('gtk-launch', [
+        query,
+      ], mode: ProcessStartMode.detached);
       return {'status': 'launched', 'app': query};
     } else if (Platform.isWindows) {
-      await Process.start('cmd', ['/c', 'start', '', query],
-          mode: ProcessStartMode.detached);
+      await Process.start('cmd', [
+        '/c',
+        'start',
+        '',
+        query,
+      ], mode: ProcessStartMode.detached);
       return {'status': 'launched', 'app': query};
     }
 
@@ -1750,7 +1780,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleListInstalledApps(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (androidBridge == null || !androidBridge!.isAndroid) {
       return {
         'status': 'error',
@@ -1783,7 +1814,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleClickElement(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final text = args['text'] as String? ?? '';
     final viewId = args['view_id'] as String?;
     final elementToken = args['element_token'] as String?;
@@ -1821,7 +1853,8 @@ Return ONLY a JSON array:
         'success': res.isSuccess,
         if (res.path != null) 'path': res.path,
         if (!res.isSuccess)
-          'error': res.errorMessage ??
+          'error':
+              res.errorMessage ??
               'Click failed — element not found in CUA accessibility tree',
       };
     }
@@ -1835,7 +1868,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleTouchGesture(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (androidBridge == null) {
       return {
         'status': 'error',
@@ -1852,11 +1886,7 @@ Return ONLY a JSON array:
         actionName: 'tap',
         args: args,
         performAction: () => androidBridge!.injectTap(x, y),
-        basePayload: {
-          'gesture': 'tap',
-          'x': x,
-          'y': y,
-        },
+        basePayload: {'gesture': 'tap', 'x': x, 'y': y},
         failureError: 'Tap gesture was not dispatched',
       );
     } else if (type == 'swipe') {
@@ -1877,7 +1907,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleNavigate(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (androidBridge == null) {
       return {
         'status': 'error',
@@ -1911,8 +1942,10 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleInspectScreen(
-      Map<String, dynamic> args) async {
-    final query = args['query'] as String? ??
+    Map<String, dynamic> args,
+  ) async {
+    final query =
+        args['query'] as String? ??
         'Describe what is currently visible on the screen';
     final targetPid = (args['pid'] as num?)?.toInt();
 
@@ -1996,18 +2029,21 @@ Return ONLY a JSON array:
       } catch (_) {}
     } else if (desktopDriver != null) {
       try {
-        visibleNodes =
-            await desktopDriver!.inspectAccessibilityTree(pid: targetPid);
+        visibleNodes = await desktopDriver!.inspectAccessibilityTree(
+          pid: targetPid,
+        );
       } catch (_) {}
     }
 
     return {
       'status': 'done',
       'screen_status': 'inspected_visual_and_hierarchy',
-      'engine':
-          desktopDriver != null ? 'CUA Driver + $visionEngine' : visionEngine,
+      'engine': desktopDriver != null
+          ? 'CUA Driver + $visionEngine'
+          : visionEngine,
       'query': query,
-      'summary': visualAnalysis ??
+      'summary':
+          visualAnalysis ??
           (visibleNodes.isNotEmpty
               ? 'Found ${visibleNodes.length} visible elements on screen.'
               : 'Screen perception processed under security policy.'),
@@ -2019,7 +2055,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleInputText(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final text = args['text'] as String;
     final viewId = args['view_id'] as String?;
     final elementToken = args['element_token'] as String?;
@@ -2030,10 +2067,7 @@ Return ONLY a JSON array:
         actionName: 'input_text',
         args: args,
         performAction: () => androidBridge!.inputText(text, viewId: viewId),
-        basePayload: {
-          'action': 'input_text',
-          'text': text,
-        },
+        basePayload: {'action': 'input_text', 'text': text},
         failureError: 'Text input failed — no editable field focused',
       );
     }
@@ -2068,7 +2102,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleScrollScreen(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final bool forward;
     if (args.containsKey('forward') && args['forward'] is bool) {
       forward = args['forward'] as bool;
@@ -2082,10 +2117,7 @@ Return ONLY a JSON array:
         actionName: 'scroll',
         args: args,
         performAction: () => androidBridge!.scroll(forward: forward),
-        basePayload: {
-          'action': 'scroll',
-          'forward': forward,
-        },
+        basePayload: {'action': 'scroll', 'forward': forward},
         failureError: 'Scroll failed — no scrollable view found',
       );
     }
@@ -2122,14 +2154,12 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleCaptureScreen(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     // Sensitive app shield check
     final decision = guard.evaluate(packageName: activePackageName);
     if (decision.isBlocked) {
-      return {
-        'status': 'blocked',
-        'security_alert': decision.reason,
-      };
+      return {'status': 'blocked', 'security_alert': decision.reason};
     }
 
     if (Platform.isAndroid ||
@@ -2153,8 +2183,7 @@ Return ONLY a JSON array:
             'status': 'captured',
             'format': 'jpeg',
             'bytes_length': bytes.length,
-            'message':
-                'Visual screen frame captured and streamed to active model under security shield approval',
+            'message': 'Visual screen frame captured and streamed to active model under security shield approval',
           };
         }
         return {
@@ -2163,10 +2192,7 @@ Return ONLY a JSON array:
               'Screen capture unavailable or blocked by Android FLAG_SECURE',
         };
       } catch (e) {
-        return {
-          'status': 'error',
-          'error': 'Screen capture failed: $e',
-        };
+        return {'status': 'error', 'error': 'Screen capture failed: $e'};
       }
     }
 
@@ -2192,8 +2218,7 @@ Return ONLY a JSON array:
             'platform': Platform.operatingSystem,
             'engine': 'cua-driver',
             'bytes_length': bytes.length,
-            'summary':
-                'Desktop frame captured via CUA Driver under security shield approval',
+            'summary': 'Desktop frame captured via CUA Driver under security shield approval',
           };
         }
       } catch (_) {}
@@ -2209,7 +2234,8 @@ Return ONLY a JSON array:
   // --- WEB SEARCH & KNOWLEDGE ---
 
   Future<Map<String, dynamic>> _handleWebSearch(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final query = args['query'] as String? ?? '';
     if (query.trim().isEmpty) {
       return {'error': 'Search query is required'};
@@ -2220,8 +2246,9 @@ Return ONLY a JSON array:
         'Answer the user query accurately, concisely, calmly, and factually.';
 
     if (dartanticAgent != null || llmClient != null) {
-      final isComplexQuery =
-          CloudInferenceAgent.isComplexTask(taskDescription: query);
+      final isComplexQuery = CloudInferenceAgent.isComplexTask(
+        taskDescription: query,
+      );
       try {
         if (dartanticAgent != null) {
           final res = await dartanticAgent!.sendPromptResult(
@@ -2266,9 +2293,7 @@ Return ONLY a JSON array:
       }
     }
 
-    return {
-      'error': 'AI synthesis client (NVIDIA NIM) is not configured',
-    };
+    return {'error': 'AI synthesis client (NVIDIA NIM) is not configured'};
   }
 
   // --- PC BRIDGE HANDLERS ---
@@ -2277,8 +2302,7 @@ Return ONLY a JSON array:
     if (pcBridgeClient == null) {
       return {
         'status': 'not_configured',
-        'message':
-            'PC Assistant server bridge is not configured. Configure the PC server URL in Settings.',
+        'message': 'PC Assistant server bridge is not configured. Configure the PC server URL in Settings.',
       };
     }
     return await pcBridgeClient!.checkHealth();
@@ -2288,7 +2312,7 @@ Return ONLY a JSON array:
     if (pcBridgeClient == null) {
       return {
         'status': 'error',
-        'error': 'PC Assistant server bridge is not configured'
+        'error': 'PC Assistant server bridge is not configured',
       };
     }
     return await pcBridgeClient!.syncMemories(db);
@@ -2298,14 +2322,15 @@ Return ONLY a JSON array:
     if (pcBridgeClient == null) {
       return {
         'status': 'error',
-        'error': 'PC Assistant server bridge is not configured'
+        'error': 'PC Assistant server bridge is not configured',
       };
     }
     return await pcBridgeClient!.syncWorkflows(db);
   }
 
   Future<Map<String, dynamic>> _handleDelegateToPc(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final tool = args['tool'] as String? ?? '';
     final toolArgs = (args['args'] as Map<String, dynamic>?) ?? {};
     if (tool.isEmpty) {
@@ -2325,8 +2350,9 @@ Return ONLY a JSON array:
     if (pcBridgeClient == null) {
       return {
         'status': 'error',
-        'error': 'No remote transport configured '
-            '(NetMesh has no peers and the PC bridge is not configured)'
+        'error':
+            'No remote transport configured '
+            '(NetMesh has no peers and the PC bridge is not configured)',
       };
     }
     return await pcBridgeClient!.delegateTool(tool: tool, args: toolArgs);
@@ -2335,7 +2361,8 @@ Return ONLY a JSON array:
   // --- COMPUTER USE (POWERED BY THE CLOUD AGENT) ---
 
   Future<Map<String, dynamic>> _handleComputerUse(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final action = (args['action'] as String? ?? 'click').toLowerCase();
     const supportedActions = {
       'click',
@@ -2349,7 +2376,8 @@ Return ONLY a JSON array:
     if (!supportedActions.contains(action)) {
       return {
         'status': 'error',
-        'error': 'Unsupported computer_use action: "$action". '
+        'error':
+            'Unsupported computer_use action: "$action". '
             'Supported: ${supportedActions.join(', ')}',
       };
     }
@@ -2380,10 +2408,7 @@ Return ONLY a JSON array:
       if (Platform.isAndroid && androidBridge != null) {
         final dir = (args['direction'] as String?) ?? 'down';
         final scrollRes = await _handleScrollScreen({'direction': dir});
-        return {
-          ...scrollRes,
-          'engine': 'Computer Use',
-        };
+        return {...scrollRes, 'engine': 'Computer Use'};
       } else if (desktopDriver != null && desktopDriver!.isCuaConnected) {
         final dir = (args['direction'] as String?) ?? 'down';
         final scrollRes = await _handleScrollScreen({
@@ -2392,20 +2417,14 @@ Return ONLY a JSON array:
             'element_token': args['element_token'],
           if (args['pid'] != null) 'pid': args['pid'],
         });
-        return {
-          ...scrollRes,
-          'engine': 'Computer Use (CUA Driver)',
-        };
+        return {...scrollRes, 'engine': 'Computer Use (CUA Driver)'};
       }
     }
 
     if (action == 'type' && text != null) {
       if (Platform.isAndroid && androidBridge != null) {
         final typeRes = await _handleInputText({'text': text});
-        return {
-          ...typeRes,
-          'engine': 'Computer Use',
-        };
+        return {...typeRes, 'engine': 'Computer Use'};
       } else if (desktopDriver != null && desktopDriver!.isCuaConnected) {
         final typeRes = await _handleInputText({
           'text': text,
@@ -2413,10 +2432,7 @@ Return ONLY a JSON array:
             'element_token': args['element_token'],
           if (args['pid'] != null) 'pid': args['pid'],
         });
-        return {
-          ...typeRes,
-          'engine': 'Computer Use (CUA Driver)',
-        };
+        return {...typeRes, 'engine': 'Computer Use (CUA Driver)'};
       }
     }
 
@@ -2425,18 +2441,15 @@ Return ONLY a JSON array:
         if (coordinate != null && coordinate.length >= 2) {
           final x = (coordinate[0] as num).toDouble();
           final y = (coordinate[1] as num).toDouble();
-          final tapRes =
-              await _handleTouchGesture({'type': 'tap', 'x': x, 'y': y});
-          return {
-            ...tapRes,
-            'engine': 'Computer Use',
-          };
+          final tapRes = await _handleTouchGesture({
+            'type': 'tap',
+            'x': x,
+            'y': y,
+          });
+          return {...tapRes, 'engine': 'Computer Use'};
         } else if (text != null && text.isNotEmpty) {
           final clickRes = await _handleClickElement({'text': text});
-          return {
-            ...clickRes,
-            'engine': 'Computer Use',
-          };
+          return {...clickRes, 'engine': 'Computer Use'};
         }
       } else if (desktopDriver != null && desktopDriver!.isCuaConnected) {
         final pid = (args['pid'] as num?)?.toInt();
@@ -2514,14 +2527,15 @@ Return ONLY a JSON array:
   // --- SUB-AGENT HANDLERS ---
 
   Future<Map<String, dynamic>> _handleSpawnAgent(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final role = args['role'] as String?;
     final instructions = args['instructions'] as String?;
     final rawTools = args['allowed_tools'] as List<dynamic>?;
 
     if (role == null || instructions == null || rawTools == null) {
       return {
-        'error': 'Missing required fields: role, instructions, allowed_tools'
+        'error': 'Missing required fields: role, instructions, allowed_tools',
       };
     }
 
@@ -2559,10 +2573,7 @@ Return ONLY a JSON array:
   Map<String, dynamic> _handleListAgents(Map<String, dynamic> args) {
     final status = args['status'] as String?;
     final agents = db.listAgents(status: status);
-    return {
-      'count': agents.length,
-      'agents': agents,
-    };
+    return {'count': agents.length, 'agents': agents};
   }
 
   Map<String, dynamic> _handleAgentStatus(Map<String, dynamic> args) {
@@ -2580,10 +2591,7 @@ Return ONLY a JSON array:
 
     final status = subAgentManager!.getAgentStatus(agentId);
     if (status != null) {
-      return {
-        'status': 'found',
-        'agent': status,
-      };
+      return {'status': 'found', 'agent': status};
     }
     return {'status': 'not_found', 'agent_id': agentId};
   }
@@ -2624,11 +2632,7 @@ Return ONLY a JSON array:
     );
 
     subAgentManager!.sendToAgent(agentId, 'user', message);
-    return {
-      'status': 'sent',
-      'agent_id': agentId,
-      'message': message,
-    };
+    return {'status': 'sent', 'agent_id': agentId, 'message': message};
   }
 
   // --- MCP SERVER MANAGEMENT HANDLERS ---
@@ -2650,7 +2654,8 @@ Return ONLY a JSON array:
 
     if (url == null && command == null) {
       return {
-        'error': 'Either url (remote HTTP server) or command (local stdio '
+        'error':
+            'Either url (remote HTTP server) or command (local stdio '
             'server) must be provided.',
       };
     }
@@ -2686,7 +2691,8 @@ Return ONLY a JSON array:
       'status': 'registered',
       'name': name,
       'kind': url != null ? 'remote' : 'local',
-      'message': 'MCP server "$name" registered. Pass "$name" in the '
+      'message':
+          'MCP server "$name" registered. Pass "$name" in the '
           'mcp_servers field of spawn_agent to grant it to a sub-agent.',
     };
   }
@@ -2702,10 +2708,7 @@ Return ONLY a JSON array:
     }
 
     final removed = dartanticAgent!.unregisterMcpServer(name);
-    return {
-      'status': removed ? 'removed' : 'not_found',
-      'name': name,
-    };
+    return {'status': removed ? 'removed' : 'not_found', 'name': name};
   }
 
   Map<String, dynamic> _handleListMcpServers() {
@@ -2713,10 +2716,7 @@ Return ONLY a JSON array:
       return {'servers': <String>[], 'count': 0};
     }
     final servers = dartanticAgent!.registeredMcpServers;
-    return {
-      'count': servers.length,
-      'servers': servers,
-    };
+    return {'count': servers.length, 'servers': servers};
   }
 
   // --- DESKTOP AUTOMATION & CUA DRIVER HANDLERS ---
@@ -2743,10 +2743,7 @@ Return ONLY a JSON array:
       if (decision.isBlocked) {
         db.logAudit(
           toolName: 'cua_desktop_shield',
-          args: {
-            'pid': ?targetPid,
-            'window_id': ?targetWindowId,
-          },
+          args: {'pid': ?targetPid, 'window_id': ?targetWindowId},
           isBlocked: true,
           blockReason: decision.reason,
         );
@@ -2762,7 +2759,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleCuaListWindows(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (desktopDriver == null) {
       return {'error': 'CUA Driver is not available on this platform'};
     }
@@ -2797,7 +2795,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleCuaGetWindowState(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (desktopDriver == null) {
       return {'error': 'CUA Driver is not available on this platform'};
     }
@@ -2959,11 +2958,7 @@ Return ONLY a JSON array:
         if (keys.isEmpty) {
           return {'error': 'keys parameter is required for hotkey'};
         }
-        res = await cua.hotkey(
-          keys: keys,
-          pid: pid,
-          windowId: windowId,
-        );
+        res = await cua.hotkey(keys: keys, pid: pid, windowId: windowId);
         break;
 
       case 'scroll':
@@ -2982,12 +2977,7 @@ Return ONLY a JSON array:
         if (x == null || y == null) {
           return {'error': 'x and y coordinates are required for move'};
         }
-        res = await cua.move(
-          x: x,
-          y: y,
-          pid: pid,
-          windowId: windowId,
-        );
+        res = await cua.move(x: x, y: y, pid: pid, windowId: windowId);
         break;
 
       case 'drag':
@@ -2995,7 +2985,7 @@ Return ONLY a JSON array:
         final endY = (args['end_y'] as num?)?.toInt();
         if (x == null || y == null || endX == null || endY == null) {
           return {
-            'error': 'x, y, end_x, and end_y coordinates are required for drag'
+            'error': 'x, y, end_x, and end_y coordinates are required for drag',
           };
         }
         res = await cua.drag(
@@ -3033,7 +3023,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleMoveMouse(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (desktopDriver == null) {
       return {'error': 'Desktop automation is not available on this platform'};
     }
@@ -3059,7 +3050,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleClickMouse(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (desktopDriver == null) {
       return {'error': 'Desktop automation is not available on this platform'};
     }
@@ -3074,8 +3066,8 @@ Return ONLY a JSON array:
     final button = buttonStr == 'right'
         ? MouseButton.right
         : buttonStr == 'middle'
-            ? MouseButton.middle
-            : MouseButton.left;
+        ? MouseButton.middle
+        : MouseButton.left;
 
     final success = await desktopDriver!.clickMouse(
       button: button,
@@ -3096,7 +3088,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleTypeTextKeyboard(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (desktopDriver == null) {
       return {'error': 'Desktop automation is not available on this platform'};
     }
@@ -3128,7 +3121,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handlePressKey(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (desktopDriver == null) {
       return {'error': 'Desktop automation is not available on this platform'};
     }
@@ -3190,7 +3184,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleScrollMouse(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (desktopDriver == null) {
       return {'error': 'Desktop automation is not available on this platform'};
     }
@@ -3219,7 +3214,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleGetScreenSize(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (desktopDriver == null) {
       return {'error': 'Desktop automation is not available on this platform'};
     }
@@ -3236,21 +3232,19 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleListRunningApps(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (desktopDriver == null) {
       return {'error': 'Desktop automation is not available on this platform'};
     }
 
     final apps = await desktopDriver!.getRunningApps();
-    return {
-      'status': 'done',
-      'count': apps.length,
-      'apps': apps,
-    };
+    return {'status': 'done', 'count': apps.length, 'apps': apps};
   }
 
   Future<Map<String, dynamic>> _handleCloseApp(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (desktopDriver == null) {
       return {'error': 'Desktop automation is not available on this platform'};
     }
@@ -3290,7 +3284,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleGetSmsMessages(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (androidBridge == null) {
       return {'error': 'Telephony is not available on this platform'};
     }
@@ -3302,7 +3297,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleCallContact(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final contactName =
         args['contact_name'] as String? ?? args['name'] as String?;
     final phoneNumber =
@@ -3313,8 +3309,7 @@ Return ONLY a JSON array:
     if ((contactName == null || contactName.trim().isEmpty) &&
         (phoneNumber == null || phoneNumber.trim().isEmpty)) {
       return {
-        'error':
-            'Either contact_name or phone_number is required to initiate a call.'
+        'error': 'Either contact_name or phone_number is required to initiate a call.',
       };
     }
 
@@ -3339,7 +3334,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleOperateDialer(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (androidBridge == null) {
       return {'error': 'Dialer automation is only available on Android'};
     }
@@ -3352,12 +3348,13 @@ Return ONLY a JSON array:
     final simName = args['sim_name'] as String?;
     final appName = args['app_name'] as String? ?? 'Phone';
 
-    final goal = args['goal'] as String? ??
+    final goal =
+        args['goal'] as String? ??
         (contactName != null && contactName.trim().isNotEmpty
             ? 'call contact'
             : (phoneNumber != null && phoneNumber.trim().isNotEmpty
-                ? 'call number'
-                : 'operate dialer'));
+                  ? 'call number'
+                  : 'operate dialer'));
 
     return await _deviceAppOperator.operateApp(
       appName: appName,
@@ -3373,7 +3370,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleOperateDevice(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final appName = args['app_name'] as String? ?? 'Phone';
     final goal = args['goal'] as String? ?? '';
     final parameters = (args['parameters'] as Map<String, dynamic>?) ?? {};
@@ -3390,23 +3388,22 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleGetNetworkInfo(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     return await _deviceOps.getNetworkDetails();
   }
 
   // --- CONTACTS, DEFAULT ASSISTANT & DEVICE ADMIN HANDLERS ---
 
   Future<Map<String, dynamic>> _handleGetContacts(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (androidBridge == null) {
       return {'error': 'Contacts access is only available on Android devices'};
     }
     final query = args['query'] as String?;
     final contacts = await androidBridge!.getContacts(query: query);
-    return {
-      'count': contacts.length,
-      'contacts': contacts,
-    };
+    return {'count': contacts.length, 'contacts': contacts};
   }
 
   Future<Map<String, dynamic>> _handleLockDevice() async {
@@ -3414,7 +3411,7 @@ Return ONLY a JSON array:
         desktopDriver == null &&
         !_hasCustomDeviceOps) {
       return {
-        'error': 'Device locking requires an active Android or Desktop driver'
+        'error': 'Device locking requires an active Android or Desktop driver',
       };
     }
     return await _deviceOps.lockScreen();
@@ -3431,7 +3428,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleSetClipboard(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final text = args['text'] as String?;
     if (text == null) {
       return {'error': 'text parameter is required'};
@@ -3447,14 +3445,12 @@ Return ONLY a JSON array:
         },
       );
     }
-    return {
-      'status': res['status'],
-      'length': res['length'],
-    };
+    return {'status': res['status'], 'length': res['length']};
   }
 
   Future<Map<String, dynamic>> _handleSetVolume(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final stream = (args['stream'] as String?) ?? 'media';
     final level = (args['level'] as num?)?.toInt();
     final action = args['action'] as String?;
@@ -3482,7 +3478,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleSetRingerMode(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final mode = (args['mode'] as String?)?.trim() ?? '';
     if (mode.isEmpty) {
       return {'error': 'mode is required ("normal", "vibrate", or "silent")'};
@@ -3491,7 +3488,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleControlMedia(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final command = (args['command'] as String?)?.trim() ?? '';
     if (command.isEmpty) {
       return {'error': 'command is required (e.g. "play_pause", "next")'};
@@ -3500,7 +3498,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleSetBrightness(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final level = (args['level'] as num?)?.toInt();
     final auto = args['auto'] as bool?;
     if (level == null && auto == null) {
@@ -3518,7 +3517,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleOpenPath(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final path = (args['path'] as String?)?.trim() ?? '';
     if (path.isEmpty) {
       return {'error': 'path parameter is required'};
@@ -3527,7 +3527,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleToggleFlashlight(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (androidBridge == null) {
       return {'error': 'Flashlight control is only available on Android'};
     }
@@ -3536,7 +3537,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleSetAlarm(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (androidBridge == null) {
       return {'error': 'Clock alarm scheduling is only available on Android'};
     }
@@ -3554,11 +3556,13 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleSetTimer(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (androidBridge == null) {
       return {'error': 'Countdown timers are only available on Android'};
     }
-    final seconds = (args['duration_seconds'] as num?)?.toInt() ??
+    final seconds =
+        (args['duration_seconds'] as num?)?.toInt() ??
         (args['seconds'] as num?)?.toInt();
     if (seconds == null || seconds <= 0) {
       return {'error': 'duration_seconds (> 0) is required'};
@@ -3571,7 +3575,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleCreateCalendarEvent(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (androidBridge == null) {
       return {'error': 'Calendar insertion is only available on Android'};
     }
@@ -3601,7 +3606,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleShareContent(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     if (androidBridge == null) {
       return {'error': 'System share sheet is only available on Android'};
     }
@@ -3675,18 +3681,16 @@ Return ONLY a JSON array:
       } finally {
         thoughtSession.complete();
       }
-      return {
-        'status': 'done',
-        'output': outBuf.toString().trim(),
-      };
+      return {'status': 'done', 'output': outBuf.toString().trim()};
     }
 
     return {'error': 'No reasoning engine configured'};
   }
 
   Future<Map<String, dynamic>> _handleGetDeviceAdminStatus() async {
-    final vaultEnabled =
-        keyVault != null ? await keyVault!.isAssistantUnlockEnabled() : true;
+    final vaultEnabled = keyVault != null
+        ? await keyVault!.isAssistantUnlockEnabled()
+        : true;
     return await _deviceOps.getDeviceAdminStatus(
       assistantUnlockEnabled: vaultEnabled,
     );
@@ -3703,8 +3707,9 @@ Return ONLY a JSON array:
       };
     }
 
-    final vaultEnabled =
-        keyVault != null ? await keyVault!.isAssistantUnlockEnabled() : true;
+    final vaultEnabled = keyVault != null
+        ? await keyVault!.isAssistantUnlockEnabled()
+        : true;
     if (!vaultEnabled) {
       const msg = 'Assistant unlock requests are disabled in Privacy Shield.';
       db.logAudit(
@@ -3783,7 +3788,8 @@ Return ONLY a JSON array:
   // --- NOTIFICATION & MESSAGING HANDLERS ---
 
   Future<Map<String, dynamic>> _handleListNotifications(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final unreadOnly = args['unread_only'] as bool? ?? false;
     final app = args['app'] as String?;
     final limit = (args['limit'] as num?)?.toInt() ?? 10;
@@ -3801,21 +3807,23 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleTriageNotifications(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final limit = (args['limit'] as num?)?.toInt() ?? 25;
     final triage = await _notifService.triageNotifications(limit: limit);
     return triage.toJson();
   }
 
   Future<Map<String, dynamic>> _handleReplyToNotification(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final key = args['notification_key'] as String? ?? '';
     final text = args['reply_text'] as String? ?? '';
 
     if (key.isEmpty || text.isEmpty) {
       return {
         'status': 'error',
-        'error': 'notification_key and reply_text are required.'
+        'error': 'notification_key and reply_text are required.',
       };
     }
 
@@ -3824,14 +3832,13 @@ Return ONLY a JSON array:
       'status': ok ? 'replied' : 'failed',
       'key': key,
       'reply_text': text,
-      if (!ok)
-        'error':
-            'Could not send inline reply. Notification may have expired or app does not allow inline replies.',
+      if (!ok) 'error': 'Could not send inline reply. Notification may have expired or app does not allow inline replies.',
     };
   }
 
   Future<Map<String, dynamic>> _handleDismissNotification(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final key = args['notification_key'] as String? ?? '';
     if (key.isEmpty) {
       return {'status': 'error', 'error': 'notification_key is required.'};
@@ -3841,9 +3848,7 @@ Return ONLY a JSON array:
     return {
       'status': ok ? 'dismissed' : 'failed',
       'key': key,
-      if (!ok)
-        'error':
-            'Could not dismiss notification. It may already be gone or notification access is not granted.',
+      if (!ok) 'error': 'Could not dismiss notification. It may already be gone or notification access is not granted.',
     };
   }
 
@@ -3874,10 +3879,12 @@ Return ONLY a JSON array:
     required String failureError,
   }) async {
     final bridge = androidBridge!;
-    final quietWindowMs =
-        ((args['quiet_window_ms'] as num?)?.toInt() ?? 200).clamp(150, 500);
-    final maxWaitMs =
-        ((args['max_settle_ms'] as num?)?.toInt() ?? 1500).clamp(200, 4000);
+    final quietWindowMs = ((args['quiet_window_ms'] as num?)?.toInt() ?? 200)
+        .clamp(150, 500);
+    final maxWaitMs = ((args['max_settle_ms'] as num?)?.toInt() ?? 1500).clamp(
+      200,
+      4000,
+    );
     final verifyDelta = args['verify_delta'] as bool? ?? true;
     final autoAllowPermission = args['auto_allow_permission'] as bool? ?? false;
 
@@ -3954,7 +3961,8 @@ Return ONLY a JSON array:
         dartanticAgent != null) {
       try {
         final recovery = await dartanticAgent!.sendPromptResult(
-          prompt: 'UI action "$actionName" ($basePayload) produced no state '
+          prompt:
+              'UI action "$actionName" ($basePayload) produced no state '
               'delta (hash $preHash). Suggest the next recovery action from '
               '${postNodes.length} visible nodes.',
           isUiRecovery: true,
@@ -4014,7 +4022,8 @@ Return ONLY a JSON array:
       };
     }
 
-    var rawMarks = (nativeSom['som_marks'] as List<dynamic>?)
+    var rawMarks =
+        (nativeSom['som_marks'] as List<dynamic>?)
             ?.whereType<Map>()
             .map((e) => SomMark.fromMap(Map<String, dynamic>.from(e)))
             .toList() ??
@@ -4111,10 +4120,7 @@ Return ONLY a JSON array:
     }
     final decision = guard.evaluate(packageName: pkg);
     if (decision.isBlocked) {
-      return {
-        'status': 'blocked',
-        'security_alert': decision.reason,
-      };
+      return {'status': 'blocked', 'security_alert': decision.reason};
     }
     if (shortcutId.isEmpty) {
       final shortcuts = await androidBridge!.getAppShortcuts(packageName: pkg);
@@ -4249,11 +4255,7 @@ Return ONLY a JSON array:
     final somMarkId = (args['som_mark_id'] as num?)?.toInt();
     if (somMarkId != null && somMarkId > 0) {
       final somRes = await _handleTapSomMark({'mark_id': somMarkId, ...args});
-      return {
-        ...somRes,
-        'tier_used': 3,
-        'tier_label': 'accessibility_som_tap',
-      };
+      return {...somRes, 'tier_used': 3, 'tier_label': 'accessibility_som_tap'};
     }
 
     return {
@@ -4294,20 +4296,22 @@ Return ONLY a JSON array:
     final capabilities = query != null && query.isNotEmpty
         ? dce.searchCapabilities(query)
         : (availableOnly
-            ? dce.getAvailableCapabilities()
-            : dce.getAvailableCapabilities());
+              ? dce.getAvailableCapabilities()
+              : dce.getAvailableCapabilities());
 
     return {
       'status': 'ok',
       'count': capabilities.length,
       'capabilities': capabilities
-          .map((c) => {
-                'id': c.id,
-                'description': c.description,
-                'executor': c.executor,
-                'security_class': c.securityClass.name,
-                'is_available': c.isAvailable,
-              })
+          .map(
+            (c) => {
+              'id': c.id,
+              'description': c.description,
+              'executor': c.executor,
+              'security_class': c.securityClass.name,
+              'is_available': c.isAvailable,
+            },
+          )
           .toList(),
     };
   }
@@ -4330,13 +4334,15 @@ Return ONLY a JSON array:
       'status': 'ok',
       'count': apps.length,
       'apps': apps
-          .map((a) => {
-                'package_name': a.packageName,
-                'label': a.label,
-                'version': a.version,
-                'category': a.category,
-                'confidence': a.confidence,
-              })
+          .map(
+            (a) => {
+              'package_name': a.packageName,
+              'label': a.label,
+              'version': a.version,
+              'category': a.category,
+              'confidence': a.confidence,
+            },
+          )
           .toList(),
     };
   }
@@ -4378,10 +4384,7 @@ Return ONLY a JSON array:
   }
 
   Map<String, dynamic> _handleGetAgentGuardrails() {
-    return {
-      'status': 'ok',
-      'policy': policyEngine.status(),
-    };
+    return {'status': 'ok', 'policy': policyEngine.status()};
   }
 
   // ── Mission Handlers ─────────────────────────────────────────────────────
@@ -4420,7 +4423,8 @@ Return ONLY a JSON array:
   }
 
   Future<Map<String, dynamic>> _handleAdvanceMission(
-      Map<String, dynamic> args) async {
+    Map<String, dynamic> args,
+  ) async {
     final missionId = args['mission_id'] as String?;
     if (missionId == null || missionId.isEmpty) {
       return {'error': 'mission_id is required'};

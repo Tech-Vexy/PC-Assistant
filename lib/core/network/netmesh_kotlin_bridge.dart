@@ -25,12 +25,15 @@ import 'package:flutter/services.dart';
 class NetMeshKotlinBridge {
   NetMeshKotlinBridge._();
 
-  static const MethodChannel _channel =
-      MethodChannel('com.veldrine.zen_ai/netmesh');
-  static const MethodChannel _dartChannel =
-      MethodChannel('com.veldrine.zen_ai/netmesh_dart');
-  static const EventChannel _events =
-      EventChannel('com.veldrine.zen_ai/netmesh_events');
+  static const MethodChannel _channel = MethodChannel(
+    'com.veldrine.zen_ai/netmesh',
+  );
+  static const MethodChannel _dartChannel = MethodChannel(
+    'com.veldrine.zen_ai/netmesh_dart',
+  );
+  static const EventChannel _events = EventChannel(
+    'com.veldrine.zen_ai/netmesh_events',
+  );
 
   static bool get isSupported => Platform.isAndroid;
 
@@ -40,9 +43,8 @@ class NetMeshKotlinBridge {
 
   /// Inbound skill handler: (request) -> result map. Set once at app
   /// start; requests arriving with no handler get an error reply.
-  static FutureOr<Map<String, dynamic>> Function(
-    Map<String, dynamic> request,
-  )? skillHandler;
+  static FutureOr<Map<String, dynamic>> Function(Map<String, dynamic> request)?
+  skillHandler;
 
   /// Registers the Dart-side handler for inbound skill requests and
   /// the event stream. Idempotent; call once at startup.
@@ -58,7 +60,9 @@ class NetMeshKotlinBridge {
 
   static Future<dynamic> _onDartCall(MethodCall call) async {
     if (call.method != 'handleSkillRequest') {
-      throw MissingPluginException('unknown netmesh_dart method ${call.method}');
+      throw MissingPluginException(
+        'unknown netmesh_dart method ${call.method}',
+      );
     }
     final args = Map<String, dynamic>.from(call.arguments as Map);
     final handler = skillHandler;
@@ -143,9 +147,7 @@ class NetMeshKotlinBridge {
     });
     if (raw == null || raw.isEmpty) return <String, dynamic>{};
     final decoded = jsonDecode(raw);
-    return decoded is Map<String, dynamic>
-        ? decoded
-        : <String, dynamic>{};
+    return decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
   }
 
   /// The peers the runtime currently knows (peerId/address/card info).

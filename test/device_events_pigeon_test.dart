@@ -12,9 +12,7 @@ void main() {
       bridge = AndroidBridge(isAndroid: true);
     });
 
-    test(
-        'PackageChangedEventDto delivers to activePackageStream and shieldAlertStream',
-        () async {
+    test('PackageChangedEventDto delivers to activePackageStream and shieldAlertStream', () async {
       final activePackageFuture = bridge.activePackageStream.first;
       final shieldAlertFuture = bridge.shieldAlertStream.first;
 
@@ -27,28 +25,30 @@ void main() {
       expect(await shieldAlertFuture, equals('com.android.stk'));
     });
 
-    test('NotificationPostedDto delivers to notificationPostedStream',
-        () async {
-      final notifFuture = bridge.notificationPostedStream.first;
+    test(
+      'NotificationPostedDto delivers to notificationPostedStream',
+      () async {
+        final notifFuture = bridge.notificationPostedStream.first;
 
-      bridge.emitTestNotificationPosted({
-        'key': 'notif_100',
-        'id': 100,
-        'packageName': 'com.whatsapp',
-        'title': 'Alice',
-        'text': 'Hello!',
-        'subText': '',
-        'timestamp': 1700000000000,
-        'canReply': true,
-        'otpRedacted': false,
-      });
+        bridge.emitTestNotificationPosted({
+          'key': 'notif_100',
+          'id': 100,
+          'packageName': 'com.whatsapp',
+          'title': 'Alice',
+          'text': 'Hello!',
+          'subText': '',
+          'timestamp': 1700000000000,
+          'canReply': true,
+          'otpRedacted': false,
+        });
 
-      final received = await notifFuture;
-      expect(received['packageName'], equals('com.whatsapp'));
-      expect(received['title'], equals('Alice'));
-      expect(received['text'], equals('Hello!'));
-      expect(received['canReply'], isTrue);
-    });
+        final received = await notifFuture;
+        expect(received['packageName'], equals('com.whatsapp'));
+        expect(received['title'], equals('Alice'));
+        expect(received['text'], equals('Hello!'));
+        expect(received['canReply'], isTrue);
+      },
+    );
 
     test('DTO encode/decode round-trip integrity for DeviceEvents', () {
       final pkgEvent = PackageChangedEventDto(

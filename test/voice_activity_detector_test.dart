@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:device_assistant/core/audio/voice_activity_detector.dart';
 
@@ -42,11 +43,11 @@ void main() {
       expect(speechResult.isSpeech, isTrue);
     });
 
-    test(
-        'acoustic echo ducking suppresses mic while assistant speaks, unless loud barge-in',
-        () {
+    test('acoustic echo ducking suppresses mic while assistant speaks, unless loud barge-in', () {
       final vad = VoiceActivityDetector(
-          bargeInThreshold: 8000.0, bargeInConsecutiveFrames: 2);
+        bargeInThreshold: 8000.0,
+        bargeInConsecutiveFrames: 2,
+      );
 
       vad.onPlaybackStarted();
 

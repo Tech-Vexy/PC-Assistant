@@ -101,17 +101,20 @@ class MemorySyncHostLayer extends HostSyncLayer {
   ) async {
     switch (op) {
       case 'state':
-        channel.reply('memory', msg, data: {
-          ...memoryStatePayload(database),
-          'cursor': database.latestSyncSeq(id),
-        });
+        channel.reply(
+          'memory',
+          msg,
+          data: {
+            ...memoryStatePayload(database),
+            'cursor': database.latestSyncSeq(id),
+          },
+        );
         return;
       case 'upsert_memory':
         final item = memoryItemFromMsg(msg);
         final key = item?['key']?.toString() ?? msg['key']?.toString() ?? '';
-        final value = item?['value']?.toString() ??
-            msg['value']?.toString() ??
-            '';
+        final value =
+            item?['value']?.toString() ?? msg['value']?.toString() ?? '';
         if (key.isEmpty) {
           channel.reply('memory', msg, ok: false, error: 'key is required');
           return;
@@ -119,7 +122,8 @@ class MemorySyncHostLayer extends HostSyncLayer {
         database.remember(
           key,
           value,
-          category: item?['category']?.toString() ??
+          category:
+              item?['category']?.toString() ??
               msg['category']?.toString() ??
               'general',
         );
@@ -143,9 +147,9 @@ class MemorySyncHostLayer extends HostSyncLayer {
         final rawSteps = msg['steps'];
         final steps = rawSteps is List
             ? rawSteps
-                .whereType<Map>()
-                .map((s) => Map<String, dynamic>.from(s))
-                .toList()
+                  .whereType<Map>()
+                  .map((s) => Map<String, dynamic>.from(s))
+                  .toList()
             : <Map<String, dynamic>>[];
         database.saveWorkflow(
           name,
@@ -164,8 +168,12 @@ class MemorySyncHostLayer extends HostSyncLayer {
         channel.reply('memory', msg, data: {'status': 'done'});
         return;
       default:
-        channel.reply('memory', msg,
-            ok: false, error: 'Unknown memory op: $op');
+        channel.reply(
+          'memory',
+          msg,
+          ok: false,
+          error: 'Unknown memory op: $op',
+        );
     }
   }
 
@@ -243,8 +251,7 @@ class MemorySyncClientLayer extends SyncLayer {
   }
 
   @override
-  Future<int?> get syncCursor async =>
-      await keyVault?.getSyncCursor(id);
+  Future<int?> get syncCursor async => await keyVault?.getSyncCursor(id);
 
   @override
   Future<void> setSyncCursor(int seq) async {
@@ -280,8 +287,8 @@ class MemorySyncClientLayer extends SyncLayer {
     final seq = cursor is int
         ? cursor
         : cursor is num
-            ? cursor.toInt()
-            : int.tryParse('$cursor');
+        ? cursor.toInt()
+        : int.tryParse('$cursor');
     if (seq != null) await setSyncCursor(seq);
   }
 
@@ -311,9 +318,9 @@ class MemorySyncClientLayer extends SyncLayer {
           description: raw['description']?.toString(),
           steps: steps is List
               ? steps
-                  .whereType<Map>()
-                  .map((s) => Map<String, dynamic>.from(s))
-                  .toList()
+                    .whereType<Map>()
+                    .map((s) => Map<String, dynamic>.from(s))
+                    .toList()
               : <Map<String, dynamic>>[],
         );
       }
@@ -349,9 +356,9 @@ class MemorySyncClientLayer extends SyncLayer {
               description: item['description']?.toString(),
               steps: steps is List
                   ? steps
-                      .whereType<Map>()
-                      .map((s) => Map<String, dynamic>.from(s))
-                      .toList()
+                        .whereType<Map>()
+                        .map((s) => Map<String, dynamic>.from(s))
+                        .toList()
                   : <Map<String, dynamic>>[],
             );
           }

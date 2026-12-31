@@ -108,8 +108,7 @@ class SocketStream extends NetStream {
   }
 
   void _wake() {
-    while (_waiters.isNotEmpty &&
-        (_bufLen > 0 || _eof || _closed)) {
+    while (_waiters.isNotEmpty && (_bufLen > 0 || _eof || _closed)) {
       _waiters.removeAt(0).complete();
     }
   }
@@ -126,7 +125,9 @@ class SocketStream extends NetStream {
     var off = 0;
     while (off < out.length && _buf.isNotEmpty) {
       final head = _buf.first;
-      final take = head.length > out.length - off ? out.length - off : head.length;
+      final take = head.length > out.length - off
+          ? out.length - off
+          : head.length;
       out.setRange(off, off + take, head.sublist(0, take));
       off += take;
       _bufLen -= take;

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -18,11 +19,13 @@ class LocalDatabase {
   /// deltas and broadcast them — fires for ALL writes, not just sync-originated
   /// ones. Keep handlers fast and non-throwing.
   void Function(String entity, String action, Map<String, dynamic> payload)?
-      onLocalMutation;
+  onLocalMutation;
 
   /// Initializes the SQLite database file in the application support directory (or custom directory)
-  Future<void> initialize(
-      {String? passphrase, Directory? baseDirectory}) async {
+  Future<void> initialize({
+    String? passphrase,
+    Directory? baseDirectory,
+  }) async {
     if (_isInitialized) return;
 
     final dir = baseDirectory ?? await getApplicationSupportDirectory();
@@ -548,7 +551,8 @@ class LocalDatabase {
       if (exWords.isEmpty || newWords.isEmpty) continue;
 
       final overlap = newWords.intersection(exWords).length;
-      final similarity = overlap /
+      final similarity =
+          overlap /
           (exWords.length > newWords.length ? exWords.length : newWords.length);
 
       if (similarity >= 0.82) return -1; // near-duplicate
@@ -585,10 +589,7 @@ class LocalDatabase {
 
   /// Retrieves a memory by id.
   Map<String, dynamic>? getMemoryById(int id) {
-    final result = _db!.select(
-      'SELECT * FROM memories_v2 WHERE id = ?',
-      [id],
-    );
+    final result = _db!.select('SELECT * FROM memories_v2 WHERE id = ?', [id]);
     if (result.isEmpty) return null;
     return Map<String, dynamic>.from(result.first);
   }
@@ -609,8 +610,10 @@ class LocalDatabase {
   }
 
   /// Lists rich memories with optional category filter.
-  List<Map<String, dynamic>> listRichMemories(
-      {String? category, int limit = 100}) {
+  List<Map<String, dynamic>> listRichMemories({
+    String? category,
+    int limit = 100,
+  }) {
     if (category != null) {
       final stmt = _db!.prepare(
         'SELECT * FROM memories_v2 WHERE category = ? ORDER BY importance DESC, updated_at DESC LIMIT ?',
@@ -685,8 +688,10 @@ class LocalDatabase {
   }
 
   /// Returns messages for a session, oldest first.
-  List<Map<String, dynamic>> getConversationMessages(int sessionId,
-      {int limit = 50}) {
+  List<Map<String, dynamic>> getConversationMessages(
+    int sessionId, {
+    int limit = 50,
+  }) {
     final stmt = _db!.prepare('''
       SELECT * FROM conversation_messages
       WHERE session_id = ?
@@ -700,8 +705,10 @@ class LocalDatabase {
 
   /// Returns the most recent [limit] messages for a session, oldest first
   /// (suitable for replaying conversation history to the model).
-  List<Map<String, dynamic>> getRecentConversationMessages(int sessionId,
-      {int limit = 50}) {
+  List<Map<String, dynamic>> getRecentConversationMessages(
+    int sessionId, {
+    int limit = 50,
+  }) {
     final stmt = _db!.prepare('''
       SELECT * FROM (
         SELECT * FROM conversation_messages
@@ -766,7 +773,8 @@ class LocalDatabase {
     ResultSet result;
     if (category != null) {
       final stmt = _db!.prepare(
-          'SELECT * FROM memories WHERE category = ? ORDER BY updated_at DESC');
+        'SELECT * FROM memories WHERE category = ? ORDER BY updated_at DESC',
+      );
       result = stmt.select([category]);
       stmt.close();
     } else {
@@ -813,7 +821,8 @@ class LocalDatabase {
 
   List<Map<String, dynamic>> getRecentAudits({int limit = 50}) {
     final stmt = _db!.prepare(
-        'SELECT * FROM audit_logs ORDER BY timestamp DESC, id DESC LIMIT ?');
+      'SELECT * FROM audit_logs ORDER BY timestamp DESC, id DESC LIMIT ?',
+    );
     final result = stmt.select([limit]);
     stmt.close();
     return result.map((row) => Map<String, dynamic>.from(row)).toList();
@@ -832,8 +841,13 @@ class LocalDatabase {
       INSERT INTO undo_journal (session_id, tool_name, description, reversal_json, applied, created_at)
       VALUES (?, ?, ?, ?, 0, ?);
     ''');
-    stmt.execute(
-        [sessionId, toolName, description, jsonEncode(reversalData), now]);
+    stmt.execute([
+      sessionId,
+      toolName,
+      description,
+      jsonEncode(reversalData),
+      now,
+    ]);
     final id = _db!.lastInsertRowId;
     stmt.close();
     return id;
@@ -850,16 +864,20 @@ class LocalDatabase {
   }
 
   void markUndoApplied(int id) {
-    final stmt =
-        _db!.prepare('UPDATE undo_journal SET applied = 1 WHERE id = ?');
+    final stmt = _db!.prepare(
+      'UPDATE undo_journal SET applied = 1 WHERE id = ?',
+    );
     stmt.execute([id]);
     stmt.close();
   }
 
   // --- WORKFLOW OPERATIONS ---
 
-  void saveWorkflow(String name,
-      {String? description, required List<Map<String, dynamic>> steps}) {
+  void saveWorkflow(
+    String name, {
+    String? description,
+    required List<Map<String, dynamic>> steps,
+  }) {
     final now = DateTime.now().millisecondsSinceEpoch;
     final stmt = _db!.prepare('''
       INSERT INTO workflows (name, description, steps_json, created_at)
@@ -894,8 +912,9 @@ class LocalDatabase {
   }
 
   List<Map<String, dynamic>> listWorkflows() {
-    final result =
-        _db!.select('SELECT * FROM workflows ORDER BY created_at DESC');
+    final result = _db!.select(
+      'SELECT * FROM workflows ORDER BY created_at DESC',
+    );
     return result.map((row) {
       final map = Map<String, dynamic>.from(row);
       try {
@@ -1032,8 +1051,9 @@ class LocalDatabase {
       final row = Map<String, dynamic>.from(result.first);
       try {
         row['platforms'] = jsonDecode(row['platforms_json'] as String? ?? '[]');
-        row['parameters'] =
-            jsonDecode(row['parameters_json'] as String? ?? '{}');
+        row['parameters'] = jsonDecode(
+          row['parameters_json'] as String? ?? '{}',
+        );
         row['steps'] = jsonDecode(row['steps_json'] as String? ?? '[]');
         row['tags'] = jsonDecode(row['tags_json'] as String? ?? '[]');
       } catch (_) {}
@@ -1120,8 +1140,9 @@ class LocalDatabase {
   }
 
   List<Map<String, dynamic>> listScheduledWorkflows() {
-    final result = _db!
-        .select('SELECT * FROM scheduled_workflows ORDER BY next_run_at ASC');
+    final result = _db!.select(
+      'SELECT * FROM scheduled_workflows ORDER BY next_run_at ASC',
+    );
     return result.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
@@ -1196,8 +1217,11 @@ class LocalDatabase {
     return null;
   }
 
-  void updatePlanStatus(String planId, String status,
-      {List<Map<String, dynamic>>? steps}) {
+  void updatePlanStatus(
+    String planId,
+    String status, {
+    List<Map<String, dynamic>>? steps,
+  }) {
     final now = DateTime.now().millisecondsSinceEpoch;
     if (steps != null) {
       final stmt = _db!.prepare('''
@@ -1207,7 +1231,8 @@ class LocalDatabase {
       stmt.close();
     } else {
       final stmt = _db!.prepare(
-          'UPDATE plans SET status = ?, updated_at = ? WHERE plan_id = ?');
+        'UPDATE plans SET status = ?, updated_at = ? WHERE plan_id = ?',
+      );
       stmt.execute([status, now, planId]);
       stmt.close();
     }
@@ -1238,14 +1263,16 @@ class LocalDatabase {
   void saveProtectedPackage(String packageName) {
     final now = DateTime.now().millisecondsSinceEpoch;
     final stmt = _db!.prepare(
-        'INSERT OR IGNORE INTO sensitive_packages (package_name, added_at) VALUES (?, ?)');
+      'INSERT OR IGNORE INTO sensitive_packages (package_name, added_at) VALUES (?, ?)',
+    );
     stmt.execute([packageName.toLowerCase(), now]);
     stmt.close();
   }
 
   void removeProtectedPackage(String packageName) {
-    final stmt =
-        _db!.prepare('DELETE FROM sensitive_packages WHERE package_name = ?');
+    final stmt = _db!.prepare(
+      'DELETE FROM sensitive_packages WHERE package_name = ?',
+    );
     stmt.execute([packageName.toLowerCase()]);
     stmt.close();
   }
@@ -1314,8 +1341,9 @@ class LocalDatabase {
     if (existing == null) return;
 
     final updatedSteps = stepsTaken ?? (existing['steps_taken'] as int? ?? 0);
-    final resultJson =
-        result != null ? jsonEncode(result) : existing['result_json'];
+    final resultJson = result != null
+        ? jsonEncode(result)
+        : existing['result_json'];
     final finalError = error ?? existing['error'];
 
     final stmt = db.prepare('''
@@ -1354,12 +1382,14 @@ class LocalDatabase {
     ResultSet res;
     if (status != null) {
       final stmt = _db!.prepare(
-          'SELECT * FROM agents WHERE status = ? ORDER BY updated_at DESC LIMIT ?');
+        'SELECT * FROM agents WHERE status = ? ORDER BY updated_at DESC LIMIT ?',
+      );
       res = stmt.select([status, limit]);
       stmt.close();
     } else {
-      final stmt =
-          _db!.prepare('SELECT * FROM agents ORDER BY updated_at DESC LIMIT ?');
+      final stmt = _db!.prepare(
+        'SELECT * FROM agents ORDER BY updated_at DESC LIMIT ?',
+      );
       res = stmt.select([limit]);
       stmt.close();
     }
@@ -1382,7 +1412,8 @@ class LocalDatabase {
 
   bool cancelAgent(String agentId) {
     final stmt = _db!.prepare(
-        "UPDATE agents SET status = 'cancelled', updated_at = ? WHERE agent_id = ?");
+      "UPDATE agents SET status = 'cancelled', updated_at = ? WHERE agent_id = ?",
+    );
     stmt.execute([DateTime.now().millisecondsSinceEpoch, agentId]);
     final updated = _db!.updatedRows > 0;
     stmt.close();
@@ -1401,7 +1432,8 @@ class LocalDatabase {
 
   List<Map<String, dynamic>> getAgentMessages(String agentId) {
     final stmt = _db!.prepare(
-        'SELECT * FROM agent_messages WHERE agent_id = ? ORDER BY timestamp ASC');
+      'SELECT * FROM agent_messages WHERE agent_id = ? ORDER BY timestamp ASC',
+    );
     final res = stmt.select([agentId]);
     stmt.close();
     return res.map((r) => Map<String, dynamic>.from(r)).toList();
@@ -1462,8 +1494,9 @@ class LocalDatabase {
   }
 
   void markNotificationRead(String key) {
-    final stmt = _db!
-        .prepare('UPDATE notifications_archive SET is_read = 1 WHERE key = ?');
+    final stmt = _db!.prepare(
+      'UPDATE notifications_archive SET is_read = 1 WHERE key = ?',
+    );
     stmt.execute([key]);
     stmt.close();
   }
@@ -1515,14 +1548,17 @@ class LocalDatabase {
   /// Returns all device inventory entries.
   List<Map<String, dynamic>> getDeviceInventory() {
     final result = _db!.select(
-        'SELECT * FROM device_inventory ORDER BY label COLLATE NOCASE ASC');
+      'SELECT * FROM device_inventory ORDER BY label COLLATE NOCASE ASC',
+    );
     return result.map((r) => Map<String, dynamic>.from(r)).toList();
   }
 
   /// Returns a single inventory entry by package name.
   Map<String, dynamic>? getInventoryEntry(String packageName) {
     final result = _db!.select(
-        'SELECT * FROM device_inventory WHERE package_name = ?', [packageName]);
+      'SELECT * FROM device_inventory WHERE package_name = ?',
+      [packageName],
+    );
     if (result.isEmpty) return null;
     return Map<String, dynamic>.from(result.first);
   }
@@ -1544,15 +1580,17 @@ class LocalDatabase {
   void updateInventoryLastSeen(String packageName) {
     final now = DateTime.now().millisecondsSinceEpoch;
     final stmt = _db!.prepare(
-        'UPDATE device_inventory SET last_seen = ? WHERE package_name = ?');
+      'UPDATE device_inventory SET last_seen = ? WHERE package_name = ?',
+    );
     stmt.execute([now, packageName]);
     stmt.close();
   }
 
   /// Removes an inventory entry.
   bool removeInventoryEntry(String packageName) {
-    _db!.execute(
-        'DELETE FROM device_inventory WHERE package_name = ?', [packageName]);
+    _db!.execute('DELETE FROM device_inventory WHERE package_name = ?', [
+      packageName,
+    ]);
     return _db!.updatedRows > 0;
   }
 
@@ -1600,8 +1638,9 @@ class LocalDatabase {
   /// Returns a single capability by ID.
   Map<String, dynamic>? getCapability(String capabilityId) {
     final result = _db!.select(
-        'SELECT * FROM device_capabilities WHERE capability_id = ?',
-        [capabilityId]);
+      'SELECT * FROM device_capabilities WHERE capability_id = ?',
+      [capabilityId],
+    );
     if (result.isEmpty) return null;
     return Map<String, dynamic>.from(result.first);
   }
@@ -1621,7 +1660,8 @@ class LocalDatabase {
   /// Updates capability availability.
   void updateCapabilityAvailability(String capabilityId, bool isAvailable) {
     final stmt = _db!.prepare(
-        'UPDATE device_capabilities SET is_available = ? WHERE capability_id = ?');
+      'UPDATE device_capabilities SET is_available = ? WHERE capability_id = ?',
+    );
     stmt.execute([isAvailable ? 1 : 0, capabilityId]);
     stmt.close();
   }
@@ -1661,7 +1701,8 @@ class LocalDatabase {
   /// Returns recent context events, newest first.
   List<Map<String, dynamic>> getRecentContextEvents({int limit = 100}) {
     final stmt = _db!.prepare(
-        'SELECT * FROM device_context_events ORDER BY timestamp DESC LIMIT ?');
+      'SELECT * FROM device_context_events ORDER BY timestamp DESC LIMIT ?',
+    );
     final result = stmt.select([limit]);
     stmt.close();
     return result.map((r) => Map<String, dynamic>.from(r)).toList();
@@ -1669,14 +1710,17 @@ class LocalDatabase {
 
   /// Prunes old context events, keeping only the most recent [limit] events.
   void pruneOldContextEvents({int limit = 1000}) {
-    _db!.execute('''
+    _db!.execute(
+      '''
       DELETE FROM device_context_events
       WHERE id NOT IN (
         SELECT id FROM device_context_events
         ORDER BY timestamp DESC
         LIMIT ?
       )
-    ''', [limit]);
+    ''',
+      [limit],
+    );
   }
 
   // ── Agent Trajectory Journal Operations ─────────────────────────────────
@@ -1727,10 +1771,9 @@ class LocalDatabase {
 
   /// Fetches a single agent run, or null when not found.
   Map<String, dynamic>? getAgentRun(String runId) {
-    final result = _db!.select(
-      'SELECT * FROM agent_runs WHERE id = ?',
-      [runId],
-    );
+    final result = _db!.select('SELECT * FROM agent_runs WHERE id = ?', [
+      runId,
+    ]);
     if (result.isEmpty) return null;
     return Map<String, dynamic>.from(result.first);
   }
@@ -1762,10 +1805,13 @@ class LocalDatabase {
 
   /// Returns all events for a run in sequence order, with decoded payloads.
   List<Map<String, dynamic>> getAgentRunEvents(String runId) {
-    final result = _db!.select('''
+    final result = _db!.select(
+      '''
       SELECT * FROM agent_run_events
       WHERE run_id = ? ORDER BY seq ASC
-    ''', [runId]);
+    ''',
+      [runId],
+    );
     return result.map((row) {
       final map = Map<String, dynamic>.from(row);
       try {
@@ -1792,10 +1838,7 @@ class LocalDatabase {
       'DELETE FROM agent_run_events WHERE run_id IN ($placeholders)',
       ids,
     );
-    _db!.execute(
-      'DELETE FROM agent_runs WHERE id IN ($placeholders)',
-      ids,
-    );
+    _db!.execute('DELETE FROM agent_runs WHERE id IN ($placeholders)', ids);
     return ids.length;
   }
 
@@ -1820,22 +1863,15 @@ class LocalDatabase {
         last_error = NULL,
         updated_at = excluded.updated_at
     ''');
-    stmt.execute([
-      missionId,
-      goal,
-      jsonEncode(steps),
-      now,
-      now,
-    ]);
+    stmt.execute([missionId, goal, jsonEncode(steps), now, now]);
     stmt.close();
   }
 
   /// Fetches a mission with decoded steps, or null when not found.
   Map<String, dynamic>? getMission(String missionId) {
-    final result = _db!.select(
-      'SELECT * FROM missions WHERE mission_id = ?',
-      [missionId],
-    );
+    final result = _db!.select('SELECT * FROM missions WHERE mission_id = ?', [
+      missionId,
+    ]);
     if (result.isEmpty) return null;
     final map = Map<String, dynamic>.from(result.first);
     try {
@@ -1882,15 +1918,20 @@ class LocalDatabase {
           last_error = ?, updated_at = ?
       WHERE mission_id = ?
     ''');
-    stmt.execute(
-        [cursor, status, consecutiveFailures, lastError, now, missionId]);
+    stmt.execute([
+      cursor,
+      status,
+      consecutiveFailures,
+      lastError,
+      now,
+      missionId,
+    ]);
     stmt.close();
   }
 
   /// Deletes a mission record.
   bool deleteMission(String missionId) {
-    final stmt =
-        _db!.prepare('DELETE FROM missions WHERE mission_id = ?');
+    final stmt = _db!.prepare('DELETE FROM missions WHERE mission_id = ?');
     stmt.execute([missionId]);
     final changes = _db!.updatedRows;
     stmt.close();
@@ -1919,13 +1960,16 @@ class LocalDatabase {
     final id = _db!.lastInsertRowId;
     stmt.close();
     // Opportunistic prune — the table stays small.
-    _db!.execute('''
+    _db!.execute(
+      '''
       DELETE FROM sync_journal
       WHERE layer = ? AND id NOT IN (
         SELECT id FROM sync_journal WHERE layer = ?
         ORDER BY id DESC LIMIT ?
       );
-    ''', [layer, layer, _syncJournalKeep]);
+    ''',
+      [layer, layer, _syncJournalKeep],
+    );
     return id;
   }
 

@@ -34,13 +34,15 @@ class NetMeshNetworkAdapter implements NetworkAdapter {
       final address = _mesh.peerAddress(peerId);
       if (address == null) continue;
       final parts = _splitHostPort(address);
-      devices.add(RemoteDevice(
-        id: peerId,
-        name: peerId,
-        host: parts.$1,
-        port: parts.$2,
-        url: address,
-      ));
+      devices.add(
+        RemoteDevice(
+          id: peerId,
+          name: peerId,
+          host: parts.$1,
+          port: parts.$2,
+          url: address,
+        ),
+      );
     }
     _eventController.add(const NetworkEvent(type: 'discovery_complete'));
     return devices;
@@ -49,17 +51,15 @@ class NetMeshNetworkAdapter implements NetworkAdapter {
   static (String, int) _splitHostPort(String address) {
     final at = address.lastIndexOf(':');
     if (at < 0) return (address, 0);
-    final host = address.substring(0, at)
+    final host = address
+        .substring(0, at)
         .replaceAll(RegExp(r'^\['), '')
         .replaceAll(RegExp(r'\]$'), '');
     return (host, int.tryParse(address.substring(at + 1)) ?? 0);
   }
 
   @override
-  Future<RemoteSession> connect(
-    String deviceId, {
-    String? authToken,
-  }) async {
+  Future<RemoteSession> connect(String deviceId, {String? authToken}) async {
     // The mesh learns peer addresses from DNS-SD; verify reachability
     // with a zero-cost call only when the caller asks for a session.
     final session = _NetMeshRemoteSession(_mesh, deviceId, _emit);
@@ -74,22 +74,17 @@ class NetMeshNetworkAdapter implements NetworkAdapter {
     String? authToken,
   }) async {
     try {
-      final result = await _mesh.call(
-        deviceId,
-        command.tool,
-        command.args,
-      );
+      final result = await _mesh.call(deviceId, command.tool, command.args);
       return OperationResult(success: true, data: result);
     } catch (e) {
-      return OperationResult(
-        success: false,
-        data: {'error': e.toString()},
-      );
+      return OperationResult(success: false, data: {'error': e.toString()});
     }
   }
 
   void _emit(String type, Map<String, dynamic> data, String deviceId) {
-    _eventController.add(NetworkEvent(type: type, deviceId: deviceId, data: data));
+    _eventController.add(
+      NetworkEvent(type: type, deviceId: deviceId, data: data),
+    );
   }
 
   @override
@@ -117,7 +112,7 @@ class _NetMeshRemoteSession implements RemoteSession {
   final Mesh _mesh;
   final String _peerId;
   final void Function(String type, Map<String, dynamic> data, String deviceId)
-      _onEvent;
+  _onEvent;
   final StreamController<Map<String, dynamic>> _messages =
       StreamController<Map<String, dynamic>>.broadcast();
 
@@ -150,10 +145,11 @@ class _NetMeshRemoteSession implements RemoteSession {
 
   @override
   void sendInput(String action, {Map<String, dynamic> args = const {}}) {
-    unawaited(_mesh.call(_peerId, 'device.input', {
-      'action': action,
-      ...args,
-    }).catchError((_) => <String, dynamic>{}));
+    unawaited(
+      _mesh
+          .call(_peerId, 'device.input', {'action': action, ...args})
+          .catchError((_) => <String, dynamic>{}),
+    );
   }
 
   @override

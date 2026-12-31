@@ -27,17 +27,13 @@ class ElevenLabsTtsProvider extends StreamingTtsProvider {
 
   @override
   Stream<Uint8List> synthesize(String text) async* {
-    final uri = Uri.parse(
-      '$baseUrl/text-to-speech/$voiceId/stream',
-    ).replace(queryParameters: {'output_format': 'pcm_24000'});
+    final uri = Uri.parse('$baseUrl/text-to-speech/$voiceId/stream')
+        .replace(queryParameters: {'output_format': 'pcm_24000'});
 
     final request = http.Request('POST', uri)
       ..headers['xi-api-key'] = apiKey
       ..headers['Content-Type'] = 'application/json'
-      ..body = jsonEncode({
-        'text': text,
-        'model_id': modelId,
-      });
+      ..body = jsonEncode({'text': text, 'model_id': modelId});
 
     final response = await _client.send(request);
     if (response.statusCode != 200) {

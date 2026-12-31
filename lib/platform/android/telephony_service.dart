@@ -1,5 +1,7 @@
 import 'dart:io';
+
 import 'package:flutter/services.dart';
+
 import '../generated/telephony_api.g.dart';
 
 /// Android telephony service for SMS and call management.
@@ -7,16 +9,17 @@ import '../generated/telephony_api.g.dart';
 /// backward compatibility for legacy `Map<String, dynamic>` tool consumers.
 class TelephonyService {
   static TelephonyService? _instance;
-  static const MethodChannel _channel =
-      MethodChannel('com.veldrine.zen_ai/bridge');
+  static const MethodChannel _channel = MethodChannel(
+    'com.veldrine.zen_ai/bridge',
+  );
 
   final TelephonyHostApi _hostApi;
   final bool _isAndroid;
   bool _isInitialized = false;
 
   TelephonyService._({TelephonyHostApi? hostApi, bool? isAndroid})
-      : _hostApi = hostApi ?? TelephonyHostApi(),
-        _isAndroid = isAndroid ?? Platform.isAndroid;
+    : _hostApi = hostApi ?? TelephonyHostApi(),
+      _isAndroid = isAndroid ?? Platform.isAndroid;
 
   static TelephonyService get instance {
     _instance ??= TelephonyService._();
@@ -63,11 +66,10 @@ class TelephonyService {
     } catch (e) {
       // Fallback to legacy channel if needed
       try {
-        final res =
-            await _channel.invokeMethod<Map<dynamic, dynamic>>('sendSms', {
-          'phoneNumber': phoneNumber,
-          'message': message,
-        });
+        final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+          'sendSms',
+          {'phoneNumber': phoneNumber, 'message': message},
+        );
         if (res != null) {
           return TelephonyActionResultDto(
             status: res['status'] as String? ?? 'sent',
@@ -164,13 +166,15 @@ class TelephonyService {
       'count': dto.count,
       'messages': dto.messages
           .whereType<SmsMessageDto>()
-          .map((m) => {
-                'id': m.id,
-                'address': m.address,
-                'body': m.body,
-                'date': m.date,
-                'type': m.type,
-              })
+          .map(
+            (m) => {
+              'id': m.id,
+              'address': m.address,
+              'body': m.body,
+              'date': m.date,
+              'type': m.type,
+            },
+          )
           .toList(),
       if (dto.error != null) 'error': dto.error,
     };
@@ -191,10 +195,10 @@ class TelephonyService {
     } catch (e) {
       // Fallback to legacy channel if needed
       try {
-        final res =
-            await _channel.invokeMethod<Map<dynamic, dynamic>>('makeCall', {
-          'phoneNumber': phoneNumber,
-        });
+        final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+          'makeCall',
+          {'phoneNumber': phoneNumber},
+        );
         if (res != null) {
           return TelephonyActionResultDto(
             status: res['status'] as String? ?? 'calling',
@@ -239,8 +243,9 @@ class TelephonyService {
     } catch (e) {
       // Fallback to legacy channel if needed
       try {
-        final res = await _channel
-            .invokeMethod<Map<dynamic, dynamic>>('getNetworkInfo');
+        final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+          'getNetworkInfo',
+        );
         if (res != null) {
           return NetworkInfoDto(
             status: res['status'] as String? ?? 'done',

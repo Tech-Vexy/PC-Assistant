@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:device_assistant/core/database/local_database.dart';
 import 'package:device_assistant/core/security/sensitive_app_guard.dart';
@@ -7,10 +8,7 @@ import 'package:device_assistant/core/workflow/workflow_scheduler_service.dart';
 import 'package:device_assistant/features/tools/tool_dispatcher.dart';
 
 class _SlowDispatcher extends ToolDispatcher {
-  _SlowDispatcher({
-    required super.db,
-    required super.guard,
-  });
+  _SlowDispatcher({required super.db, required super.guard});
 
   final Completer<Map<String, dynamic>> gate =
       Completer<Map<String, dynamic>>();
@@ -78,9 +76,7 @@ void main() {
       expect(scheduler.listSchedules().isEmpty, isTrue);
     });
 
-    test(
-        'checkAndExecuteDueWorkflows executes due workflows and updates next_run_at',
-        () async {
+    test('checkAndExecuteDueWorkflows executes due workflows and updates next_run_at', () async {
       db.saveWorkflow(
         'test_routine',
         description: 'Test routine',
@@ -110,9 +106,7 @@ void main() {
       expect(updated['next_run_at'], greaterThan(updated['last_run_at']));
     });
 
-    test(
-        'ToolDispatcher dispatches schedule_workflow, list_scheduled_workflows, cancel_scheduled_workflow',
-        () async {
+    test('ToolDispatcher dispatches schedule_workflow, list_scheduled_workflows, cancel_scheduled_workflow', () async {
       db.saveWorkflow(
         'auto_backup',
         description: 'Backup routine',
@@ -123,10 +117,7 @@ void main() {
 
       final schedRes = await dispatcher.dispatch(
         toolName: 'schedule_workflow',
-        args: {
-          'workflow_name': 'auto_backup',
-          'interval_seconds': 120,
-        },
+        args: {'workflow_name': 'auto_backup', 'interval_seconds': 120},
       );
 
       expect(schedRes['status'], equals('scheduled'));

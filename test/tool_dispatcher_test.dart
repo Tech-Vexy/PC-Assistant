@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:device_assistant/core/database/local_database.dart';
 import 'package:device_assistant/core/security/sensitive_app_guard.dart';
@@ -16,10 +17,7 @@ void main() {
       db = LocalDatabase();
       await db.initialize(baseDirectory: tempDir);
       guard = SensitiveAppGuard();
-      dispatcher = ToolDispatcher(
-        db: db,
-        guard: guard,
-      );
+      dispatcher = ToolDispatcher(db: db, guard: guard);
     });
 
     tearDown(() async {
@@ -40,16 +38,14 @@ void main() {
       expect(res['mode'], equals('unified_standalone_client'));
     });
 
-    test(
-        'Memory tools (remember, recall, list, forget, undo_last) work end-to-end',
-        () async {
+    test('Memory tools (remember, recall, list, forget, undo_last) work end-to-end', () async {
       // 1. Remember
       final remRes = await dispatcher.dispatch(
         toolName: 'remember',
         args: {
           'key': 'office_address',
           'value': '456 Tech Ave',
-          'category': 'location'
+          'category': 'location',
         },
       );
       expect(remRes['status'], equals('saved'));
@@ -133,7 +129,7 @@ void main() {
             'tool': 'system_status',
             'args': <String, dynamic>{},
             'purpose': 'Check OS health',
-          }
+          },
         ],
         status: 'planned',
       );
@@ -176,17 +172,19 @@ void main() {
       expect(pkgRes['security_alert'], contains('SIM Toolkit'));
     });
 
-    test('list_installed_apps handles non-Android platform gracefully',
-        () async {
-      final res = await dispatcher.dispatch(
-        toolName: 'list_installed_apps',
-        args: {'filter': 'chrome'},
-      );
-      if (!Platform.isAndroid) {
-        expect(res['status'], equals('error'));
-        expect(res['error'], contains('only available on Android'));
-      }
-    });
+    test(
+      'list_installed_apps handles non-Android platform gracefully',
+      () async {
+        final res = await dispatcher.dispatch(
+          toolName: 'list_installed_apps',
+          args: {'filter': 'chrome'},
+        );
+        if (!Platform.isAndroid) {
+          expect(res['status'], equals('error'));
+          expect(res['error'], contains('only available on Android'));
+        }
+      },
+    );
 
     test('capture_screen respects SensitiveAppGuard', () async {
       final guardedDispatcher = ToolDispatcher(
@@ -204,60 +202,84 @@ void main() {
       expect(blockedRes['security_alert'], contains('SIM Toolkit'));
     });
 
-    test(
-        'isComputerUseRequest and isScreenVisionRequest accurately route requests',
-        () {
+    test('isComputerUseRequest and isScreenVisionRequest accurately route requests', () {
       // Screen vision requests
-      expect(ToolDispatcher.isScreenVisionRequest('What is on my screen?'),
-          isTrue);
       expect(
-          ToolDispatcher.isScreenVisionRequest(
-              "What's on my screen right now?"),
-          isTrue);
+        ToolDispatcher.isScreenVisionRequest('What is on my screen?'),
+        isTrue,
+      );
       expect(
-          ToolDispatcher.isScreenVisionRequest('Describe what is on my screen'),
-          isTrue);
+        ToolDispatcher.isScreenVisionRequest("What's on my screen right now?"),
+        isTrue,
+      );
       expect(
-          ToolDispatcher.isScreenVisionRequest('What do you see on my screen?'),
-          isTrue);
+        ToolDispatcher.isScreenVisionRequest('Describe what is on my screen'),
+        isTrue,
+      );
       expect(
-          ToolDispatcher.isScreenVisionRequest('Inspect the screen'), isTrue);
+        ToolDispatcher.isScreenVisionRequest('What do you see on my screen?'),
+        isTrue,
+      );
+      expect(
+        ToolDispatcher.isScreenVisionRequest('Inspect the screen'),
+        isTrue,
+      );
 
       // Computer Use requests
-      expect(ToolDispatcher.isComputerUseRequest('Click on the Login button'),
-          isTrue);
       expect(
-          ToolDispatcher.isComputerUseRequest('Tap the Settings icon'), isTrue);
+        ToolDispatcher.isComputerUseRequest('Click on the Login button'),
+        isTrue,
+      );
       expect(
-          ToolDispatcher.isComputerUseRequest(
-              'Type admin into the password field'),
-          isTrue);
-      expect(ToolDispatcher.isComputerUseRequest('Scroll down the webpage'),
-          isTrue);
+        ToolDispatcher.isComputerUseRequest('Tap the Settings icon'),
+        isTrue,
+      );
       expect(
-          ToolDispatcher.isComputerUseRequest(
-              'Use the computer to automate this form'),
-          isTrue);
+        ToolDispatcher.isComputerUseRequest(
+          'Type admin into the password field',
+        ),
+        isTrue,
+      );
+      expect(
+        ToolDispatcher.isComputerUseRequest('Scroll down the webpage'),
+        isTrue,
+      );
+      expect(
+        ToolDispatcher.isComputerUseRequest(
+          'Use the computer to automate this form',
+        ),
+        isTrue,
+      );
 
       // Vision requests should NOT be classified as Computer Use
-      expect(ToolDispatcher.isComputerUseRequest('What is on my screen?'),
-          isFalse);
       expect(
-          ToolDispatcher.isComputerUseRequest('What do you see on my screen?'),
-          isFalse);
+        ToolDispatcher.isComputerUseRequest('What is on my screen?'),
+        isFalse,
+      );
+      expect(
+        ToolDispatcher.isComputerUseRequest('What do you see on my screen?'),
+        isFalse,
+      );
 
       // Everything else (General conversation, planning, sub-agents, memory)
-      expect(ToolDispatcher.isComputerUseRequest('Plan a 5K running routine'),
-          isFalse);
-      expect(ToolDispatcher.isScreenVisionRequest('Plan a 5K running routine'),
-          isFalse);
       expect(
-          ToolDispatcher.isComputerUseRequest(
-              'Remember that my favorite tea is green'),
-          isFalse);
+        ToolDispatcher.isComputerUseRequest('Plan a 5K running routine'),
+        isFalse,
+      );
       expect(
-          ToolDispatcher.isScreenVisionRequest('What is the capital of Kenya?'),
-          isFalse);
+        ToolDispatcher.isScreenVisionRequest('Plan a 5K running routine'),
+        isFalse,
+      );
+      expect(
+        ToolDispatcher.isComputerUseRequest(
+          'Remember that my favorite tea is green',
+        ),
+        isFalse,
+      );
+      expect(
+        ToolDispatcher.isScreenVisionRequest('What is the capital of Kenya?'),
+        isFalse,
+      );
     });
 
     test('computer_use tool executes under security shield', () async {

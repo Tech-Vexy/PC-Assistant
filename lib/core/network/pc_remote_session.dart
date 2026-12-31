@@ -70,10 +70,7 @@ class PcRemoteSession {
       if (authToken != null && authToken.isNotEmpty)
         'X-Zen-Auth-Token': authToken,
     };
-    final uri = base.replace(
-      scheme: wsScheme,
-      path: '/ws/session',
-    );
+    final uri = base.replace(scheme: wsScheme, path: '/ws/session');
     final channel = connectWebSocketPinned(
       uri,
       protocols: const [],
@@ -158,12 +155,7 @@ class PcRemoteSession {
     Map<String, dynamic> args = const {},
     String? id,
   }) {
-    _send({
-      'type': 'input',
-      'action': action,
-      'args': args,
-      'id': ?id,
-    });
+    _send({'type': 'input', 'action': action, 'args': args, 'id': ?id});
   }
 
   /// Executes a tool on the remote host through the daemon's approval gate.

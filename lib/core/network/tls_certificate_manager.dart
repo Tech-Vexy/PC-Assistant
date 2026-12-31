@@ -54,11 +54,7 @@ class TlsCertificateManager {
         userCert.isNotEmpty &&
         userKey != null &&
         userKey.isNotEmpty) {
-      return _load(
-        certPath: userCert,
-        keyPath: userKey,
-        userProvided: true,
-      );
+      return _load(certPath: userCert, keyPath: userKey, userProvided: true);
     }
     // Only one of the pair was supplied — a half-configured TLS identity is
     // almost certainly a mistake; ignore it rather than fail the daemon.
@@ -119,8 +115,10 @@ class TlsCertificateManager {
         userProvided: userProvided,
       );
     } catch (e) {
-      stderr.writeln('TLS: failed to load certificate pair '
-          '($certPath / $keyPath): $e');
+      stderr.writeln(
+        'TLS: failed to load certificate pair '
+        '($certPath / $keyPath): $e',
+      );
       return null;
     }
   }
@@ -146,11 +144,19 @@ class TlsCertificateManager {
     ].join(',');
 
     final args = <String>[
-      'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
-      '-keyout', keyFile.path,
-      '-out', certFile.path,
-      '-days', '3650',
-      '-subj', '/CN=pc-assistant',
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-keyout',
+      keyFile.path,
+      '-out',
+      certFile.path,
+      '-days',
+      '3650',
+      '-subj',
+      '/CN=pc-assistant',
       if (san.isNotEmpty) ...['-addext', 'subjectAltName=$san'],
     ];
 
@@ -158,11 +164,19 @@ class TlsCertificateManager {
     if (result.exitCode != 0 && san.isNotEmpty) {
       // Older OpenSSL without -addext support: retry without SANs.
       result = await Process.run('openssl', [
-        'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
-        '-keyout', keyFile.path,
-        '-out', certFile.path,
-        '-days', '3650',
-        '-subj', '/CN=pc-assistant',
+        'req',
+        '-x509',
+        '-newkey',
+        'rsa:2048',
+        '-nodes',
+        '-keyout',
+        keyFile.path,
+        '-out',
+        certFile.path,
+        '-days',
+        '3650',
+        '-subj',
+        '/CN=pc-assistant',
       ]);
     }
     if (result.exitCode != 0) {

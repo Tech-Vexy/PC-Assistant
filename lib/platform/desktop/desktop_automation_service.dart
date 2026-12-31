@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'cua_driver_client.dart';
 
 /// Mouse button enumeration for desktop automation
@@ -22,8 +23,8 @@ class DesktopAutomationService {
   DesktopAutomationService({
     CuaDriverClient? cuaClient,
     bool? isDesktopOverride,
-  })  : _cuaClient = cuaClient ?? CuaDriverClient(),
-        _platformOverride = isDesktopOverride;
+  }) : _cuaClient = cuaClient ?? CuaDriverClient(),
+       _platformOverride = isDesktopOverride;
 
   static DesktopAutomationService get instance {
     _instance ??= DesktopAutomationService();
@@ -137,7 +138,8 @@ class DesktopAutomationService {
       final currentWindowId = map['window_id'] ?? ownerWindowId;
 
       final token = map['element_token'] ?? map['token'];
-      final label = map['label'] ??
+      final label =
+          map['label'] ??
           map['title'] ??
           map['name'] ??
           map['text'] ??
@@ -244,8 +246,8 @@ class DesktopAutomationService {
     final btnStr = button == MouseButton.right
         ? 'right'
         : button == MouseButton.middle
-            ? 'middle'
-            : 'left';
+        ? 'middle'
+        : 'left';
 
     final res = await _cuaClient.click(
       elementToken: elementToken,
@@ -378,8 +380,8 @@ class DesktopAutomationService {
     final btnStr = button == MouseButton.right
         ? 'right'
         : button == MouseButton.middle
-            ? 'middle'
-            : 'left';
+        ? 'middle'
+        : 'left';
     final res = await _cuaClient.callTool('mouse_down', {
       'button': btnStr,
       'x': _lastMouseX,
@@ -396,8 +398,8 @@ class DesktopAutomationService {
     final btnStr = button == MouseButton.right
         ? 'right'
         : button == MouseButton.middle
-            ? 'middle'
-            : 'left';
+        ? 'middle'
+        : 'left';
     final res = await _cuaClient.callTool('mouse_up', {
       'button': btnStr,
       'x': _lastMouseX,
@@ -518,11 +520,7 @@ class DesktopAutomationService {
   }
 
   /// Sends a key combination (e.g. `ctrl+c`, `alt+tab`, `ctrl+shift+s`).
-  Future<bool> hotkey(
-    String keys, {
-    int? pid,
-    dynamic windowId,
-  }) async {
+  Future<bool> hotkey(String keys, {int? pid, dynamic windowId}) async {
     if (!_isInitialized) {
       return false;
     }
@@ -600,8 +598,8 @@ class DesktopAutomationService {
               r'ForEach-Object { "$($_.Width)x$($_.Height)" }',
         ]);
         if (res.exitCode == 0) {
-          final match =
-              RegExp(r'(\d+)x(\d+)').firstMatch((res.stdout as String).trim());
+          final match = RegExp(r'(\d+)x(\d+)')
+              .firstMatch((res.stdout as String).trim());
           if (match != null) {
             return {
               'width': int.parse(match.group(1)!),
@@ -669,19 +667,18 @@ class DesktopAutomationService {
 
     try {
       if (Platform.isWindows) {
-        await Process.run(
-          'cmd',
-          ['/c', 'start', '', pathOrCommand],
-          runInShell: true,
-        );
+        await Process.run('cmd', [
+          '/c',
+          'start',
+          '',
+          pathOrCommand,
+        ], runInShell: true);
       } else if (Platform.isMacOS) {
         await Process.run('open', [pathOrCommand]);
       } else if (Platform.isLinux) {
-        await Process.start(
-          'xdg-open',
-          [pathOrCommand],
-          mode: ProcessStartMode.detached,
-        );
+        await Process.start('xdg-open', [
+          pathOrCommand,
+        ], mode: ProcessStartMode.detached);
       }
       return true;
     } catch (_) {
@@ -700,14 +697,15 @@ class DesktopAutomationService {
     if (windows.isNotEmpty) {
       final apps = <Map<String, String>>[];
       for (final win in windows) {
-        final appName = (win['app_name'] ??
-                win['process_name'] ??
-                win['owner'] ??
-                win['name'] ??
-                win['title'] ??
-                '')
-            .toString()
-            .trim();
+        final appName =
+            (win['app_name'] ??
+                    win['process_name'] ??
+                    win['owner'] ??
+                    win['name'] ??
+                    win['title'] ??
+                    '')
+                .toString()
+                .trim();
         if (appName.isEmpty) {
           continue;
         }
@@ -820,8 +818,11 @@ class DesktopAutomationService {
     try {
       if (Platform.isWindows) {
         if (parsedPid != null) {
-          final res =
-              await Process.run('taskkill', ['/PID', '$parsedPid', '/F']);
+          final res = await Process.run('taskkill', [
+            '/PID',
+            '$parsedPid',
+            '/F',
+          ]);
           return res.exitCode == 0;
         }
         final res = await Process.run('taskkill', ['/IM', cleanId, '/F']);

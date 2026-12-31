@@ -181,7 +181,7 @@ class _SendQueue {
 /// A connection to a peer that the pool keeps.
 class _PooledConn {
   _PooledConn({required this.peer, required this.session, required this.pooled})
-      : lastUsed = DateTime.now().millisecondsSinceEpoch;
+    : lastUsed = DateTime.now().millisecondsSinceEpoch;
 
   final String peer;
   final Session session;
@@ -196,9 +196,11 @@ class _ConnPool {
     required int maxConnsPerPeer,
     required int idleTimeout,
     required bool disablePool,
-  })  : _maxConns = maxConnsPerPeer > 0 ? maxConnsPerPeer : defaultMaxConnsPerPeer,
-        _idleTimeout = idleTimeout > 0 ? idleTimeout : defaultIdleTimeoutMs,
-        _disabled = disablePool;
+  }) : _maxConns = maxConnsPerPeer > 0
+           ? maxConnsPerPeer
+           : defaultMaxConnsPerPeer,
+       _idleTimeout = idleTimeout > 0 ? idleTimeout : defaultIdleTimeoutMs,
+       _disabled = disablePool;
 
   final Future<Session> Function(String peer, int deadlineAt) _dial;
   final int _maxConns;
@@ -326,6 +328,7 @@ class _ConnPool {
     void wake() {
       if (!c.isCompleted) c.complete();
     }
+
     final timer = Timer(Duration(milliseconds: remaining), () {
       pp.waiters.remove(wake);
       if (!c.isCompleted) {
@@ -486,16 +489,18 @@ class Mesh {
     );
 
     if (_opts.advertise) {
-      responder = Responder(ResponderOptions(
-        peerId: peerId,
-        port: _listener!.boundPort,
-        capabilities: card.capabilities,
-        protocols: card.supportedProtocols,
-        host: _opts.host ?? defaultHost,
-        mdnsPort: _opts.mdnsPort ?? multicastPort,
-        multicast: true,
-        onPeer: addPeer,
-      ));
+      responder = Responder(
+        ResponderOptions(
+          peerId: peerId,
+          port: _listener!.boundPort,
+          capabilities: card.capabilities,
+          protocols: card.supportedProtocols,
+          host: _opts.host ?? defaultHost,
+          mdnsPort: _opts.mdnsPort ?? multicastPort,
+          multicast: true,
+          onPeer: addPeer,
+        ),
+      );
       await responder!.start();
     }
     return this;
@@ -554,32 +559,35 @@ class Mesh {
     if (!_started) {
       throw StateError('mesh: call start() before call()');
     }
-    final deadlineAt =
-        DateTime.now().millisecondsSinceEpoch + deadline;
+    final deadlineAt = DateTime.now().millisecondsSinceEpoch + deadline;
     final conn = await _pool.acquire(peer, deadlineAt);
     var healthy = false;
     try {
       final requestId = newId();
-      await conn.session.send(newEnvelope(
-        type: typeSkillRequest,
-        from: peerId,
-        to: peer,
-        sessionId: conn.session.sessionId(),
-        payload: {
-          'skillId': skill,
-          'params': params,
-          'requestId': requestId,
-          'deadline': newRfc3339(
-            DateTime.fromMillisecondsSinceEpoch(deadlineAt, isUtc: true),
-          ),
-        },
-      ));
+      await conn.session.send(
+        newEnvelope(
+          type: typeSkillRequest,
+          from: peerId,
+          to: peer,
+          sessionId: conn.session.sessionId(),
+          payload: {
+            'skillId': skill,
+            'params': params,
+            'requestId': requestId,
+            'deadline': newRfc3339(
+              DateTime.fromMillisecondsSinceEpoch(deadlineAt, isUtc: true),
+            ),
+          },
+        ),
+      );
       final reply = await _awaitResponse(conn.session, requestId, deadlineAt);
       healthy = true;
       final error = reply['error'];
       if (error is String && error.isNotEmpty) throw StateError(error);
       final result = reply['result'];
-      return result is Map ? Map<String, dynamic>.from(result) : <String, dynamic>{};
+      return result is Map
+          ? Map<String, dynamic>.from(result)
+          : <String, dynamic>{};
     } finally {
       await _pool.release(conn, healthy);
     }
@@ -596,8 +604,7 @@ class Mesh {
   Future<String> _waitForPeer(String peerId, int deadlineAt) {
     final known = _peerTable[peerId];
     if (known != null) return Future.value(known);
-    final remaining =
-        deadlineAt - DateTime.now().millisecondsSinceEpoch;
+    final remaining = deadlineAt - DateTime.now().millisecondsSinceEpoch;
     if (remaining <= 0) {
       return Future.error(
         StateError('mesh: no address for peer "$peerId" after ${deadline}ms'),
@@ -664,8 +671,7 @@ class Mesh {
     String requestId,
     int deadlineAt,
   ) async {
-    final remaining =
-        deadlineAt - DateTime.now().millisecondsSinceEpoch;
+    final remaining = deadlineAt - DateTime.now().millisecondsSinceEpoch;
     final timeout = Completer<Envelope>();
     final timer = Timer(
       Duration(milliseconds: remaining > 0 ? remaining : 1),
@@ -773,7 +779,9 @@ class Mesh {
     final request = Request(
       peer: agent.peer(),
       skill: payload['skillId'] as String? ?? '',
-      params: params is Map ? Map<String, dynamic>.from(params) : <String, dynamic>{},
+      params: params is Map
+          ? Map<String, dynamic>.from(params)
+          : <String, dynamic>{},
       requestId: requestId,
       sessionId: agent.sessionId(),
       deadline: payload['deadline'] as String? ?? '',
@@ -837,7 +845,10 @@ Future<Mesh> mesh([MeshOptions? options]) async {
   if (at < 0) {
     throw FormatException('mesh: "$address" is not a host:port address');
   }
-  final host = trimmed.substring(0, at).replaceAll(RegExp(r'^\['), '').replaceAll(RegExp(r'\]$'), '');
+  final host = trimmed
+      .substring(0, at)
+      .replaceAll(RegExp(r'^\['), '')
+      .replaceAll(RegExp(r'\]$'), '');
   final port = int.tryParse(trimmed.substring(at + 1));
   if (port == null || port < 0 || port > 65535) {
     throw FormatException('mesh: "$address" has no port');

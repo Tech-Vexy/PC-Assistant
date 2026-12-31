@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/services.dart';
+
 import '../generated/accessibility_api.g.dart';
 import '../generated/device_events_api.g.dart';
 import '../generated/device_operations_api.g.dart';
@@ -9,8 +11,9 @@ import 'telephony_service.dart';
 
 /// Dart interface to the native Android Accessibility & Foreground services
 class AndroidBridge {
-  static const MethodChannel _channel =
-      MethodChannel('com.veldrine.zen_ai/bridge');
+  static const MethodChannel _channel = MethodChannel(
+    'com.veldrine.zen_ai/bridge',
+  );
 
   static final _activePackageController = StreamController<String>.broadcast();
   static final _shieldAlertController = StreamController<String>.broadcast();
@@ -33,7 +36,7 @@ class AndroidBridge {
 
   final bool _isAndroid;
   final Future<dynamic> Function(String method, Map<String, dynamic>? args)?
-      _mockMethodHandler;
+  _mockMethodHandler;
   final AccessibilityHostApi _accessibilityApi;
   bool get isAndroid => _isAndroid;
 
@@ -42,8 +45,8 @@ class AndroidBridge {
     this._mockMethodHandler,
     AccessibilityHostApi? accessibilityApi,
     DeviceOperationsHostApi? deviceOpsApi,
-  })  : _isAndroid = isAndroid ?? Platform.isAndroid,
-        _accessibilityApi = accessibilityApi ?? AccessibilityHostApi() {
+  }) : _isAndroid = isAndroid ?? Platform.isAndroid,
+       _accessibilityApi = accessibilityApi ?? AccessibilityHostApi() {
     _initHandler();
     if (_isAndroid && _mockMethodHandler == null) {
       _telephonyService = TelephonyService.instance;
@@ -198,7 +201,8 @@ class AndroidBridge {
   /// inline Approve/Deny actions; sensitive items only offer "Review"
   /// (the biometric step-up lives in the app).
   Future<void> showApprovalNotifications(
-      List<Map<String, dynamic>> items) async {
+    List<Map<String, dynamic>> items,
+  ) async {
     if (!_isAndroid) return;
     try {
       await _invoke<bool>('showApprovalNotifications', {'items': items});
@@ -217,8 +221,9 @@ class AndroidBridge {
   Future<List<Map<String, String>>> getInstalledApps() async {
     if (!_isAndroid) return [];
     try {
-      final List<dynamic>? raw =
-          await _invoke<List<dynamic>>('getInstalledApps');
+      final List<dynamic>? raw = await _invoke<List<dynamic>>(
+        'getInstalledApps',
+      );
       if (raw == null) return [];
       return raw.map((item) => Map<String, String>.from(item as Map)).toList();
     } catch (_) {
@@ -311,8 +316,9 @@ class AndroidBridge {
     if (!_isAndroid) return;
     if (_mockMethodHandler != null) {
       try {
-        await _invoke<dynamic>(
-            'updateProtectedPackages', {'packages': packages});
+        await _invoke<dynamic>('updateProtectedPackages', {
+          'packages': packages,
+        });
       } catch (_) {}
       return;
     }
@@ -320,8 +326,9 @@ class AndroidBridge {
       await _accessibilityApi.updateProtectedPackages(packages);
     } catch (_) {
       try {
-        await _invoke<dynamic>(
-            'updateProtectedPackages', {'packages': packages});
+        await _invoke<dynamic>('updateProtectedPackages', {
+          'packages': packages,
+        });
       } catch (_) {}
     }
   }
@@ -365,13 +372,15 @@ class AndroidBridge {
       return result ?? false;
     }
     try {
-      return await _accessibilityApi.injectSwipe(SwipeRequest(
-        startX: startX,
-        startY: startY,
-        endX: endX,
-        endY: endY,
-        durationMs: durationMs,
-      ));
+      return await _accessibilityApi.injectSwipe(
+        SwipeRequest(
+          startX: startX,
+          startY: startY,
+          endX: endX,
+          endY: endY,
+          durationMs: durationMs,
+        ),
+      );
     } catch (_) {
       try {
         final bool? result = await _invoke<bool>('injectSwipe', {
@@ -393,16 +402,18 @@ class AndroidBridge {
   Future<bool> performNavigation(int action) async {
     if (!_isAndroid) return false;
     if (_mockMethodHandler != null) {
-      final bool? result =
-          await _invoke<bool>('performNavigation', {'action': action});
+      final bool? result = await _invoke<bool>('performNavigation', {
+        'action': action,
+      });
       return result ?? false;
     }
     try {
       return await _accessibilityApi.performNavigation(action);
     } catch (_) {
       try {
-        final bool? result =
-            await _invoke<bool>('performNavigation', {'action': action});
+        final bool? result = await _invoke<bool>('performNavigation', {
+          'action': action,
+        });
         return result ?? false;
       } catch (_) {
         return false;
@@ -414,8 +425,9 @@ class AndroidBridge {
   Future<List<Map<String, dynamic>>> dumpWindowHierarchy() async {
     if (!_isAndroid) return [];
     try {
-      final List<dynamic>? raw =
-          await _invoke<List<dynamic>>('dumpWindowHierarchy');
+      final List<dynamic>? raw = await _invoke<List<dynamic>>(
+        'dumpWindowHierarchy',
+      );
       if (raw == null) return [];
       return raw.map((item) => Map<String, dynamic>.from(item as Map)).toList();
     } catch (_) {
@@ -471,8 +483,9 @@ class AndroidBridge {
   Future<bool> isBatteryOptimizationIgnored() async {
     if (!_isAndroid) return true;
     try {
-      final bool? isIgnored =
-          await _invoke<bool>('isBatteryOptimizationIgnored');
+      final bool? isIgnored = await _invoke<bool>(
+        'isBatteryOptimizationIgnored',
+      );
       return isIgnored ?? false;
     } catch (_) {
       return false;
@@ -499,8 +512,9 @@ class AndroidBridge {
   Future<bool> isNotificationPermissionGranted() async {
     if (!_isAndroid) return true;
     try {
-      final bool? granted =
-          await _invoke<bool>('isNotificationPermissionGranted');
+      final bool? granted = await _invoke<bool>(
+        'isNotificationPermissionGranted',
+      );
       return granted ?? true;
     } catch (_) {
       return true;
@@ -519,8 +533,9 @@ class AndroidBridge {
   Future<bool> isMicrophonePermissionGranted() async {
     if (!_isAndroid) return true;
     try {
-      final bool? granted =
-          await _invoke<bool>('isMicrophonePermissionGranted');
+      final bool? granted = await _invoke<bool>(
+        'isMicrophonePermissionGranted',
+      );
       return granted ?? true;
     } catch (_) {
       return true;
@@ -546,8 +561,10 @@ class AndroidBridge {
   }
 
   /// Updates the top bar tray notification and Quick Settings tile status
-  Future<void> updateTrayStatus(
-      {required bool isActive, String? statusText}) async {
+  Future<void> updateTrayStatus({
+    required bool isActive,
+    String? statusText,
+  }) async {
     if (!_isAndroid) return;
     try {
       await _channel.invokeMethod('updateTrayStatus', {
@@ -647,8 +664,9 @@ class AndroidBridge {
     }
 
     try {
-      final dto =
-          await _accessibilityApi.captureScreenWithSom(annotateAllInteractive);
+      final dto = await _accessibilityApi.captureScreenWithSom(
+        annotateAllInteractive,
+      );
       final rawMarks = dto.somMarks;
       return {
         'status': dto.status,
@@ -698,13 +716,10 @@ class AndroidBridge {
     }
     if (_mockMethodHandler != null) {
       try {
-        final raw = await _invoke<Map<dynamic, dynamic>>(
-          'waitForUiSettled',
-          {
-            'quietWindowMs': quietWindowMs,
-            'maxWaitMs': maxWaitMs,
-          },
-        );
+        final raw = await _invoke<Map<dynamic, dynamic>>('waitForUiSettled', {
+          'quietWindowMs': quietWindowMs,
+          'maxWaitMs': maxWaitMs,
+        });
         return raw != null
             ? Map<String, dynamic>.from(raw)
             : const {'settled': true, 'waited_ms': 0};
@@ -714,8 +729,10 @@ class AndroidBridge {
     }
 
     try {
-      final dto =
-          await _accessibilityApi.waitForUiSettled(quietWindowMs, maxWaitMs);
+      final dto = await _accessibilityApi.waitForUiSettled(
+        quietWindowMs,
+        maxWaitMs,
+      );
       return {
         'settled': dto.settled,
         'waited_ms': dto.waitedMs,
@@ -723,13 +740,10 @@ class AndroidBridge {
       };
     } catch (_) {
       try {
-        final raw = await _invoke<Map<dynamic, dynamic>>(
-          'waitForUiSettled',
-          {
-            'quietWindowMs': quietWindowMs,
-            'maxWaitMs': maxWaitMs,
-          },
-        );
+        final raw = await _invoke<Map<dynamic, dynamic>>('waitForUiSettled', {
+          'quietWindowMs': quietWindowMs,
+          'maxWaitMs': maxWaitMs,
+        });
         return raw != null
             ? Map<String, dynamic>.from(raw)
             : const {'settled': true, 'waited_ms': 0};
@@ -747,8 +761,9 @@ class AndroidBridge {
     }
     if (_mockMethodHandler != null) {
       try {
-        final raw =
-            await _invoke<Map<dynamic, dynamic>>('getSystemInterruptState');
+        final raw = await _invoke<Map<dynamic, dynamic>>(
+          'getSystemInterruptState',
+        );
         return raw != null
             ? Map<String, dynamic>.from(raw)
             : const {'interrupted': false, 'interrupt_type': 'none'};
@@ -768,8 +783,9 @@ class AndroidBridge {
       };
     } catch (_) {
       try {
-        final raw =
-            await _invoke<Map<dynamic, dynamic>>('getSystemInterruptState');
+        final raw = await _invoke<Map<dynamic, dynamic>>(
+          'getSystemInterruptState',
+        );
         return raw != null
             ? Map<String, dynamic>.from(raw)
             : const {'interrupted': false, 'interrupt_type': 'none'};
@@ -784,10 +800,9 @@ class AndroidBridge {
     if (!_isAndroid) return false;
     if (_mockMethodHandler != null) {
       try {
-        final ok = await _invoke<bool>(
-          'resolvePermissionModal',
-          {'allow': allow},
-        );
+        final ok = await _invoke<bool>('resolvePermissionModal', {
+          'allow': allow,
+        });
         return ok ?? false;
       } catch (_) {
         return false;
@@ -798,10 +813,9 @@ class AndroidBridge {
       return await _accessibilityApi.resolvePermissionModal(allow);
     } catch (_) {
       try {
-        final ok = await _invoke<bool>(
-          'resolvePermissionModal',
-          {'allow': allow},
-        );
+        final ok = await _invoke<bool>('resolvePermissionModal', {
+          'allow': allow,
+        });
         return ok ?? false;
       } catch (_) {
         return false;
@@ -844,8 +858,9 @@ class AndroidBridge {
     if (!_isAndroid) return false;
     if (_mockMethodHandler != null) {
       try {
-        final bool? success =
-            await _invoke<bool>('scroll', {'forward': forward});
+        final bool? success = await _invoke<bool>('scroll', {
+          'forward': forward,
+        });
         return success ?? false;
       } catch (_) {
         return false;
@@ -856,8 +871,9 @@ class AndroidBridge {
       return await _accessibilityApi.scroll(forward);
     } catch (_) {
       try {
-        final bool? success =
-            await _invoke<bool>('scroll', {'forward': forward});
+        final bool? success = await _invoke<bool>('scroll', {
+          'forward': forward,
+        });
         return success ?? false;
       } catch (_) {
         return false;
@@ -937,7 +953,7 @@ class AndroidBridge {
     if (!_isAndroid || _telephonyService == null) {
       return {
         'status': 'error',
-        'error': 'Telephony not available on this platform'
+        'error': 'Telephony not available on this platform',
       };
     }
     return await _telephonyService!.sendSms(
@@ -954,7 +970,7 @@ class AndroidBridge {
     if (!_isAndroid || _telephonyService == null) {
       return {
         'status': 'error',
-        'error': 'Telephony not available on this platform'
+        'error': 'Telephony not available on this platform',
       };
     }
     return await _telephonyService!.getSmsMessages(kind: kind, limit: limit);
@@ -985,7 +1001,7 @@ class AndroidBridge {
     if (!_isAndroid) {
       return {
         'status': 'error',
-        'error': 'Telephony not available on this platform'
+        'error': 'Telephony not available on this platform',
       };
     }
     final ok = await launchSystemIntent(
@@ -1015,13 +1031,15 @@ class AndroidBridge {
     }
 
     try {
-      final res = await _channel
-          .invokeMethod<Map<dynamic, dynamic>>('operateDialerCall', {
-        'contactName': contactName ?? '',
-        'phoneNumber': phoneNumber ?? '',
-        'simSlot': simSlot,
-        'simName': ?simName,
-      });
+      final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'operateDialerCall',
+        {
+          'contactName': contactName ?? '',
+          'phoneNumber': phoneNumber ?? '',
+          'simSlot': simSlot,
+          'simName': ?simName,
+        },
+      );
 
       return res != null
           ? Map<String, dynamic>.from(res)
@@ -1033,10 +1051,7 @@ class AndroidBridge {
               'method': 'dialer_ui_automation',
             };
     } catch (e) {
-      return {
-        'status': 'error',
-        'error': e.toString(),
-      };
+      return {'status': 'error', 'error': e.toString()};
     }
   }
 
@@ -1045,7 +1060,7 @@ class AndroidBridge {
     if (!_isAndroid || _telephonyService == null) {
       return {
         'status': 'error',
-        'error': 'Telephony not available on this platform'
+        'error': 'Telephony not available on this platform',
       };
     }
     return await _telephonyService!.getNetworkInfo();
@@ -1063,10 +1078,9 @@ class AndroidBridge {
   Future<List<Map<String, String>>> getContacts({String? query}) async {
     if (!_isAndroid) return [];
     try {
-      final List<dynamic>? raw = await _invoke<List<dynamic>>(
-        'getContacts',
-        {'query': query},
-      );
+      final List<dynamic>? raw = await _invoke<List<dynamic>>('getContacts', {
+        'query': query,
+      });
       if (raw == null) return [];
       return raw.map((item) => Map<String, String>.from(item as Map)).toList();
     } catch (_) {
@@ -1124,9 +1138,7 @@ class AndroidBridge {
       return const {'status': 'error', 'error': 'Android only'};
     }
     try {
-      final raw = await _invoke<Map<dynamic, dynamic>>(
-        'revokeDeviceAdmin',
-      );
+      final raw = await _invoke<Map<dynamic, dynamic>>('revokeDeviceAdmin');
       return raw != null
           ? Map<String, dynamic>.from(raw)
           : const {'status': 'error', 'error': 'Unavailable'};
@@ -1192,9 +1204,7 @@ class AndroidBridge {
       return const {'status': 'error', 'error': 'Android only'};
     }
     try {
-      final raw = await _invoke<Map<dynamic, dynamic>>(
-        'unlockDevice',
-      );
+      final raw = await _invoke<Map<dynamic, dynamic>>('unlockDevice');
       return raw != null
           ? Map<String, dynamic>.from(raw)
           : const {'status': 'error', 'error': 'Unavailable'};
@@ -1215,8 +1225,9 @@ class AndroidBridge {
   Future<bool> isNotificationListenerEnabled() async {
     if (!_isAndroid) return false;
     try {
-      final bool? enabled =
-          await _invoke<bool>('isNotificationListenerEnabled');
+      final bool? enabled = await _invoke<bool>(
+        'isNotificationListenerEnabled',
+      );
       return enabled ?? false;
     } catch (_) {
       return false;
@@ -1235,8 +1246,9 @@ class AndroidBridge {
   Future<List<Map<String, dynamic>>> getActiveNotifications() async {
     if (!_isAndroid) return [];
     try {
-      final List<dynamic>? raw =
-          await _invoke<List<dynamic>>('getActiveNotifications');
+      final List<dynamic>? raw = await _invoke<List<dynamic>>(
+        'getActiveNotifications',
+      );
       if (raw == null) return [];
       return raw.map((item) => Map<String, dynamic>.from(item as Map)).toList();
     } catch (_) {
@@ -1248,13 +1260,10 @@ class AndroidBridge {
   Future<bool> replyToNotification(String key, String replyText) async {
     if (!_isAndroid) return false;
     try {
-      final bool? replied = await _invoke<bool>(
-        'replyToNotification',
-        {
-          'key': key,
-          'replyText': replyText,
-        },
-      );
+      final bool? replied = await _invoke<bool>('replyToNotification', {
+        'key': key,
+        'replyText': replyText,
+      });
       return replied ?? false;
     } catch (_) {
       return false;
@@ -1265,8 +1274,9 @@ class AndroidBridge {
   Future<bool> dismissNotification(String key) async {
     if (!_isAndroid) return false;
     try {
-      final bool? dismissed =
-          await _invoke<bool>('dismissNotification', {'key': key});
+      final bool? dismissed = await _invoke<bool>('dismissNotification', {
+        'key': key,
+      });
       return dismissed ?? false;
     } catch (_) {
       return false;
@@ -1418,15 +1428,12 @@ class AndroidBridge {
       return const {'status': 'error', 'error': 'Android only'};
     }
     try {
-      final raw = await _invoke<Map<dynamic, dynamic>>(
-        'setAlarm',
-        {
-          'hour': hour,
-          'minutes': minutes,
-          'message': ?message,
-          'skipUi': skipUi,
-        },
-      );
+      final raw = await _invoke<Map<dynamic, dynamic>>('setAlarm', {
+        'hour': hour,
+        'minutes': minutes,
+        'message': ?message,
+        'skipUi': skipUi,
+      });
       return raw != null
           ? Map<String, dynamic>.from(raw)
           : const {'status': 'error', 'error': 'Unavailable'};
@@ -1445,14 +1452,11 @@ class AndroidBridge {
       return const {'status': 'error', 'error': 'Android only'};
     }
     try {
-      final raw = await _invoke<Map<dynamic, dynamic>>(
-        'setTimer',
-        {
-          'seconds': seconds,
-          'message': ?message,
-          'skipUi': skipUi,
-        },
-      );
+      final raw = await _invoke<Map<dynamic, dynamic>>('setTimer', {
+        'seconds': seconds,
+        'message': ?message,
+        'skipUi': skipUi,
+      });
       return raw != null
           ? Map<String, dynamic>.from(raw)
           : const {'status': 'error', 'error': 'Unavailable'};
@@ -1474,17 +1478,14 @@ class AndroidBridge {
       return const {'status': 'error', 'error': 'Android only'};
     }
     try {
-      final raw = await _invoke<Map<dynamic, dynamic>>(
-        'createCalendarEvent',
-        {
-          'title': title,
-          'description': ?description,
-          'location': ?location,
-          'beginMs': ?beginMs,
-          'endMs': ?endMs,
-          'allDay': allDay,
-        },
-      );
+      final raw = await _invoke<Map<dynamic, dynamic>>('createCalendarEvent', {
+        'title': title,
+        'description': ?description,
+        'location': ?location,
+        'beginMs': ?beginMs,
+        'endMs': ?endMs,
+        'allDay': allDay,
+      });
       return raw != null
           ? Map<String, dynamic>.from(raw)
           : const {'status': 'error', 'error': 'Unavailable'};
@@ -1502,13 +1503,10 @@ class AndroidBridge {
       return const {'status': 'error', 'error': 'Android only'};
     }
     try {
-      final raw = await _invoke<Map<dynamic, dynamic>>(
-        'shareContent',
-        {
-          'text': text,
-          'subject': ?subject,
-        },
-      );
+      final raw = await _invoke<Map<dynamic, dynamic>>('shareContent', {
+        'text': text,
+        'subject': ?subject,
+      });
       return raw != null
           ? Map<String, dynamic>.from(raw)
           : const {'status': 'error', 'error': 'Unavailable'};
@@ -1534,10 +1532,9 @@ class AndroidBridge {
   }) async {
     if (!_isAndroid) return [];
     try {
-      final raw = await _invoke<List<dynamic>>(
-        'getAppShortcuts',
-        {'packageName': ?packageName},
-      );
+      final raw = await _invoke<List<dynamic>>('getAppShortcuts', {
+        'packageName': ?packageName,
+      });
       if (raw == null) return [];
       return raw
           .whereType<Map>()
@@ -1557,13 +1554,10 @@ class AndroidBridge {
       return const {'status': 'error', 'error': 'Android only'};
     }
     try {
-      final raw = await _invoke<Map<dynamic, dynamic>>(
-        'launchAppShortcut',
-        {
-          'packageName': packageName,
-          'shortcutId': shortcutId,
-        },
-      );
+      final raw = await _invoke<Map<dynamic, dynamic>>('launchAppShortcut', {
+        'packageName': packageName,
+        'shortcutId': shortcutId,
+      });
       return raw != null
           ? Map<String, dynamic>.from(raw)
           : const {'status': 'error', 'error': 'Unavailable'};
@@ -1645,10 +1639,10 @@ class AndroidBridge {
       return const {'status': 'error', 'error': 'Android only'};
     }
     try {
-      final raw = await _invoke<Map<dynamic, dynamic>>(
-        'toggleShizukuSetting',
-        {'setting': setting, 'enabled': enabled},
-      );
+      final raw = await _invoke<Map<dynamic, dynamic>>('toggleShizukuSetting', {
+        'setting': setting,
+        'enabled': enabled,
+      });
       return raw != null
           ? Map<String, dynamic>.from(raw)
           : const {'status': 'error', 'error': 'Unavailable'};

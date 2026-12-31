@@ -1,6 +1,8 @@
 import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
+
 import '../../../core/database/local_database.dart';
 import '../../../core/security/key_vault.dart';
 import '../../../core/security/sensitive_app_guard.dart';
@@ -174,9 +176,9 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
     );
     _loadData();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Shielded foreground app "$pkg".')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Shielded foreground app "$pkg".')));
   }
 
   Future<void> _toggleAssistantUnlock(bool value) async {
@@ -217,9 +219,8 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
         const SnackBar(content: Text('Device Administrator deactivated.')),
       );
     } else if (res['error'] != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(res['error'].toString())),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(res['error'].toString())));
     }
     await _loadAdminSecurityPosture();
   }
@@ -383,8 +384,9 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = ZenAdaptive.isDark(context);
-    final shieldAccent =
-        isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+    final shieldAccent = isDark
+        ? const Color(0xFFFBBF24)
+        : const Color(0xFFD97706);
 
     return ListView(
       key: const ValueKey('policies'),
@@ -395,9 +397,7 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
           decoration: BoxDecoration(
             color: shieldAccent.withValues(alpha: isDark ? 0.12 : 0.10),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: shieldAccent.withValues(alpha: 0.45),
-            ),
+            border: Border.all(color: shieldAccent.withValues(alpha: 0.45)),
           ),
           child: Row(
             children: [
@@ -463,21 +463,24 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
           context,
           icon: Icons.sim_card_outlined,
           title: 'SIM Toolkit & Carrier Menus',
-          subtitle: 'com.android.stk, stk2, MediaTek STK, Qualcomm UIM, '
+          subtitle:
+              'com.android.stk, stk2, MediaTek STK, Qualcomm UIM, '
               'Samsung STK. Blocks SIM-based credential prompts.',
         ),
         _buildPolicyTile(
           context,
           icon: Icons.payments_outlined,
           title: 'Mobile Money & Carrier Wallets',
-          subtitle: 'M-Pesa, Airtel Money, MTN MobileMoney, MyMTN. '
+          subtitle:
+              'M-Pesa, Airtel Money, MTN MobileMoney, MyMTN. '
               'Prevents unintended mobile money transfers.',
         ),
         _buildPolicyTile(
           context,
           icon: Icons.account_balance_outlined,
           title: 'Banking & FinTech Applications',
-          subtitle: 'Chase, BofA, Wells Fargo, Revolut, Monzo, PayPal, '
+          subtitle:
+              'Chase, BofA, Wells Fargo, Revolut, Monzo, PayPal, '
               'Cash App, Venmo, Wise.',
         ),
         _buildPolicyTile(
@@ -490,21 +493,24 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
           context,
           icon: Icons.password_outlined,
           title: '2FA & Password Managers',
-          subtitle: 'Bitwarden, 1Password, LastPass, KeePass, '
+          subtitle:
+              'Bitwarden, 1Password, LastPass, KeePass, '
               'Google Authenticator, Authy, Duo.',
         ),
         _buildPolicyTile(
           context,
           icon: Icons.visibility_off_outlined,
           title: 'FLAG_SECURE & Confidential Windows',
-          subtitle: 'Hardware-enforced secure surfaces and confidential '
+          subtitle:
+              'Hardware-enforced secure surfaces and confidential '
               'desktop windows are strictly excluded from CUA vision.',
         ),
         _buildPolicyTile(
           context,
           icon: Icons.phonelink_lock_rounded,
           title: 'Lockscreen Bouncer & Safe-Only Gate',
-          subtitle: 'Hard-blocks Accessibility taps, text input, and '
+          subtitle:
+              'Hard-blocks Accessibility taps, text input, and '
               'screenshots while locked; personal tools require OS Biometric '
               'or Extend Unlock.',
         ),
@@ -517,11 +523,13 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
     final scheme = theme.colorScheme;
     final isDark = ZenAdaptive.isDark(context);
     final okColor = isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
-    final warnColor =
-        isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
+    final warnColor = isDark
+        ? const Color(0xFFF87171)
+        : const Color(0xFFDC2626);
 
     final status = _adminStatus;
-    final isAndroidView = Platform.isAndroid ||
+    final isAndroidView =
+        Platform.isAndroid ||
         (widget.androidBridge?.isAndroid ?? false) ||
         status != null;
     final isAdmin = status?['is_device_admin_active'] == true;
@@ -547,8 +555,9 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
             children: [
               Icon(
                 Icons.admin_panel_settings_outlined,
-                color:
-                    isFrozen ? warnColor : (isAdmin ? okColor : scheme.primary),
+                color: isFrozen
+                    ? warnColor
+                    : (isAdmin ? okColor : scheme.primary),
                 size: 22,
               ),
               const SizedBox(width: 10),
@@ -661,9 +670,7 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.6),
-        ),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -939,11 +946,7 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.history_edu_outlined,
-                size: 46,
-                color: scheme.outline,
-              ),
+              Icon(Icons.history_edu_outlined, size: 46, color: scheme.outline),
               const SizedBox(height: 10),
               Text(
                 _auditLogs.isEmpty
@@ -974,7 +977,8 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
         final time = DateTime.fromMillisecondsSinceEpoch(
           log['timestamp'] as int? ?? 0,
         );
-        final timeStr = '${time.hour.toString().padLeft(2, '0')}:'
+        final timeStr =
+            '${time.hour.toString().padLeft(2, '0')}:'
             '${time.minute.toString().padLeft(2, '0')}:'
             '${time.second.toString().padLeft(2, '0')}';
 

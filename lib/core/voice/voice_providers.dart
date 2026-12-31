@@ -117,8 +117,8 @@ class VoiceProviders {
     final voice = spec.role == 'tts'
         ? (await vault.getVoiceSetting(spec.id, 'voice') ?? spec.defaultVoice)
         : '';
-    final baseUrl = await vault.getVoiceSetting(spec.id, 'base_url') ??
-        spec.defaultBaseUrl;
+    final baseUrl =
+        await vault.getVoiceSetting(spec.id, 'base_url') ?? spec.defaultBaseUrl;
     return VoiceProviderConfig(
       spec: spec,
       apiKey: apiKey,

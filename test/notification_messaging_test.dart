@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:device_assistant/core/database/local_database.dart';
 import 'package:device_assistant/core/messaging/notification_messaging_service.dart';
@@ -18,14 +19,8 @@ void main() {
       db = LocalDatabase();
       await db.initialize(baseDirectory: tempDir);
       guard = SensitiveAppGuard();
-      notifService = NotificationMessagingService(
-        db: db,
-        guard: guard,
-      );
-      dispatcher = ToolDispatcher(
-        db: db,
-        guard: guard,
-      );
+      notifService = NotificationMessagingService(db: db, guard: guard);
+      dispatcher = ToolDispatcher(db: db, guard: guard);
     });
 
     tearDown(() async {
@@ -86,9 +81,7 @@ void main() {
       expect(db.getArchivedNotifications().isEmpty, isTrue);
     });
 
-    test(
-        'NotificationMessagingService triages into urgent, informational, and low priority',
-        () async {
+    test('NotificationMessagingService triages into urgent, informational, and low priority', () async {
       // 1. WhatsApp direct message -> urgent_message
       db.archiveNotification(
         key: 'msg_1',
@@ -124,12 +117,16 @@ void main() {
       expect(triage.urgentMessages.length, equals(1));
       expect(triage.urgentMessages.first.title, equals('Mom'));
       expect(
-          triage.urgentMessages.first.triageCategory, equals('urgent_message'));
+        triage.urgentMessages.first.triageCategory,
+        equals('urgent_message'),
+      );
 
       expect(triage.informational.length, equals(1));
       expect(triage.informational.first.appName, equals('Calendar'));
       expect(
-          triage.informational.first.triageCategory, equals('important_info'));
+        triage.informational.first.triageCategory,
+        equals('important_info'),
+      );
 
       expect(triage.lowPriority.length, equals(1));
       expect(triage.lowPriority.first.title, equals('Summer Sale'));
@@ -174,16 +171,18 @@ void main() {
       expect(notifs.length, equals(1));
       expect(notifs.first.packageName, equals('com.slack'));
       expect(
-          notifs.any((n) => n.packageName == 'com.chase.sig.android'), isFalse);
+        notifs.any((n) => n.packageName == 'com.chase.sig.android'),
+        isFalse,
+      );
       expect(
-          notifs.any(
-              (n) => n.packageName == 'com.google.android.apps.authenticator2'),
-          isFalse);
+        notifs.any(
+          (n) => n.packageName == 'com.google.android.apps.authenticator2',
+        ),
+        isFalse,
+      );
     });
 
-    test(
-        'ToolDispatcher dispatches list_notifications, triage_notifications, and read_notifications_summary',
-        () async {
+    test('ToolDispatcher dispatches list_notifications, triage_notifications, and read_notifications_summary', () async {
       db.archiveNotification(
         key: 'n_telegram',
         packageName: 'org.telegram.messenger',
@@ -220,19 +219,23 @@ void main() {
       expect(summaryRes.containsKey('summary'), isTrue);
       expect(summaryRes['urgent_count'], equals(1));
       expect(
-          (summaryRes['summary'] as String).contains('direct message'), isTrue);
+        (summaryRes['summary'] as String).contains('direct message'),
+        isTrue,
+      );
     });
 
-    test('Empty notification inbox returns peaceful all caught up message',
-        () async {
-      final triage = await notifService.triageNotifications();
-      expect(triage.urgentMessages.isEmpty, isTrue);
-      expect(triage.informational.isEmpty, isTrue);
-      expect(triage.lowPriority.isEmpty, isTrue);
-      expect(
+    test(
+      'Empty notification inbox returns peaceful all caught up message',
+      () async {
+        final triage = await notifService.triageNotifications();
+        expect(triage.urgentMessages.isEmpty, isTrue);
+        expect(triage.informational.isEmpty, isTrue);
+        expect(triage.lowPriority.isEmpty, isTrue);
+        expect(
           triage.executiveSummary,
-          equals(
-              'You are all caught up! No active notifications or messages.'));
-    });
+          equals('You are all caught up! No active notifications or messages.'),
+        );
+      },
+    );
   });
 }

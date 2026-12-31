@@ -1,7 +1,9 @@
 import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import '../../../core/database/local_database.dart';
 import '../../../core/network/byok_provider_catalog.dart';
 import '../../../core/network/discovery_service.dart';
@@ -54,7 +56,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   // --- BYOK providers (keyed by ByokProviderSpec.id) ---
   final Map<String, TextEditingController> _byokKeyCtrls = {
-    for (final spec in ByokProviderCatalog.all) spec.id: TextEditingController(),
+    for (final spec in ByokProviderCatalog.all)
+      spec.id: TextEditingController(),
   };
   final Map<String, String?> _byokSelectedModels = {};
   final Map<String, List<String>> _byokModels = {};
@@ -145,16 +148,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final AndroidBridge _androidBridge = AndroidBridge();
 
   List<TextEditingController> get _allControllers => [
-        _pcUrlCtrl,
-        _pcRelayUrlCtrl,
-        _pcTokenCtrl,
-        _hotwordPhraseCtrl,
-        ..._byokKeyCtrls.values,
-        ..._voiceKeyCtrls.values,
-        ..._voiceModelCtrls.values,
-        ..._voiceVoiceCtrls.values,
-        ..._voiceBaseUrlCtrls.values,
-      ];
+    _pcUrlCtrl,
+    _pcRelayUrlCtrl,
+    _pcTokenCtrl,
+    _hotwordPhraseCtrl,
+    ..._byokKeyCtrls.values,
+    ..._voiceKeyCtrls.values,
+    ..._voiceModelCtrls.values,
+    ..._voiceVoiceCtrls.values,
+    ..._voiceBaseUrlCtrls.values,
+  ];
 
   @override
   void initState() {
@@ -183,14 +186,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadCurrentValues() async {
     _pcUrlCtrl.text = await widget.keyVault.getPcServerUrl();
-    _pcCertFingerprint =
-        await widget.keyVault.getPcServerCertFingerprint();
+    _pcCertFingerprint = await widget.keyVault.getPcServerCertFingerprint();
     _pcUrlPinnedFor = _pcUrlCtrl.text.trim();
     _pcRelayUrlCtrl.text = (await widget.keyVault.getPcRelayUrl()) ?? '';
-    _pcTokenCtrl.text =
-        (await widget.keyVault.getPcBridgeAuthToken()) ?? '';
-    _daemonPairingToken =
-        await widget.keyVault.getOrCreateDaemonPairingToken();
+    _pcTokenCtrl.text = (await widget.keyVault.getPcBridgeAuthToken()) ?? '';
+    _daemonPairingToken = await widget.keyVault.getOrCreateDaemonPairingToken();
     _hotwordEnabled = await widget.keyVault.isHotwordEnabled();
     _hotwordPhraseCtrl.text = await widget.keyVault.getCustomHotword();
     _voiceThoughtsEnabled = await widget.keyVault.isVoiceThoughtsEnabled();
@@ -201,31 +201,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     if (Platform.isAndroid) {
       _isDeviceAdminActive = await _androidBridge.isDeviceAdminActive();
-      _isNotificationListenerActive =
-          await _androidBridge.isNotificationListenerEnabled();
+      _isNotificationListenerActive = await _androidBridge
+          .isNotificationListenerEnabled();
       _isVolumeShortcutEnabled = await _androidBridge.isVolumeShortcutEnabled();
       _floatingButtonEnabled = await widget.keyVault.isFloatingButtonEnabled();
       _canDrawOverlays = await _androidBridge.canDrawOverlays();
     }
 
-    _activeProvider = ByokProviderCatalog.byId(
-          await widget.keyVault.getActiveProvider(),
-        )?.id ??
+    _activeProvider =
+        ByokProviderCatalog.byId(await widget.keyVault.getActiveProvider())
+            ?.id ??
         ByokProviderCatalog.nvidiaNim.id;
     for (final spec in ByokProviderCatalog.all) {
       _byokKeyCtrls[spec.id]!.text =
           (await widget.keyVault.getByokApiKey(spec.id)) ?? '';
-      _byokSelectedModels[spec.id] =
-          await widget.keyVault.getByokModel(spec.id);
+      _byokSelectedModels[spec.id] = await widget.keyVault.getByokModel(
+        spec.id,
+      );
     }
 
     final loadedStt = await widget.keyVault.getVoiceSttProvider();
-    _voiceSttProvider = (loadedStt == 'device' ||
+    _voiceSttProvider =
+        (loadedStt == 'device' ||
             VoiceProviders.sttProviders.any((s) => s.id == loadedStt))
         ? loadedStt
         : VoiceProviders.deepgram.id;
     final loadedTts = await widget.keyVault.getVoiceTtsProvider();
-    _voiceTtsProvider = (loadedTts == 'device' ||
+    _voiceTtsProvider =
+        (loadedTts == 'device' ||
             VoiceProviders.ttsProviders.any((s) => s.id == loadedTts))
         ? loadedTts
         : VoiceProviders.cartesia.id;
@@ -234,14 +237,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           (await widget.keyVault.getByokApiKey(spec.id)) ?? '';
       _voiceModelCtrls[spec.id]!.text =
           await widget.keyVault.getVoiceSetting(spec.id, 'model') ??
-              spec.defaultModel;
+          spec.defaultModel;
       _voiceBaseUrlCtrls[spec.id]!.text =
           await widget.keyVault.getVoiceSetting(spec.id, 'base_url') ??
-              spec.defaultBaseUrl;
+          spec.defaultBaseUrl;
       if (spec.role == 'tts') {
         _voiceVoiceCtrls[spec.id]!.text =
             await widget.keyVault.getVoiceSetting(spec.id, 'voice') ??
-                spec.defaultVoice;
+            spec.defaultVoice;
       }
     }
 
@@ -268,13 +271,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _netMeshPeerId = status['peerId']?.toString() ?? '';
           _netMeshAddress = '';
           _netMeshPeers = peers
-              .map((p) => <String, String>{
-                    'peerId': p['peerId']?.toString() ?? '',
-                    'address': p['address']?.toString() ?? '',
-                    'name': p['name']?.toString() ??
-                        p['displayName']?.toString() ??
-                        '',
-                  })
+              .map(
+                (p) => <String, String>{
+                  'peerId': p['peerId']?.toString() ?? '',
+                  'address': p['address']?.toString() ?? '',
+                  'name':
+                      p['name']?.toString() ??
+                      p['displayName']?.toString() ??
+                      '',
+                },
+              )
               .toList();
         });
         return;
@@ -286,11 +292,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _netMeshPeerId = node.peerId;
         _netMeshAddress = node.address;
         _netMeshPeers = node.peers
-            .map((id) => <String, String>{
-                  'peerId': id,
-                  'address': node.peerAddress(id) ?? '',
-                  'name': '',
-                })
+            .map(
+              (id) => <String, String>{
+                'peerId': id,
+                'address': node.peerAddress(id) ?? '',
+                'name': '',
+              },
+            )
             .toList();
       });
     } catch (_) {
@@ -381,8 +389,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         }
       }
       await widget.keyVault.setPcServerUrl(_pcUrlCtrl.text.trim());
-      await widget.keyVault
-          .setPcServerCertFingerprint(_pcCertFingerprint ?? '');
+      await widget.keyVault.setPcServerCertFingerprint(
+        _pcCertFingerprint ?? '',
+      );
       await widget.keyVault.setPcRelayUrl(_pcRelayUrlCtrl.text.trim());
       await widget.keyVault.setPcBridgeAuthToken(_pcTokenCtrl.text.trim());
       await widget.keyVault.setHotwordEnabled(_hotwordEnabled);
@@ -394,9 +403,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) {
         setState(() => _hasUnsavedChanges = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Settings saved securely to keystore.'),
-          ),
+          const SnackBar(content: Text('Settings saved securely to keystore.')),
         );
       }
     } finally {
@@ -425,9 +432,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (apiKey.trim().isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Enter a ${spec.displayName} API key first.'),
-          ),
+          SnackBar(content: Text('Enter a ${spec.displayName} API key first.')),
         );
       }
       return;
@@ -435,10 +440,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     setFetching(true);
     try {
-      final models = await ByokProviderCatalog.fetchModels(
-        spec,
-        apiKey.trim(),
-      );
+      final models = await ByokProviderCatalog.fetchModels(spec, apiKey.trim());
       applyModels(models);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -480,8 +482,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _byokModels[providerId] = models;
       final selected = _byokSelectedModels[providerId];
       if (selected == null || !models.contains(selected)) {
-        _byokSelectedModels[providerId] =
-            models.isNotEmpty ? models.first : null;
+        _byokSelectedModels[providerId] = models.isNotEmpty
+            ? models.first
+            : null;
         _hasUnsavedChanges = true;
       }
     });
@@ -525,7 +528,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _openModelCatalog() async {
-    final spec = ByokProviderCatalog.byId(_activeProvider) ??
+    final spec =
+        ByokProviderCatalog.byId(_activeProvider) ??
         ByokProviderCatalog.nvidiaNim;
     final url = spec.modelsCatalogUrl;
     if (url == null) return;
@@ -600,9 +604,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Scan failed: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Scan failed: $e')));
       }
     } finally {
       if (mounted) setState(() => _isScanningPc = false);
@@ -627,7 +630,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final confirmed = await AdaptiveNavigation.confirmDialog(
       context,
       title: 'Clear All API Keys?',
-      message: 'This will purge all API keys and custom server configurations '
+      message:
+          'This will purge all API keys and custom server configurations '
           'from secure hardware storage.',
       confirmLabel: 'Clear All Keys',
       isDestructive: true,
@@ -662,9 +666,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (mounted) {
       setState(() => _hasUnsavedChanges = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Keystore cleared.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Keystore cleared.')));
     }
   }
 
@@ -749,7 +752,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     );
                   },
                 ),
-          ),
+              ),
         ],
       ),
     );
@@ -865,10 +868,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ],
                       _section('voice', _buildVoiceSection(context)),
                       const SizedBox(height: 24),
-                      _section(
-                        'cloud_voice',
-                        _buildCloudVoiceSection(context),
-                      ),
+                      _section('cloud_voice', _buildCloudVoiceSection(context)),
                       const SizedBox(height: 24),
                       _section(
                         'inference',
@@ -1042,8 +1042,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 : FilledButton.tonal(
                     onPressed: () async {
                       await _androidBridge.openNotificationListenerSettings();
-                      final active =
-                          await _androidBridge.isNotificationListenerEnabled();
+                      final active = await _androidBridge
+                          .isNotificationListenerEnabled();
                       if (mounted) {
                         setState(() => _isNotificationListenerActive = active);
                       }
@@ -1088,7 +1088,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: Text(
               _canDrawOverlays
                   ? 'Draggable mic bubble over other apps — tap to toggle '
-                      'voice listening.'
+                        'voice listening.'
                   : 'Requires "Display over other apps" permission.',
               style: const TextStyle(fontSize: 12),
             ),
@@ -1255,8 +1255,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             initialValue: _voiceSttProvider,
             isExpanded: true,
             isDense: true,
-            decoration:
-                const InputDecoration(prefixIcon: Icon(Icons.mic_none_rounded)),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.mic_none_rounded),
+            ),
             items: const [
               DropdownMenuItem(value: 'deepgram', child: Text('Deepgram')),
               DropdownMenuItem(
@@ -1292,10 +1293,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             items: const [
               DropdownMenuItem(value: 'cartesia', child: Text('Cartesia')),
-              DropdownMenuItem(
-                value: 'elevenlabs',
-                child: Text('ElevenLabs'),
-              ),
+              DropdownMenuItem(value: 'elevenlabs', child: Text('ElevenLabs')),
               DropdownMenuItem(
                 value: 'openai',
                 child: Text('OpenAI (Compatible)'),
@@ -1429,9 +1427,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             decoration: BoxDecoration(
               color: scheme.primary.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: scheme.primary.withValues(alpha: 0.35),
-              ),
+              border: Border.all(color: scheme.primary.withValues(alpha: 0.35)),
             ),
             child: Row(
               children: [
@@ -1495,10 +1491,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _buildStatusResultBanner(
               context,
               success: _providerTestResult!['success'] == true,
-              message: (_providerTestResult!['message'] ??
-                      _providerTestResult!['error'] ??
-                      'Unknown response')
-                  .toString(),
+              message:
+                  (_providerTestResult!['message'] ??
+                          _providerTestResult!['error'] ??
+                          'Unknown response')
+                      .toString(),
             ),
           ],
         ],
@@ -1539,7 +1536,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
-            initialValue: ByokProviderCatalog.byId(_activeProvider)?.id ??
+            initialValue:
+                ByokProviderCatalog.byId(_activeProvider)?.id ??
                 ByokProviderCatalog.nvidiaNim.id,
             isExpanded: true,
             isDense: true,
@@ -1548,10 +1546,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             items: [
               for (final spec in ByokProviderCatalog.all)
-                DropdownMenuItem(
-                  value: spec.id,
-                  child: Text(spec.displayName),
-                ),
+                DropdownMenuItem(value: spec.id, child: Text(spec.displayName)),
             ],
             onChanged: (value) {
               if (value != null) _changeActiveProvider(value);
@@ -1573,8 +1568,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               context: context,
               spec: spec,
               keyController: _byokKeyCtrls[spec.id]!,
-              selectedModel:
-                  _byokSelectedModels[spec.id] ?? spec.fallbackModel,
+              selectedModel: _byokSelectedModels[spec.id] ?? spec.fallbackModel,
               models: _byokModels[spec.id] ?? spec.fallbackModels,
               isFetching: _byokFetching[spec.id] ?? false,
               onModelChanged: (model) => setState(() {
@@ -1584,12 +1578,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onFetchModels: () => _fetchByokModels(
                 spec: spec,
                 apiKey: _byokKeyCtrls[spec.id]!.text,
-                applyModels: (models) => _applyByokModels(
-                  providerId: spec.id,
-                  models: models,
-                ),
-                setFetching: (v) =>
-                    setState(() => _byokFetching[spec.id] = v),
+                applyModels: (models) =>
+                    _applyByokModels(providerId: spec.id, models: models),
+                setFetching: (v) => setState(() => _byokFetching[spec.id] = v),
               ),
             ),
             const SizedBox(height: 16),
@@ -1613,17 +1604,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final itemIds = <String>{
       ...models,
       if (selectedModel != null && selectedModel.isNotEmpty) selectedModel,
-    }.toList()
-      ..sort();
+    }.toList()..sort();
 
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.5),
-        ),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1704,10 +1692,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               padding: const EdgeInsets.only(top: 6),
               child: Text(
                 '${models.length} models available',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: scheme.onSurfaceVariant,
-                ),
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
               ),
             ),
         ],
@@ -1718,8 +1703,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildPcBridgeSection(BuildContext context, bool isDark) {
     final isCupertino = ZenAdaptive.isCupertino(context);
     return AdaptiveSection(
-      icon:
-          isCupertino ? CupertinoIcons.desktopcomputer : Icons.computer_rounded,
+      icon: isCupertino
+          ? CupertinoIcons.desktopcomputer
+          : Icons.computer_rounded,
       title: 'PC Assistant Bridge',
       subtitle: _daemonActive
           ? 'Local daemon active — no server required'
@@ -1732,16 +1718,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: (isCupertino
-                        ? CupertinoColors.systemGreen
-                        : Colors.green)
-                    .withValues(alpha: 0.08),
+                color:
+                    (isCupertino ? CupertinoColors.systemGreen : Colors.green)
+                        .withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: (isCupertino
-                          ? CupertinoColors.systemGreen
-                          : Colors.green)
-                      .withValues(alpha: 0.3),
+                  color:
+                      (isCupertino ? CupertinoColors.systemGreen : Colors.green)
+                          .withValues(alpha: 0.3),
                 ),
               ),
               child: Column(
@@ -1923,8 +1907,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ? CupertinoColors.systemGreen
         : Colors.green.shade700;
     return AdaptiveSection(
-      icon: isCupertino ? CupertinoIcons.dot_radiowaves_left_right :
-          Icons.hub_outlined,
+      icon: isCupertino
+          ? CupertinoIcons.dot_radiowaves_left_right
+          : Icons.hub_outlined,
       title: 'Cross-Device Agent Network (NetMesh)',
       subtitle: _netMeshRunning
           ? 'Encrypted peer-to-peer mesh active'
@@ -1946,9 +1931,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  _netMeshRunning
-                      ? 'Mesh node running'
-                      : 'Mesh node stopped',
+                  _netMeshRunning ? 'Mesh node running' : 'Mesh node stopped',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
@@ -1965,10 +1948,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             SelectableText(
               _netMeshPeerId,
-              style: const TextStyle(
-                fontSize: 12,
-                fontFamily: 'monospace',
-              ),
+              style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
             ),
           ],
           if (_netMeshAddress.isNotEmpty) ...[
@@ -2061,8 +2041,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: Text(
                   [
                     if ((p['address'] ?? '').isNotEmpty) p['address']!,
-                    if (p['peerId'] != null &&
-                        p['name']?.isNotEmpty == true)
+                    if (p['peerId'] != null && p['name']?.isNotEmpty == true)
                       p['peerId']!,
                   ].join('  ·  '),
                   style: const TextStyle(fontSize: 11),
@@ -2089,15 +2068,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           for (final id in kSyncLayerIds) ...[
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
-              secondary: Icon(
-                switch (id) {
-                  'memory' => Icons.psychology_outlined,
-                  'notifications' => Icons.notifications_outlined,
-                  'clipboard' => Icons.content_paste_outlined,
-                  _ => Icons.folder_outlined,
-                },
-                color: scheme.primary,
-              ),
+              secondary: Icon(switch (id) {
+                'memory' => Icons.psychology_outlined,
+                'notifications' => Icons.notifications_outlined,
+                'clipboard' => Icons.content_paste_outlined,
+                _ => Icons.folder_outlined,
+              }, color: scheme.primary),
               title: Text(
                 kSyncLayerCatalog[id]?.title ?? id,
                 style: const TextStyle(
@@ -2159,11 +2135,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 : 'Not initialized',
           ),
           const Divider(height: 16),
-          _buildInfoRow(
-            context,
-            'AI Engine',
-            'NVIDIA NIM (cloud)',
-          ),
+          _buildInfoRow(context, 'AI Engine', 'NVIDIA NIM (cloud)'),
           const Divider(height: 16),
           _buildInfoRow(context, 'Version', '1.0.0+1'),
         ],
@@ -2281,10 +2253,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               value,
               textAlign: TextAlign.end,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
             ),
           ),
         ],

@@ -1,11 +1,13 @@
 import 'package:pigeon/pigeon.dart';
 
-@ConfigurePigeon(PigeonOptions(
-  dartOut: 'lib/platform/generated/device_events_api.g.dart',
-  kotlinOut:
-      'android/app/src/main/kotlin/com/veldrine/zen_ai/DeviceEventsApi.g.kt',
-  kotlinOptions: KotlinOptions(package: 'com.veldrine.zen_ai'),
-))
+@ConfigurePigeon(
+  PigeonOptions(
+    dartOut: 'lib/platform/generated/device_events_api.g.dart',
+    kotlinOut:
+        'android/app/src/main/kotlin/com/veldrine/zen_ai/DeviceEventsApi.g.kt',
+    kotlinOptions: KotlinOptions(package: 'com.veldrine.zen_ai'),
+  ),
+)
 class PackageChangedEventDto {
   String packageName;
   bool isProtected;
@@ -20,10 +22,7 @@ class HotwordEventDto {
   String hotword;
   String? command;
 
-  HotwordEventDto({
-    required this.hotword,
-    this.command,
-  });
+  HotwordEventDto({required this.hotword, this.command});
 }
 
 class NotificationPostedDto {

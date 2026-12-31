@@ -1,11 +1,13 @@
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:device_assistant/core/database/local_database.dart';
 
 void main() {
   test('database encryption refuses plaintext fallback', () async {
-    final tempDir =
-        await Directory.systemTemp.createTemp('assistant_encryption_test_');
+    final tempDir = await Directory.systemTemp.createTemp(
+      'assistant_encryption_test_',
+    );
     final encryptedDb = LocalDatabase();
     try {
       try {
@@ -69,7 +71,7 @@ void main() {
         {'tool': 'system_status', 'args': <String, dynamic>{}},
         {
           'tool': 'recall',
-          'args': {'key': 'test_key'}
+          'args': {'key': 'test_key'},
         },
       ];
 
@@ -96,7 +98,7 @@ void main() {
           'tool': 'open_application',
           'args': {'app_name': 'Settings'},
           'purpose': 'Open settings',
-        }
+        },
       ];
 
       db.savePlan(

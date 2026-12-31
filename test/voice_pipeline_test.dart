@@ -46,8 +46,10 @@ void main() {
       for (final c in chunks) {
         expect(c.length, lessThanOrEqualTo(30));
       }
-      expect(chunks.join(' '),
-          'One two three. Four five six. Seven eight nine.');
+      expect(
+        chunks.join(' '),
+        'One two three. Four five six. Seven eight nine.',
+      );
     });
 
     test('hard-splits sentences longer than maxChars', () {
@@ -84,10 +86,7 @@ void main() {
     test('final transcript bumps the turn id', () {
       final controller = VoiceSessionController();
       final turn0 = controller.turnId;
-      controller.transition(
-        VoiceSessionState.listening,
-        transcript: 'hello',
-      );
+      controller.transition(VoiceSessionState.listening, transcript: 'hello');
       expect(controller.turnId, turn0 + 1);
       expect(controller.isCurrentTurn(turn0 + 1), isTrue);
       expect(controller.isCurrentTurn(turn0), isFalse);
@@ -97,10 +96,7 @@ void main() {
     test('interim partials update lastPartial without bumping turn', () {
       final controller = VoiceSessionController();
       final turn = controller.turnId;
-      controller.transition(
-        VoiceSessionState.listening,
-        partial: 'hel',
-      );
+      controller.transition(VoiceSessionState.listening, partial: 'hel');
       expect(controller.lastPartial, 'hel');
       expect(controller.turnId, turn);
       controller.dispose();
@@ -139,19 +135,13 @@ void main() {
     });
 
     test('resolve returns null without an API key', () async {
-      final cfg = await VoiceProviders.resolve(
-        vault,
-        VoiceProviders.deepgram,
-      );
+      final cfg = await VoiceProviders.resolve(vault, VoiceProviders.deepgram);
       expect(cfg, isNull);
     });
 
     test('resolve picks up vault key with spec defaults', () async {
       await vault.setByokApiKey('deepgram', 'dg-test-key');
-      final cfg = await VoiceProviders.resolve(
-        vault,
-        VoiceProviders.deepgram,
-      );
+      final cfg = await VoiceProviders.resolve(vault, VoiceProviders.deepgram);
       expect(cfg, isNotNull);
       expect(cfg!.apiKey, 'dg-test-key');
       expect(cfg.model, 'nova-3');
@@ -167,10 +157,7 @@ void main() {
         'base_url',
         'wss://proxy.example/tts',
       );
-      final cfg = await VoiceProviders.resolve(
-        vault,
-        VoiceProviders.cartesia,
-      );
+      final cfg = await VoiceProviders.resolve(vault, VoiceProviders.cartesia);
       expect(cfg!.model, 'sonic-2');
       expect(cfg.voice, 'voice-123');
       expect(cfg.baseUrl, 'wss://proxy.example/tts');
@@ -201,10 +188,7 @@ void main() {
         expect(body['model_id'], 'eleven_flash_v2_5');
         // Split the body into awkward chunk sizes.
         return http.StreamedResponse(
-          Stream.fromIterable([
-            pcm.sublist(0, 33),
-            pcm.sublist(33),
-          ]),
+          Stream.fromIterable([pcm.sublist(0, 33), pcm.sublist(33)]),
           200,
         );
       });
@@ -244,17 +228,17 @@ void main() {
     setUp(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(
-        const MethodChannel('com.llfbandit.record/messages'),
-        (MethodCall methodCall) async => null,
-      );
+            const MethodChannel('com.llfbandit.record/messages'),
+            (MethodCall methodCall) async => null,
+          );
     });
 
     tearDown(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(
-        const MethodChannel('com.llfbandit.record/messages'),
-        null,
-      );
+            const MethodChannel('com.llfbandit.record/messages'),
+            null,
+          );
     });
 
     VoicePipeline buildPipeline(FakeSttProvider stt) {
@@ -275,18 +259,20 @@ void main() {
       await pipeline.dispose();
     });
 
-    test('start returns false and releases STT when mic is unavailable',
-        () async {
-      final stt = FakeSttProvider();
-      final pipeline = buildPipeline(stt);
-      // The mocked record channel grants no permission / no stream, so
-      // startStreaming fails after the STT transport opened.
-      final ok = await pipeline.start();
-      expect(ok, isFalse);
-      expect(stt.connected, isFalse);
-      expect(pipeline.isRunning, isFalse);
-      await pipeline.dispose();
-    });
+    test(
+      'start returns false and releases STT when mic is unavailable',
+      () async {
+        final stt = FakeSttProvider();
+        final pipeline = buildPipeline(stt);
+        // The mocked record channel grants no permission / no stream, so
+        // startStreaming fails after the STT transport opened.
+        final ok = await pipeline.start();
+        expect(ok, isFalse);
+        expect(stt.connected, isFalse);
+        expect(pipeline.isRunning, isFalse);
+        await pipeline.dispose();
+      },
+    );
   });
 }
 

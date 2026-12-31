@@ -4,9 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Widget _wrap(Widget child) => MaterialApp(
-      theme: ZenTheme.light(),
-      home: Scaffold(body: SingleChildScrollView(child: child)),
-    );
+  theme: ZenTheme.light(),
+  home: Scaffold(body: SingleChildScrollView(child: child)),
+);
 
 void main() {
   group('MarkdownText', () {
@@ -30,12 +30,14 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('renders headings, lists and rules without error',
-        (tester) async {
+    testWidgets('renders headings, lists and rules without error', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         _wrap(
           const MarkdownText(
-            data: '# Title\n\n- one\n- two\n\n1. first\n2. second\n\n---\n\nDone',
+            data:
+                '# Title\n\n- one\n- two\n\n1. first\n2. second\n\n---\n\nDone',
           ),
         ),
       );
@@ -43,8 +45,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('unclosed fence does not crash mid-stream text',
-        (tester) async {
+    testWidgets('unclosed fence does not crash mid-stream text', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         _wrap(const MarkdownText(data: 'partial **bold and ```code')),
       );

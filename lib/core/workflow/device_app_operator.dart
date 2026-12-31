@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+
 import '../../platform/android/android_bridge.dart';
 import '../../platform/desktop/desktop_driver.dart';
 import '../agent/agent_thought_bus.dart';
@@ -26,7 +27,10 @@ class DeviceAppOperator {
   final HermesWorkflowManager? hermesManager;
   final LlmClient? llmClient;
   final Future<Map<String, dynamic>> Function(
-      String toolName, Map<String, dynamic> args) dispatchStep;
+    String toolName,
+    Map<String, dynamic> args,
+  )
+  dispatchStep;
 
   DeviceAppOperator({
     this.androidBridge,
@@ -58,13 +62,15 @@ class DeviceAppOperator {
       if (cached != null) {
         final cachedSteps =
             (cached['steps'] as List<dynamic>?)?.cast<Map<String, dynamic>>() ??
-                [];
+            [];
         if (cachedSteps.isNotEmpty) {
           session.emitBeat(
             'Found a learned workflow for $appName; replaying steps now.',
           );
-          final replayResult =
-              await _executeParameterizedWorkflow(cachedSteps, params);
+          final replayResult = await _executeParameterizedWorkflow(
+            cachedSteps,
+            params,
+          );
           if (replayResult['success'] == true) {
             return {
               'status': 'success',
@@ -88,7 +94,8 @@ class DeviceAppOperator {
       if (!hasAndroid && !hasDesktop) {
         return {
           'status': 'error',
-          'error': 'Device application operation requires an initialized '
+          'error':
+              'Device application operation requires an initialized '
               'Android bridge or Desktop CUA Driver.',
         };
       }
@@ -145,7 +152,8 @@ class DeviceAppOperator {
 
         return {
           'status': 'error',
-          'error': 'Could not determine UI layout elements for "$appName" '
+          'error':
+              'Could not determine UI layout elements for "$appName" '
               'to achieve "$goal".',
           'screenshot_taken': screenshotBytes != null,
         };
@@ -166,11 +174,7 @@ class DeviceAppOperator {
         final resolvedArgs = _substituteArgs(rawArgs, params);
 
         final res = await dispatchStep(tool, resolvedArgs);
-        executionLog.add({
-          'tool': tool,
-          'args': resolvedArgs,
-          'result': res,
-        });
+        executionLog.add({'tool': tool, 'args': resolvedArgs, 'result': res});
 
         if (res.containsKey('error') || res['status'] == 'error') {
           allSucceeded = false;
@@ -279,7 +283,8 @@ class DeviceAppOperator {
     required Map<String, dynamic> parameters,
   }) {
     final steps = <Map<String, dynamic>>[];
-    final isContactCall = parameters.containsKey('contact_name') ||
+    final isContactCall =
+        parameters.containsKey('contact_name') ||
         goal.toLowerCase().contains('contact');
     final hasPhoneNumber = parameters.containsKey('phone_number');
 
@@ -293,27 +298,20 @@ class DeviceAppOperator {
     if (isContactCall && !hasPhoneNumber) {
       // ── Contact Search Flow ────────────────────────────────────────────────
       // Determine search box from layout hierarchy
-      final searchNode = hierarchy.firstWhere(
-        (n) {
-          final text = (n['text']?.toString() ?? '').toLowerCase();
-          final desc =
-              (n['contentDescription']?.toString() ?? '').toLowerCase();
-          final id = (n['id']?.toString() ?? '').toLowerCase();
-          return text.contains('search') ||
-              desc.contains('search') ||
-              id.contains('search') ||
-              n['className']?.toString().contains('EditText') == true;
-        },
-        orElse: () => {},
-      );
+      final searchNode = hierarchy.firstWhere((n) {
+        final text = (n['text']?.toString() ?? '').toLowerCase();
+        final desc = (n['contentDescription']?.toString() ?? '').toLowerCase();
+        final id = (n['id']?.toString() ?? '').toLowerCase();
+        return text.contains('search') ||
+            desc.contains('search') ||
+            id.contains('search') ||
+            n['className']?.toString().contains('EditText') == true;
+      }, orElse: () => {});
 
       if (searchNode.isNotEmpty && searchNode.containsKey('id')) {
         steps.add({
           'tool': 'input_text',
-          'args': {
-            'text': '{{contact_name}}',
-            'view_id': searchNode['id'],
-          },
+          'args': {'text': '{{contact_name}}', 'view_id': searchNode['id']},
           'purpose': 'Type contact name into dialer search',
         });
       } else {
@@ -333,24 +331,21 @@ class DeviceAppOperator {
     } else {
       // ── Direct Number Dial Flow ────────────────────────────────────────────
       // Look for dialpad toggle button in layout if dialpad is not active
-      final dialpadToggle = hierarchy.firstWhere(
-        (n) {
-          final desc =
-              (n['contentDescription']?.toString() ?? '').toLowerCase();
-          final id = (n['id']?.toString() ?? '').toLowerCase();
-          final text = (n['text']?.toString() ?? '').toLowerCase();
-          return desc.contains('dial pad') ||
-              desc.contains('dialpad') ||
-              desc.contains('keypad') ||
-              id.contains('dialpad_floating_action_button') ||
-              id.contains('fab') ||
-              text.contains('keypad');
-        },
-        orElse: () => {},
-      );
+      final dialpadToggle = hierarchy.firstWhere((n) {
+        final desc = (n['contentDescription']?.toString() ?? '').toLowerCase();
+        final id = (n['id']?.toString() ?? '').toLowerCase();
+        final text = (n['text']?.toString() ?? '').toLowerCase();
+        return desc.contains('dial pad') ||
+            desc.contains('dialpad') ||
+            desc.contains('keypad') ||
+            id.contains('dialpad_floating_action_button') ||
+            id.contains('fab') ||
+            text.contains('keypad');
+      }, orElse: () => {});
 
       if (dialpadToggle.isNotEmpty) {
-        final toggleLabel = dialpadToggle['contentDescription']?.toString() ??
+        final toggleLabel =
+            dialpadToggle['contentDescription']?.toString() ??
             dialpadToggle['text']?.toString() ??
             '';
         steps.add({
@@ -364,24 +359,18 @@ class DeviceAppOperator {
       }
 
       // Find digits entry field
-      final digitsNode = hierarchy.firstWhere(
-        (n) {
-          final id = (n['id']?.toString() ?? '').toLowerCase();
-          final cls = (n['className']?.toString() ?? '');
-          return id.contains('digits') ||
-              id.contains('phone_number') ||
-              cls.contains('EditText');
-        },
-        orElse: () => {},
-      );
+      final digitsNode = hierarchy.firstWhere((n) {
+        final id = (n['id']?.toString() ?? '').toLowerCase();
+        final cls = (n['className']?.toString() ?? '');
+        return id.contains('digits') ||
+            id.contains('phone_number') ||
+            cls.contains('EditText');
+      }, orElse: () => {});
 
       if (digitsNode.isNotEmpty && digitsNode.containsKey('id')) {
         steps.add({
           'tool': 'input_text',
-          'args': {
-            'text': '{{phone_number}}',
-            'view_id': digitsNode['id'],
-          },
+          'args': {'text': '{{phone_number}}', 'view_id': digitsNode['id']},
           'purpose': 'Input phone number into dialer',
         });
       } else {
@@ -394,22 +383,20 @@ class DeviceAppOperator {
     }
 
     // Determine Call button from layout
-    final callNode = hierarchy.firstWhere(
-      (n) {
-        final desc = (n['contentDescription']?.toString() ?? '').toLowerCase();
-        final text = (n['text']?.toString() ?? '').toLowerCase();
-        final id = (n['id']?.toString() ?? '').toLowerCase();
-        return desc.contains('call') ||
-            desc.contains('dial') ||
-            text == 'call' ||
-            id.contains('call_button') ||
-            id.contains('dialpad_floating_action_button') ||
-            id.contains('incall');
-      },
-      orElse: () => {},
-    );
+    final callNode = hierarchy.firstWhere((n) {
+      final desc = (n['contentDescription']?.toString() ?? '').toLowerCase();
+      final text = (n['text']?.toString() ?? '').toLowerCase();
+      final id = (n['id']?.toString() ?? '').toLowerCase();
+      return desc.contains('call') ||
+          desc.contains('dial') ||
+          text == 'call' ||
+          id.contains('call_button') ||
+          id.contains('dialpad_floating_action_button') ||
+          id.contains('incall');
+    }, orElse: () => {});
 
-    final callLabel = callNode['text']?.toString() ??
+    final callLabel =
+        callNode['text']?.toString() ??
         callNode['contentDescription']?.toString() ??
         'Call';
 
@@ -476,23 +463,21 @@ class DeviceAppOperator {
     }
 
     // Step 3: Find any confirmation/send/save button in layout matching goal
-    final actionNode = hierarchy.firstWhere(
-      (n) {
-        final text = (n['text']?.toString() ?? '').toLowerCase();
-        final desc = (n['contentDescription']?.toString() ?? '').toLowerCase();
-        final g = goal.toLowerCase();
-        return (text.isNotEmpty && g.contains(text)) ||
-            (desc.isNotEmpty && g.contains(desc)) ||
-            text == 'send' ||
-            text == 'save' ||
-            text == 'ok' ||
-            text == 'done';
-      },
-      orElse: () => {},
-    );
+    final actionNode = hierarchy.firstWhere((n) {
+      final text = (n['text']?.toString() ?? '').toLowerCase();
+      final desc = (n['contentDescription']?.toString() ?? '').toLowerCase();
+      final g = goal.toLowerCase();
+      return (text.isNotEmpty && g.contains(text)) ||
+          (desc.isNotEmpty && g.contains(desc)) ||
+          text == 'send' ||
+          text == 'save' ||
+          text == 'ok' ||
+          text == 'done';
+    }, orElse: () => {});
 
     if (actionNode.isNotEmpty) {
-      final label = actionNode['text']?.toString() ??
+      final label =
+          actionNode['text']?.toString() ??
           actionNode['contentDescription']?.toString() ??
           '';
       if (label.isNotEmpty) {
@@ -559,8 +544,9 @@ class DeviceAppOperator {
   }
 
   String _generateWorkflowKey(String appName, String goal) {
-    final cleanApp =
-        appName.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_').toLowerCase();
+    final cleanApp = appName
+        .replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')
+        .toLowerCase();
     final cleanGoal = goal
         .replaceAll(RegExp(r'[^a-zA-Z0-9\s]'), '')
         .split(RegExp(r'\s+'))

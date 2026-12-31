@@ -1,21 +1,17 @@
 /// Unified tool definitions for cloud function calling
 class ToolDefinitions {
-  static List<Map<String, dynamic>> getAllDeclarations(
-      {required bool isAndroid}) {
+  static List<Map<String, dynamic>> getAllDeclarations({
+    required bool isAndroid,
+  }) {
     return [
       {
         'name': 'system_status',
-        'description':
-            'Retrieves device system metrics (battery, memory, platform, active app)',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+        'description': 'Retrieves device system metrics (battery, memory, platform, active app)',
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'remember',
-        'description':
-            'Saves a persistent user preference, fact, or location to encrypted memory',
+        'description': 'Saves a persistent user preference, fact, or location to encrypted memory',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -44,33 +40,27 @@ class ToolDefinitions {
         'parameters': {
           'type': 'object',
           'properties': {
-            'key': {
-              'type': 'string',
-              'description': 'Identifier to look up',
-            },
+            'key': {'type': 'string', 'description': 'Identifier to look up'},
           },
           'required': ['key'],
         },
       },
       {
         'name': 'list_memories',
-        'description':
-            'Lists saved user preferences, locations, and facts from encrypted memory',
+        'description': 'Lists saved user preferences, locations, and facts from encrypted memory',
         'parameters': {
           'type': 'object',
           'properties': {
             'category': {
               'type': 'string',
-              'description':
-                  'Optional filter category: preference, location, workflow, general',
+              'description': 'Optional filter category: preference, location, workflow, general',
             },
           },
         },
       },
       {
         'name': 'forget',
-        'description':
-            'Removes a saved preference, fact, or location from encrypted memory by key',
+        'description': 'Removes a saved preference, fact, or location from encrypted memory by key',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -86,8 +76,8 @@ class ToolDefinitions {
         'name': 'save_memory',
         'description':
             'Saves a durable fact about the user into long-term memory with semantic indexing. '
-                'Automatically deduplicates and supersedes stale memories. '
-                'Use this for facts that should persist across sessions (name, preferences, projects, goals).',
+            'Automatically deduplicates and supersedes stale memories. '
+            'Use this for facts that should persist across sessions (name, preferences, projects, goals).',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -95,12 +85,11 @@ class ToolDefinitions {
               'type': 'string',
               'description':
                   'Third-person statement about the user (e.g. "User prefers dark mode", '
-                      '"User is building a Flutter assistant app")',
+                  '"User is building a Flutter assistant app")',
             },
             'category': {
               'type': 'string',
-              'description':
-                  'Category: identity, preference, project, location, goal, or general',
+              'description': 'Category: identity, preference, project, location, goal, or general',
             },
             'importance': {
               'type': 'number',
@@ -110,13 +99,13 @@ class ToolDefinitions {
               'type': 'string',
               'description':
                   'Provenance channel: user | agent | auto | import '
-                      '(default agent)',
+                  '(default agent)',
             },
             'origin': {
               'type': 'string',
               'description':
                   'Optional provenance detail, e.g. the conversation or '
-                      'session the fact came from',
+                  'session the fact came from',
             },
           },
           'required': ['content'],
@@ -126,8 +115,8 @@ class ToolDefinitions {
         'name': 'search_memories',
         'description':
             'Searches long-term memory using hybrid semantic + keyword search. '
-                'Returns the most relevant memories for the query. '
-                'Use this instead of recall when you need to find memories by meaning, not exact key.',
+            'Returns the most relevant memories for the query. '
+            'Use this instead of recall when you need to find memories by meaning, not exact key.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -143,14 +132,13 @@ class ToolDefinitions {
         'name': 'forget_topic',
         'description':
             'Erases all memories related to a topic from long-term memory. '
-                'Use when the user says "forget about X" or "delete X from your memory".',
+            'Use when the user says "forget about X" or "delete X from your memory".',
         'parameters': {
           'type': 'object',
           'properties': {
             'topic': {
               'type': 'string',
-              'description':
-                  'Topic or subject to erase (e.g. "my gym routine", "the Kyoto trip")',
+              'description': 'Topic or subject to erase (e.g. "my gym routine", "the Kyoto trip")',
             },
           },
           'required': ['topic'],
@@ -160,25 +148,21 @@ class ToolDefinitions {
         'name': 'memory_summary',
         'description':
             'Returns a summary of all long-term memories — what the assistant knows about this user. '
-                'Use when the user asks "what do you know about me?" or "what do you remember?".',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+            'Use when the user asks "what do you know about me?" or "what do you remember?".',
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'generate_skill',
         'description':
             'Generates a new reusable workflow skill from a natural language description of a task. '
-                'The skill is saved as a workflow that can be run or scheduled. '
-                'Use when the user describes a repeatable task they want automated.',
+            'The skill is saved as a workflow that can be run or scheduled. '
+            'Use when the user describes a repeatable task they want automated.',
         'parameters': {
           'type': 'object',
           'properties': {
             'description': {
               'type': 'string',
-              'description':
-                  'Natural language description of the task (e.g. "Every morning check the weather and open my calendar")',
+              'description': 'Natural language description of the task (e.g. "Every morning check the weather and open my calendar")',
             },
             'platform': {
               'type': 'string',
@@ -192,7 +176,7 @@ class ToolDefinitions {
         'name': 'learn_skill',
         'description':
             'Synthesizes a reusable workflow skill by observing a sequence of tool calls from recent history. '
-                'Use to turn a just-completed sequence of actions into a named, reusable automation.',
+            'Use to turn a just-completed sequence of actions into a named, reusable automation.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -208,15 +192,11 @@ class ToolDefinitions {
         'name': 'undo_last',
         'description':
             'Reverses the last automated modification made by the assistant',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'plan_task',
-        'description':
-            'Decomposes a complex multi-step user task into an executable plan using the cloud reasoning model',
+        'description': 'Decomposes a complex multi-step user task into an executable plan using the cloud reasoning model',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -232,8 +212,8 @@ class ToolDefinitions {
         'name': 'execute_plan',
         'description':
             'Executes an existing plan decomposed by plan_task or a plan ID. '
-                'On step failure the planner may replan the remaining steps '
-                '(self-critique) up to max_replans times before halting.',
+            'On step failure the planner may replan the remaining steps '
+            '(self-critique) up to max_replans times before halting.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -243,8 +223,7 @@ class ToolDefinitions {
             },
             'max_replans': {
               'type': 'integer',
-              'description':
-                  'Max planner replan attempts after a step failure (default 2, max 5; 0 disables)',
+              'description': 'Max planner replan attempts after a step failure (default 2, max 5; 0 disables)',
             },
           },
           'required': ['plan_id'],
@@ -252,12 +231,8 @@ class ToolDefinitions {
       },
       {
         'name': 'list_plans',
-        'description':
-            'Lists all current and recent task plans with their execution status',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+        'description': 'Lists all current and recent task plans with their execution status',
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'save_workflow',
@@ -302,14 +277,13 @@ class ToolDefinitions {
         'name': 'save_workflow_skill',
         'description':
             'Saves a Hermes-format procedural workflow skill (YAML frontmatter + markdown execution guide + parameters). '
-                'Features automatic static security scanning and append-only version ledger tracking for rollback.',
+            'Features automatic static security scanning and append-only version ledger tracking for rollback.',
         'parameters': {
           'type': 'object',
           'properties': {
             'name': {
               'type': 'string',
-              'description':
-                  'Snake-case unique skill name (e.g. morning_briefing, pr_review_flow)',
+              'description': 'Snake-case unique skill name (e.g. morning_briefing, pr_review_flow)',
             },
             'description': {
               'type': 'string',
@@ -318,8 +292,7 @@ class ToolDefinitions {
             },
             'markdown_content': {
               'type': 'string',
-              'description':
-                  'Complete markdown execution instructions, rules, and constraints',
+              'description': 'Complete markdown execution instructions, rules, and constraints',
             },
             'version': {
               'type': 'string',
@@ -327,8 +300,7 @@ class ToolDefinitions {
             },
             'parameters': {
               'type': 'object',
-              'description':
-                  'Template parameter declarations with descriptions and defaults',
+              'description': 'Template parameter declarations with descriptions and defaults',
             },
             'steps': {
               'type': 'array',
@@ -353,7 +325,7 @@ class ToolDefinitions {
         'name': 'patch_workflow_skill',
         'description':
             'Applies a surgical patch (search-and-replace) to an existing workflow skill without full rewrite. '
-                'Increments the patch version and logs the change to the audit ledger.',
+            'Increments the patch version and logs the change to the audit ledger.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -379,8 +351,7 @@ class ToolDefinitions {
       },
       {
         'name': 'view_workflow_skill',
-        'description':
-            'Progressive Disclosure Level 2: Fetches full markdown instructions, rules, and parameter definitions for a specific workflow skill.',
+        'description': 'Progressive Disclosure Level 2: Fetches full markdown instructions, rules, and parameter definitions for a specific workflow skill.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -394,17 +365,12 @@ class ToolDefinitions {
       },
       {
         'name': 'list_workflow_skills',
-        'description':
-            'Progressive Disclosure Level 1: Lists lightweight summaries of all saved workflow skills (name, description, version, tags) to minimize token consumption.',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+        'description': 'Progressive Disclosure Level 1: Lists lightweight summaries of all saved workflow skills (name, description, version, tags) to minimize token consumption.',
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'rollback_workflow_skill',
-        'description':
-            'Rolls back a workflow skill to a previous historical version from the version ledger.',
+        'description': 'Rolls back a workflow skill to a previous historical version from the version ledger.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -437,10 +403,7 @@ class ToolDefinitions {
       {
         'name': 'list_workflows',
         'description': 'Lists all saved procedural workflows',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'delete_workflow',
@@ -458,8 +421,7 @@ class ToolDefinitions {
       },
       {
         'name': 'schedule_workflow',
-        'description':
-            'Schedules a saved workflow to run periodically on a recurring interval',
+        'description': 'Schedules a saved workflow to run periodically on a recurring interval',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -478,12 +440,8 @@ class ToolDefinitions {
       },
       {
         'name': 'list_scheduled_workflows',
-        'description':
-            'Lists all scheduled and recurring workflows with their next execution times',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+        'description': 'Lists all scheduled and recurring workflows with their next execution times',
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'cancel_scheduled_workflow',
@@ -504,20 +462,18 @@ class ToolDefinitions {
         'name': 'open_application',
         'description':
             'Launches an installed application. Use package_name (e.g. com.chrome.dev) when known for exact targeting — '
-                'especially important when multiple variants exist (e.g. Chrome Stable vs Chrome Dev vs Chrome Beta). '
-                'Use list_installed_apps first to find the exact package_name if you are unsure which variant the user wants.',
+            'especially important when multiple variants exist (e.g. Chrome Stable vs Chrome Dev vs Chrome Beta). '
+            'Use list_installed_apps first to find the exact package_name if you are unsure which variant the user wants.',
         'parameters': {
           'type': 'object',
           'properties': {
             'app_name': {
               'type': 'string',
-              'description':
-                  'Human-readable app name (e.g. "Google Chrome Dev", "Chrome Beta"). Used when package_name is unknown.',
+              'description': 'Human-readable app name (e.g. "Google Chrome Dev", "Chrome Beta"). Used when package_name is unknown.',
             },
             'package_name': {
               'type': 'string',
-              'description':
-                  'Exact Android package name (e.g. com.chrome.dev). Preferred over app_name for precise targeting.',
+              'description': 'Exact Android package name (e.g. com.chrome.dev). Preferred over app_name for precise targeting.',
             },
           },
         },
@@ -527,15 +483,14 @@ class ToolDefinitions {
           'name': 'list_installed_apps',
           'description':
               'Lists all installed launcher apps on the device with their human-readable name and exact package name. '
-                  'Call this before open_application when you need to distinguish between similar app variants '
-                  '(e.g. Chrome Stable vs Chrome Dev vs Chrome Beta, or multiple browser installs).',
+              'Call this before open_application when you need to distinguish between similar app variants '
+              '(e.g. Chrome Stable vs Chrome Dev vs Chrome Beta, or multiple browser installs).',
           'parameters': {
             'type': 'object',
             'properties': {
               'filter': {
                 'type': 'string',
-                'description':
-                    'Optional keyword to filter results (e.g. "chrome" returns only apps with "chrome" in name or package)',
+                'description': 'Optional keyword to filter results (e.g. "chrome" returns only apps with "chrome" in name or package)',
               },
             },
           },
@@ -543,8 +498,7 @@ class ToolDefinitions {
       ],
       {
         'name': 'inspect_screen',
-        'description':
-            'Captures visual screen state or UI hierarchy to answer user queries',
+        'description': 'Captures visual screen state or UI hierarchy to answer user queries',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -558,8 +512,7 @@ class ToolDefinitions {
       },
       {
         'name': 'reason_and_act',
-        'description':
-            'Delegates complex multi-step reasoning or GUI Computer Use tasks to a scoped cloud sub-agent while keeping the conversation active',
+        'description': 'Delegates complex multi-step reasoning or GUI Computer Use tasks to a scoped cloud sub-agent while keeping the conversation active',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -570,8 +523,7 @@ class ToolDefinitions {
             },
             'prefer_fast_flash': {
               'type': 'boolean',
-              'description':
-                  'Use the fast cloud tier for low-latency reasoning instead of the deep agentic model',
+              'description': 'Use the fast cloud tier for low-latency reasoning instead of the deep agentic model',
             },
           },
           'required': ['goal'],
@@ -579,12 +531,8 @@ class ToolDefinitions {
       },
       {
         'name': 'get_clipboard',
-        'description':
-            'Reads plain text from the device clipboard (protected by Privacy Shield when sensitive apps are open)',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+        'description': 'Reads plain text from the device clipboard (protected by Privacy Shield when sensitive apps are open)',
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'set_clipboard',
@@ -603,21 +551,13 @@ class ToolDefinitions {
       },
       {
         'name': 'get_battery_status',
-        'description':
-            'Retrieves battery percentage, charging state, power source, temperature, and power-saver status',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+        'description': 'Retrieves battery percentage, charging state, power source, temperature, and power-saver status',
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'get_storage_info',
-        'description':
-            'Retrieves internal disk storage capacity, available free space, and RAM usage',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+        'description': 'Retrieves internal disk storage capacity, available free space, and RAM usage',
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'get_volume',
@@ -628,16 +568,14 @@ class ToolDefinitions {
           'properties': {
             'stream': {
               'type': 'string',
-              'description':
-                  'Audio stream: "media" (default), "ring", "alarm", "notification", or "call"',
+              'description': 'Audio stream: "media" (default), "ring", "alarm", "notification", or "call"',
             },
           },
         },
       },
       {
         'name': 'set_volume',
-        'description':
-            'Sets audio volume to a percentage (0-100) or adjusts it ("up", "down", "mute", "unmute")',
+        'description': 'Sets audio volume to a percentage (0-100) or adjusts it ("up", "down", "mute", "unmute")',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -652,16 +590,14 @@ class ToolDefinitions {
             },
             'stream': {
               'type': 'string',
-              'description':
-                  'Audio stream: "media" (default), "ring", "alarm", "notification", or "call"',
+              'description': 'Audio stream: "media" (default), "ring", "alarm", "notification", or "call"',
             },
           },
         },
       },
       {
         'name': 'control_media',
-        'description':
-            'Controls active music or video playback across the OS without switching apps',
+        'description': 'Controls active music or video playback across the OS without switching apps',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -669,9 +605,9 @@ class ToolDefinitions {
               'type': 'string',
               'description':
                   'Playback command: "play", "pause", "play_pause", "toggle", '
-                      '"next", "previous", "stop", or "info" (returns the '
-                      'now-playing title, artist, and playback state via the '
-                      'active media session)',
+                  '"next", "previous", "stop", or "info" (returns the '
+                  'now-playing title, artist, and playback state via the '
+                  'active media session)',
             },
           },
           'required': ['command'],
@@ -679,8 +615,7 @@ class ToolDefinitions {
       },
       {
         'name': 'set_brightness',
-        'description':
-            'Adjusts display screen brightness (1-100) or toggles automatic adaptive brightness',
+        'description': 'Adjusts display screen brightness (1-100) or toggles automatic adaptive brightness',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -698,15 +633,13 @@ class ToolDefinitions {
       },
       {
         'name': 'open_url',
-        'description':
-            'Opens a web URL, deep link, mailto:, or geo: URI in the default browser or handler app',
+        'description': 'Opens a web URL, deep link, mailto:, or geo: URI in the default browser or handler app',
         'parameters': {
           'type': 'object',
           'properties': {
             'url': {
               'type': 'string',
-              'description':
-                  'URL or URI to open (e.g. "https://flutter.dev", "mailto:team@example.com")',
+              'description': 'URL or URI to open (e.g. "https://flutter.dev", "mailto:team@example.com")',
             },
           },
           'required': ['url'],
@@ -714,55 +647,43 @@ class ToolDefinitions {
       },
       {
         'name': 'open_system_settings',
-        'description':
-            'Opens a specific system settings panel (Wi-Fi, Bluetooth, Sound, Display, Battery, Storage, DND, etc.)',
+        'description': 'Opens a specific system settings panel (Wi-Fi, Bluetooth, Sound, Display, Battery, Storage, DND, etc.)',
         'parameters': {
           'type': 'object',
           'properties': {
             'panel': {
               'type': 'string',
-              'description':
-                  'Settings panel: "wifi", "internet", "bluetooth", "airplane", "location", "sound", "display", "battery", "storage", "security", "dnd", "apps", or "accessibility"',
+              'description': 'Settings panel: "wifi", "internet", "bluetooth", "airplane", "location", "sound", "display", "battery", "storage", "security", "dnd", "apps", or "accessibility"',
             },
           },
         },
       },
       {
         'name': 'get_network_info',
-        'description':
-            'Retrieves current network connectivity, carrier or interface addresses, and hostname',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+        'description': 'Retrieves current network connectivity, carrier or interface addresses, and hostname',
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'lock_device',
         'description':
             'Immediately locks the phone or desktop workstation screen',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'get_device_admin_status',
         'description':
             'Queries Device Admin privilege status, OS screen lock security, '
-                'biometric readiness, storage encryption, and intrusion-freeze '
-                'posture',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+            'biometric readiness, storage encryption, and intrusion-freeze '
+            'posture',
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'unlock_device',
         'description':
             'Wakes the screen and triggers secure OS Keyguard unlock '
-                '(hands-free with Face Unlock / Extend Unlock / Trusted Watch, '
-                'or native Biometric prompt — never stores PINs and refuses '
-                'unsecured lockscreens)',
+            '(hands-free with Face Unlock / Extend Unlock / Trusted Watch, '
+            'or native Biometric prompt — never stores PINs and refuses '
+            'unsecured lockscreens)',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -777,8 +698,7 @@ class ToolDefinitions {
       if (!isAndroid) ...[
         {
           'name': 'run_shell_command',
-          'description':
-              'Executes a desktop terminal command (PowerShell on Windows, Bash on Linux)',
+          'description': 'Executes a desktop terminal command (PowerShell on Windows, Bash on Linux)',
           'parameters': {
             'type': 'object',
             'properties': {
@@ -792,23 +712,20 @@ class ToolDefinitions {
         },
         {
           'name': 'cua_list_windows',
-          'description':
-              'Lists all open desktop windows across Linux/Windows with their pid, window_id, title, app_name, and bounds via CUA Driver without disturbing user focus.',
+          'description': 'Lists all open desktop windows across Linux/Windows with their pid, window_id, title, app_name, and bounds via CUA Driver without disturbing user focus.',
           'parameters': {
             'type': 'object',
             'properties': {
               'filter': {
                 'type': 'string',
-                'description':
-                    'Optional case-insensitive filter matching app_name or window title',
+                'description': 'Optional case-insensitive filter matching app_name or window title',
               },
             },
           },
         },
         {
           'name': 'cua_get_window_state',
-          'description':
-              'Snapshots a specific desktop window via CUA Driver, returning its native accessibility tree (Windows UIA / Linux AT-SPI) with element_token handles and an optional visual screenshot without stealing focus.',
+          'description': 'Snapshots a specific desktop window via CUA Driver, returning its native accessibility tree (Windows UIA / Linux AT-SPI) with element_token handles and an optional visual screenshot without stealing focus.',
           'parameters': {
             'type': 'object',
             'properties': {
@@ -823,8 +740,7 @@ class ToolDefinitions {
               },
               'include_screenshot': {
                 'type': 'boolean',
-                'description':
-                    'Whether to capture a visual screenshot alongside the accessibility tree (default: false to save tokens)',
+                'description': 'Whether to capture a visual screenshot alongside the accessibility tree (default: false to save tokens)',
               },
             },
             'required': ['pid'],
@@ -832,20 +748,17 @@ class ToolDefinitions {
         },
         {
           'name': 'cua_act',
-          'description':
-              'Executes background computer-use actions on Linux/Windows via CUA Driver without hijacking the user hardware mouse or window focus. Prefer element_token from cua_get_window_state over raw (x, y) coordinates.',
+          'description': 'Executes background computer-use actions on Linux/Windows via CUA Driver without hijacking the user hardware mouse or window focus. Prefer element_token from cua_get_window_state over raw (x, y) coordinates.',
           'parameters': {
             'type': 'object',
             'properties': {
               'action': {
                 'type': 'string',
-                'description':
-                    'Action to perform: "click", "double_click", "right_click", "type_text", "set_value", "press_key", "hotkey", "scroll", "drag", "move", or "kill_app"',
+                'description': 'Action to perform: "click", "double_click", "right_click", "type_text", "set_value", "press_key", "hotkey", "scroll", "drag", "move", or "kill_app"',
               },
               'element_token': {
                 'type': 'string',
-                'description':
-                    'Accessibility node handle from cua_get_window_state (recommended; works on background/occluded windows)',
+                'description': 'Accessibility node handle from cua_get_window_state (recommended; works on background/occluded windows)',
               },
               'pid': {
                 'type': 'integer',
@@ -857,13 +770,11 @@ class ToolDefinitions {
               },
               'text': {
                 'type': 'string',
-                'description':
-                    'Text to type (for type_text) or visible element label fallback (for click)',
+                'description': 'Text to type (for type_text) or visible element label fallback (for click)',
               },
               'value': {
                 'type': 'string',
-                'description':
-                    'Value to assign directly via accessibility hooks (for set_value)',
+                'description': 'Value to assign directly via accessibility hooks (for set_value)',
               },
               'key': {
                 'type': 'string',
@@ -872,13 +783,11 @@ class ToolDefinitions {
               },
               'keys': {
                 'type': 'string',
-                'description':
-                    'Modifier combination for hotkey (e.g. "ctrl+c", "alt+tab", "ctrl+shift+p")',
+                'description': 'Modifier combination for hotkey (e.g. "ctrl+c", "alt+tab", "ctrl+shift+p")',
               },
               'modifier': {
                 'type': 'string',
-                'description':
-                    'Optional modifier for click/press_key ("ctrl", "shift", "alt", "cmd")',
+                'description': 'Optional modifier for click/press_key ("ctrl", "shift", "alt", "cmd")',
               },
               'x': {
                 'type': 'integer',
@@ -912,15 +821,13 @@ class ToolDefinitions {
         },
         {
           'name': 'operate_device',
-          'description':
-              'Operates a desktop application using CUA Driver accessibility trees and screenshots to synthesize, execute, and cache reusable workflows.',
+          'description': 'Operates a desktop application using CUA Driver accessibility trees and screenshots to synthesize, execute, and cache reusable workflows.',
           'parameters': {
             'type': 'object',
             'properties': {
               'app_name': {
                 'type': 'string',
-                'description':
-                    'Target desktop application name or command (e.g. "firefox", "code", "notepad")',
+                'description': 'Target desktop application name or command (e.g. "firefox", "code", "notepad")',
               },
               'goal': {
                 'type': 'string',
@@ -936,8 +843,7 @@ class ToolDefinitions {
         },
         {
           'name': 'capture_screen',
-          'description':
-              'Captures a real-time visual frame of the desktop or target window via CUA Driver under privacy shield policy',
+          'description': 'Captures a real-time visual frame of the desktop or target window via CUA Driver under privacy shield policy',
           'parameters': {
             'type': 'object',
             'properties': {
@@ -951,15 +857,13 @@ class ToolDefinitions {
         },
         {
           'name': 'open_path',
-          'description':
-              'Opens a local folder or file in the native desktop file manager or default application',
+          'description': 'Opens a local folder or file in the native desktop file manager or default application',
           'parameters': {
             'type': 'object',
             'properties': {
               'path': {
                 'type': 'string',
-                'description':
-                    'Local file or directory path (supports "~/Downloads", "~/Documents", etc.)',
+                'description': 'Local file or directory path (supports "~/Downloads", "~/Documents", etc.)',
               },
             },
             'required': ['path'],
@@ -967,12 +871,8 @@ class ToolDefinitions {
         },
         {
           'name': 'list_running_apps',
-          'description':
-              'Lists currently running desktop applications and process identifiers',
-          'parameters': {
-            'type': 'object',
-            'properties': {},
-          },
+          'description': 'Lists currently running desktop applications and process identifiers',
+          'parameters': {'type': 'object', 'properties': {}},
         },
         {
           'name': 'close_app',
@@ -993,46 +893,37 @@ class ToolDefinitions {
           'name': 'get_screen_size',
           'description':
               'Returns the primary desktop screen width and height in pixels',
-          'parameters': {
-            'type': 'object',
-            'properties': {},
-          },
+          'parameters': {'type': 'object', 'properties': {}},
         },
       ] else ...[
         {
           'name': 'call_contact',
-          'description':
-              'Makes a phone call by operating the device default phone/dialer app directly via UI automation: opens dialer, searches/fills contact or phone number, clicks Call, and chooses the requested SIM card if prompted.',
+          'description': 'Makes a phone call by operating the device default phone/dialer app directly via UI automation: opens dialer, searches/fills contact or phone number, clicks Call, and chooses the requested SIM card if prompted.',
           'parameters': {
             'type': 'object',
             'properties': {
               'contact_name': {
                 'type': 'string',
-                'description':
-                    'Name of the contact to call (e.g. "Dad", "Alice", "Doctor")',
+                'description': 'Name of the contact to call (e.g. "Dad", "Alice", "Doctor")',
               },
               'phone_number': {
                 'type': 'string',
-                'description':
-                    'Phone number to call if known (e.g. "+1234567890", "0712345678")',
+                'description': 'Phone number to call if known (e.g. "+1234567890", "0712345678")',
               },
               'sim_slot': {
                 'type': 'number',
-                'description':
-                    'SIM card slot to use on dual-SIM phones (1 or 2, default: 1)',
+                'description': 'SIM card slot to use on dual-SIM phones (1 or 2, default: 1)',
               },
               'sim_name': {
                 'type': 'string',
-                'description':
-                    'Optional name or carrier of the SIM card (e.g. "SIM 1", "SIM 2", "Safaricom", "Airtel")',
+                'description': 'Optional name or carrier of the SIM card (e.g. "SIM 1", "SIM 2", "Safaricom", "Airtel")',
               },
             },
           },
         },
         {
           'name': 'operate_dialer',
-          'description':
-              'Operates the phone/dialer application on the device. Takes a screenshot and hierarchy to determine layout, defines actions to make a call or search a contact, and saves the actions as a workflow referenced on subsequent calls.',
+          'description': 'Operates the phone/dialer application on the device. Takes a screenshot and hierarchy to determine layout, defines actions to make a call or search a contact, and saves the actions as a workflow referenced on subsequent calls.',
           'parameters': {
             'type': 'object',
             'properties': {
@@ -1054,33 +945,28 @@ class ToolDefinitions {
               },
               'goal': {
                 'type': 'string',
-                'description':
-                    'Optional explicit goal (e.g. "call contact", "dial number")',
+                'description': 'Optional explicit goal (e.g. "call contact", "dial number")',
               },
             },
           },
         },
         {
           'name': 'operate_device',
-          'description':
-              'Operates any device application (including Phone/Dialer, WhatsApp, Clock, Settings) by taking a screenshot to determine layout, defining actions to take to operate the app, and saving the actions as a workflow referenced on subsequent operations of the same app.',
+          'description': 'Operates any device application (including Phone/Dialer, WhatsApp, Clock, Settings) by taking a screenshot to determine layout, defining actions to take to operate the app, and saving the actions as a workflow referenced on subsequent operations of the same app.',
           'parameters': {
             'type': 'object',
             'properties': {
               'app_name': {
                 'type': 'string',
-                'description':
-                    'Name of the target app (e.g. "Phone", "WhatsApp", "Clock", "Settings", "Spotify")',
+                'description': 'Name of the target app (e.g. "Phone", "WhatsApp", "Clock", "Settings", "Spotify")',
               },
               'goal': {
                 'type': 'string',
-                'description':
-                    'The specific user goal to achieve (e.g. "call Dad using SIM 1", "set alarm for 7 AM", "send message to Alice")',
+                'description': 'The specific user goal to achieve (e.g. "call Dad using SIM 1", "set alarm for 7 AM", "send message to Alice")',
               },
               'parameters': {
                 'type': 'object',
-                'description':
-                    'Optional key-value parameters needed for the action (e.g. {"contact_name": "Dad", "sim_slot": 1})',
+                'description': 'Optional key-value parameters needed for the action (e.g. {"contact_name": "Dad", "sim_slot": 1})',
               },
             },
             'required': ['app_name', 'goal'],
@@ -1088,8 +974,7 @@ class ToolDefinitions {
         },
         {
           'name': 'get_contacts',
-          'description':
-              'Searches and retrieves device contacts (names and phone numbers) to send SMS or make calls.',
+          'description': 'Searches and retrieves device contacts (names and phone numbers) to send SMS or make calls.',
           'parameters': {
             'type': 'object',
             'properties': {
@@ -1118,8 +1003,7 @@ class ToolDefinitions {
         },
         {
           'name': 'set_ringer_mode',
-          'description':
-              'Sets the phone ringer / Do Not Disturb mode ("normal", "vibrate", or "silent").',
+          'description': 'Sets the phone ringer / Do Not Disturb mode ("normal", "vibrate", or "silent").',
           'parameters': {
             'type': 'object',
             'properties': {
@@ -1134,8 +1018,7 @@ class ToolDefinitions {
         },
         {
           'name': 'set_alarm',
-          'description':
-              'Schedules a clock alarm on the device for a specific 24-hour time.',
+          'description': 'Schedules a clock alarm on the device for a specific 24-hour time.',
           'parameters': {
             'type': 'object',
             'properties': {
@@ -1143,18 +1026,14 @@ class ToolDefinitions {
                 'type': 'integer',
                 'description': 'Hour in 24-hour format (0-23)',
               },
-              'minutes': {
-                'type': 'integer',
-                'description': 'Minutes (0-59)',
-              },
+              'minutes': {'type': 'integer', 'description': 'Minutes (0-59)'},
               'message': {
                 'type': 'string',
                 'description': 'Optional alarm label',
               },
               'skip_ui': {
                 'type': 'boolean',
-                'description':
-                    'Set alarm silently without opening the Clock UI (default true)',
+                'description': 'Set alarm silently without opening the Clock UI (default true)',
               },
             },
             'required': ['hour', 'minutes'],
@@ -1162,8 +1041,7 @@ class ToolDefinitions {
         },
         {
           'name': 'set_timer',
-          'description':
-              'Starts a countdown timer on the device for a given duration in seconds.',
+          'description': 'Starts a countdown timer on the device for a given duration in seconds.',
           'parameters': {
             'type': 'object',
             'properties': {
@@ -1178,8 +1056,7 @@ class ToolDefinitions {
               },
               'skip_ui': {
                 'type': 'boolean',
-                'description':
-                    'Start timer directly without confirmation prompt (default true)',
+                'description': 'Start timer directly without confirmation prompt (default true)',
               },
             },
             'required': ['duration_seconds'],
@@ -1187,15 +1064,11 @@ class ToolDefinitions {
         },
         {
           'name': 'create_calendar_event',
-          'description':
-              'Creates a new calendar event on the device with title, time, and optional location.',
+          'description': 'Creates a new calendar event on the device with title, time, and optional location.',
           'parameters': {
             'type': 'object',
             'properties': {
-              'title': {
-                'type': 'string',
-                'description': 'Event title',
-              },
+              'title': {'type': 'string', 'description': 'Event title'},
               'description': {
                 'type': 'string',
                 'description': 'Optional event notes or agenda',
@@ -1223,15 +1096,11 @@ class ToolDefinitions {
         },
         {
           'name': 'share_content',
-          'description':
-              'Opens the native Android Share sheet to share text or a link with any app.',
+          'description': 'Opens the native Android Share sheet to share text or a link with any app.',
           'parameters': {
             'type': 'object',
             'properties': {
-              'text': {
-                'type': 'string',
-                'description': 'Text or URL to share',
-              },
+              'text': {'type': 'string', 'description': 'Text or URL to share'},
               'subject': {
                 'type': 'string',
                 'description': 'Optional share title/subject',
@@ -1242,8 +1111,7 @@ class ToolDefinitions {
         },
         {
           'name': 'get_sms_messages',
-          'description':
-              'Reads recent SMS inbox messages on the device with sender and timestamp.',
+          'description': 'Reads recent SMS inbox messages on the device with sender and timestamp.',
           'parameters': {
             'type': 'object',
             'properties': {
@@ -1258,48 +1126,35 @@ class ToolDefinitions {
           'name': 'request_device_admin',
           'description':
               'Prompts the user to grant least-privilege Device Administrator '
-                  '(screen lock, failed-passcode intrusion freeze, and '
-                  'encryption check — never wipe-data or reset-password).',
-          'parameters': {
-            'type': 'object',
-            'properties': {},
-          },
+              '(screen lock, failed-passcode intrusion freeze, and '
+              'encryption check — never wipe-data or reset-password).',
+          'parameters': {'type': 'object', 'properties': {}},
         },
         {
           'name': 'revoke_device_admin',
           'description':
               'Deactivates ZenAI Device Administrator privileges on Android '
-                  'after verifying the owner via Biometric / Device Credential.',
-          'parameters': {
-            'type': 'object',
-            'properties': {},
-          },
+              'after verifying the owner via Biometric / Device Credential.',
+          'parameters': {'type': 'object', 'properties': {}},
         },
         {
           'name': 'set_default_assistant',
-          'description':
-              'Opens Android system settings to set this app as the default device digital assistant.',
-          'parameters': {
-            'type': 'object',
-            'properties': {},
-          },
+          'description': 'Opens Android system settings to set this app as the default device digital assistant.',
+          'parameters': {'type': 'object', 'properties': {}},
         },
         {
           'name': 'list_notifications',
-          'description':
-              'Retrieves active and recent device notifications from apps (WhatsApp, Telegram, Slack, Gmail, Messages, Calendar, etc.).',
+          'description': 'Retrieves active and recent device notifications from apps (WhatsApp, Telegram, Slack, Gmail, Messages, Calendar, etc.).',
           'parameters': {
             'type': 'object',
             'properties': {
               'unread_only': {
                 'type': 'boolean',
-                'description':
-                    'If true, returns only unread/active notifications (default false)',
+                'description': 'If true, returns only unread/active notifications (default false)',
               },
               'app': {
                 'type': 'string',
-                'description':
-                    'Filter by application name or package (e.g. "whatsapp", "slack", "gmail")',
+                'description': 'Filter by application name or package (e.g. "whatsapp", "slack", "gmail")',
               },
               'limit': {
                 'type': 'number',
@@ -1310,8 +1165,7 @@ class ToolDefinitions {
         },
         {
           'name': 'triage_notifications',
-          'description':
-              'Performs an intelligent triage of incoming device notifications, grouping them into Urgent Messages, Informational Updates, and Low-Priority alerts with an executive narrative summary.',
+          'description': 'Performs an intelligent triage of incoming device notifications, grouping them into Urgent Messages, Informational Updates, and Low-Priority alerts with an executive narrative summary.',
           'parameters': {
             'type': 'object',
             'properties': {
@@ -1324,15 +1178,13 @@ class ToolDefinitions {
         },
         {
           'name': 'reply_to_notification',
-          'description':
-              'Directly sends an inline message reply to an active notification (e.g. WhatsApp, Slack, Telegram, Signal, SMS) without opening the app.',
+          'description': 'Directly sends an inline message reply to an active notification (e.g. WhatsApp, Slack, Telegram, Signal, SMS) without opening the app.',
           'parameters': {
             'type': 'object',
             'properties': {
               'notification_key': {
                 'type': 'string',
-                'description':
-                    'The unique key of the target notification (from list_notifications or triage_notifications)',
+                'description': 'The unique key of the target notification (from list_notifications or triage_notifications)',
               },
               'reply_text': {
                 'type': 'string',
@@ -1346,14 +1198,13 @@ class ToolDefinitions {
           'name': 'dismiss_notification',
           'description':
               'Dismisses (clears) an active notification by its key without opening the app. '
-                  'Use after triage when a notification no longer needs attention.',
+              'Use after triage when a notification no longer needs attention.',
           'parameters': {
             'type': 'object',
             'properties': {
               'notification_key': {
                 'type': 'string',
-                'description':
-                    'The unique key of the target notification (from list_notifications or triage_notifications)',
+                'description': 'The unique key of the target notification (from list_notifications or triage_notifications)',
               },
             },
             'required': ['notification_key'],
@@ -1361,8 +1212,7 @@ class ToolDefinitions {
         },
         {
           'name': 'send_sms',
-          'description':
-              'Sends an SMS text message directly to a phone number or recipient.',
+          'description': 'Sends an SMS text message directly to a phone number or recipient.',
           'parameters': {
             'type': 'object',
             'properties': {
@@ -1380,12 +1230,8 @@ class ToolDefinitions {
         },
         {
           'name': 'read_notifications_summary',
-          'description':
-              'Generates a conversational executive audio briefing of unread and missed messages.',
-          'parameters': {
-            'type': 'object',
-            'properties': {},
-          },
+          'description': 'Generates a conversational executive audio briefing of unread and missed messages.',
+          'parameters': {'type': 'object', 'properties': {}},
         },
         {
           'name': 'click_element',
@@ -1417,19 +1263,19 @@ class ToolDefinitions {
               'y': {'type': 'number', 'description': 'Y coordinate for tap'},
               'startX': {
                 'type': 'number',
-                'description': 'Start X coordinate for swipe'
+                'description': 'Start X coordinate for swipe',
               },
               'startY': {
                 'type': 'number',
-                'description': 'Start Y coordinate for swipe'
+                'description': 'Start Y coordinate for swipe',
               },
               'endX': {
                 'type': 'number',
-                'description': 'End X coordinate for swipe'
+                'description': 'End X coordinate for swipe',
               },
               'endY': {
                 'type': 'number',
-                'description': 'End Y coordinate for swipe'
+                'description': 'End Y coordinate for swipe',
               },
             },
             'required': ['type'],
@@ -1437,8 +1283,7 @@ class ToolDefinitions {
         },
         {
           'name': 'navigate',
-          'description':
-              'Performs Android system navigation (back, home, recents, notifications)',
+          'description': 'Performs Android system navigation (back, home, recents, notifications)',
           'parameters': {
             'type': 'object',
             'properties': {
@@ -1453,18 +1298,17 @@ class ToolDefinitions {
         },
         {
           'name': 'input_text',
-          'description':
-              'Types or inputs text into the currently focused or targeted editable field',
+          'description': 'Types or inputs text into the currently focused or targeted editable field',
           'parameters': {
             'type': 'object',
             'properties': {
               'text': {
                 'type': 'string',
-                'description': 'The text string to type'
+                'description': 'The text string to type',
               },
               'view_id': {
                 'type': 'string',
-                'description': 'Optional resource ID of the target input'
+                'description': 'Optional resource ID of the target input',
               },
             },
             'required': ['text'],
@@ -1479,25 +1323,20 @@ class ToolDefinitions {
             'properties': {
               'direction': {
                 'type': 'string',
-                'description': '"down" or "up" (default "down")'
+                'description': '"down" or "up" (default "down")',
               },
             },
           },
         },
         {
           'name': 'capture_screen',
-          'description':
-              'Captures a real-time visual frame of the screen for multimodal reasoning',
-          'parameters': {
-            'type': 'object',
-            'properties': {},
-          },
+          'description': 'Captures a real-time visual frame of the screen for multimodal reasoning',
+          'parameters': {'type': 'object', 'properties': {}},
         },
       ],
       {
         'name': 'web_search',
-        'description':
-            'Searches the web or synthesizes real-time knowledge to answer factual and current questions',
+        'description': 'Searches the web or synthesizes real-time knowledge to answer factual and current questions',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -1511,42 +1350,28 @@ class ToolDefinitions {
       },
       {
         'name': 'pc_status',
-        'description':
-            'Checks the connection status and health of the linked PC Assistant desktop server',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+        'description': 'Checks the connection status and health of the linked PC Assistant desktop server',
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'sync_memories',
-        'description':
-            'Synchronizes memories between this device and the linked PC Assistant server',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+        'description': 'Synchronizes memories between this device and the linked PC Assistant server',
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'sync_workflows',
-        'description':
-            'Synchronizes workflows between this device and the linked PC Assistant server',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+        'description': 'Synchronizes workflows between this device and the linked PC Assistant server',
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'computer_use',
-        'description':
-            'Executes direct computer use and GUI actions on desktop/mobile interface (clicks, keystrokes, gestures, coordinate actions, command execution) powered by the cloud inference provider',
+        'description': 'Executes direct computer use and GUI actions on desktop/mobile interface (clicks, keystrokes, gestures, coordinate actions, command execution) powered by the cloud inference provider',
         'parameters': {
           'type': 'object',
           'properties': {
             'action': {
               'type': 'string',
-              'description':
-                  'Action to execute: "click", "mouse_move", "type", "scroll", "screenshot", "shell"',
+              'description': 'Action to execute: "click", "mouse_move", "type", "scroll", "screenshot", "shell"',
             },
             'coordinate': {
               'type': 'array',
@@ -1567,13 +1392,11 @@ class ToolDefinitions {
             },
             'element_token': {
               'type': 'string',
-              'description':
-                  'Optional CUA Driver accessibility element_token for background desktop interaction',
+              'description': 'Optional CUA Driver accessibility element_token for background desktop interaction',
             },
             'pid': {
               'type': 'integer',
-              'description':
-                  'Optional target desktop window PID for CUA Driver background routing',
+              'description': 'Optional target desktop window PID for CUA Driver background routing',
             },
           },
           'required': ['action'],
@@ -1581,8 +1404,7 @@ class ToolDefinitions {
       },
       {
         'name': 'delegate_to_pc',
-        'description':
-            'Delegates execution of a desktop tool to the linked PC Assistant server (e.g. computer_use, terminal, media)',
+        'description': 'Delegates execution of a desktop tool to the linked PC Assistant server (e.g. computer_use, terminal, media)',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -1601,7 +1423,8 @@ class ToolDefinitions {
       },
       {
         'name': 'spawn_agent',
-        'description': 'Spawns a specialized role-scoped sub-agent backed by its own '
+        'description':
+            'Spawns a specialized role-scoped sub-agent backed by its own '
             'cloud Agent instance. Each sub-agent runs the full Dartantic '
             'agentic loop autonomously with ONLY its declared allowed_tools '
             'registered — inference and tool execution are completely isolated '
@@ -1615,7 +1438,7 @@ class ToolDefinitions {
               'type': 'string',
               'description':
                   'Role title for the sub-agent (e.g. "Calendar Assistant", '
-                      '"Mail Assistant", "Research Agent", "Device Automator")',
+                  '"Mail Assistant", "Research Agent", "Device Automator")',
             },
             'instructions': {
               'type': 'string',
@@ -1627,24 +1450,24 @@ class ToolDefinitions {
               'items': {'type': 'string'},
               'description':
                   'Explicit allowlist of tool names the sub-agent can use '
-                      '(deny-by-default). These are the only tools registered in '
-                      'the sub-agent\'s cloud Agent instance.',
+                  '(deny-by-default). These are the only tools registered in '
+                  'the sub-agent\'s cloud Agent instance.',
             },
             'mcp_servers': {
               'type': 'array',
               'items': {'type': 'string'},
               'description':
                   'Names of registered MCP servers whose tools the sub-agent '
-                      'may access (must first be registered via '
-                      'register_mcp_server). MCP tool names must also appear in '
-                      'allowed_tools to be granted.',
+                  'may access (must first be registered via '
+                  'register_mcp_server). MCP tool names must also appear in '
+                  'allowed_tools to be granted.',
             },
             'max_steps': {
               'type': 'integer',
               'description':
                   'Maximum agentic loop steps before concluding (default 10). '
-                      'Short tasks auto-route to the fast cloud tier; deeper tasks use '
-                      'the primary model.',
+                  'Short tasks auto-route to the fast cloud tier; deeper tasks use '
+                  'the primary model.',
             },
             'timeout_ms': {
               'type': 'integer',
@@ -1656,23 +1479,20 @@ class ToolDefinitions {
       },
       {
         'name': 'list_agents',
-        'description':
-            'Lists all active or recent sub-agents with their status and step progress',
+        'description': 'Lists all active or recent sub-agents with their status and step progress',
         'parameters': {
           'type': 'object',
           'properties': {
             'status': {
               'type': 'string',
-              'description':
-                  'Optional filter: "running", "completed", "failed", "cancelled"',
+              'description': 'Optional filter: "running", "completed", "failed", "cancelled"',
             },
           },
         },
       },
       {
         'name': 'agent_status',
-        'description':
-            'Retrieves detailed execution status, history, and results for a specific sub-agent',
+        'description': 'Retrieves detailed execution status, history, and results for a specific sub-agent',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -1719,15 +1539,14 @@ class ToolDefinitions {
       },
 
       // ── MCP (Model Context Protocol) server management ───────────────
-
       {
         'name': 'register_mcp_server',
         'description':
             'Registers a named MCP (Model Context Protocol) server so its '
-                'tools can be granted to sub-agents via spawn_agent. Supports '
-                'both remote HTTP servers (SSE transport) and local stdio '
-                'servers (subprocess transport). Once registered, pass the '
-                'server name in the mcp_servers field of spawn_agent.',
+            'tools can be granted to sub-agents via spawn_agent. Supports '
+            'both remote HTTP servers (SSE transport) and local stdio '
+            'servers (subprocess transport). Once registered, pass the '
+            'server name in the mcp_servers field of spawn_agent.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -1735,18 +1554,19 @@ class ToolDefinitions {
               'type': 'string',
               'description':
                   'Unique name for this MCP server (used in mcp_servers '
-                      'field of spawn_agent)',
+                  'field of spawn_agent)',
             },
             'url': {
               'type': 'string',
-              'description': 'HTTP URL for a remote MCP server (e.g. '
+              'description':
+                  'HTTP URL for a remote MCP server (e.g. '
                   '"http://localhost:3000/sse"). Required for remote servers.',
             },
             'command': {
               'type': 'string',
               'description':
                   'Executable command for a local stdio MCP server (e.g. '
-                      '"npx", "python"). Required for local servers.',
+                  '"npx", "python"). Required for local servers.',
             },
             'args': {
               'type': 'array',
@@ -1767,8 +1587,8 @@ class ToolDefinitions {
         'name': 'unregister_mcp_server',
         'description':
             'Removes and disconnects a previously registered MCP server by '
-                'name. Sub-agents spawned after this call will no longer have '
-                'access to that server\'s tools.',
+            'name. Sub-agents spawned after this call will no longer have '
+            'access to that server\'s tools.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -1783,17 +1603,14 @@ class ToolDefinitions {
       {
         'name': 'list_mcp_servers',
         'description': 'Lists all currently registered MCP servers by name.',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'capture_screen_som',
         'description':
             'Captures the active Android screen fused with interactive window '
-                'bounds and renders numbered Set-of-Mark (#1..#N) overlays on '
-                'unlabeled canvas, Flutter, WebView, or icon controls.',
+            'bounds and renders numbered Set-of-Mark (#1..#N) overlays on '
+            'unlabeled canvas, Flutter, WebView, or icon controls.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -1801,7 +1618,7 @@ class ToolDefinitions {
               'type': 'boolean',
               'description':
                   'If true, numbers all interactive elements instead of only '
-                      'unlabeled controls (default false).',
+                  'unlabeled controls (default false).',
             },
           },
         },
@@ -1810,8 +1627,8 @@ class ToolDefinitions {
         'name': 'tap_som_mark',
         'description':
             'Taps a numbered Set-of-Mark badge (#mark_id) from the latest '
-                'capture_screen_som snapshot, waits for UI settling, and '
-                'verifies post-action screen state.',
+            'capture_screen_som snapshot, waits for UI settling, and '
+            'verifies post-action screen state.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -1827,7 +1644,7 @@ class ToolDefinitions {
         'name': 'launch_shortcut',
         'description':
             'Tier-1 (<50ms) fast-path execution of an Android LauncherApps '
-                'pinned, dynamic, or manifest shortcut without UI navigation.',
+            'pinned, dynamic, or manifest shortcut without UI navigation.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -1848,8 +1665,8 @@ class ToolDefinitions {
         'name': 'shizuku_execute',
         'description':
             'Tier-2 root-free privileged execution via Shizuku UserService '
-                'for system toggles (wifi, mobile_data, bluetooth, nfc, '
-                'airplane_mode, statusbar) or policy-checked ADB commands.',
+            'for system toggles (wifi, mobile_data, bluetooth, nfc, '
+            'airplane_mode, statusbar) or policy-checked ADB commands.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -1857,7 +1674,7 @@ class ToolDefinitions {
               'type': 'string',
               'description':
                   'Optional system toggle: "wifi", "mobile_data", "bluetooth", '
-                      '"nfc", "airplane_mode", "statusbar", "quick_settings"',
+                  '"nfc", "airplane_mode", "statusbar", "quick_settings"',
             },
             'enabled': {
               'type': 'boolean',
@@ -1867,7 +1684,7 @@ class ToolDefinitions {
               'type': 'string',
               'description':
                   'Optional policy-checked ADB shell command when Shizuku is '
-                      'authorized',
+                  'authorized',
             },
           },
         },
@@ -1876,9 +1693,9 @@ class ToolDefinitions {
         'name': 'execute_action_waterfall',
         'description':
             'Executes an Android action via the 3-Tier Waterfall: (1) Typed '
-                'Intent / LauncherApps shortcut (<50ms), (2) Shizuku ADB '
-                'UserService toggle/shell, and (3) Accessibility semantic '
-                'click or Set-of-Mark coordinate tap.',
+            'Intent / LauncherApps shortcut (<50ms), (2) Shizuku ADB '
+            'UserService toggle/shell, and (3) Accessibility semantic '
+            'click or Set-of-Mark coordinate tap.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -1886,7 +1703,7 @@ class ToolDefinitions {
               'type': 'string',
               'description':
                   'Optional Tier-1 intent action (e.g. "settings", "browse", '
-                      '"share", "dial")',
+                  '"share", "dial")',
             },
             'intent_uri': {
               'type': 'string',
@@ -1921,25 +1738,21 @@ class ToolDefinitions {
       },
 
       // ── Device Context Engine tools ──────────────────────────────────
-
       {
         'name': 'get_device_context',
         'description':
             'Returns the current live device state including foreground app, '
-                'battery level, network type, and screen state with freshness '
-                'metadata. Use this to understand what the device is doing right '
-                'now before taking action.',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+            'battery level, network type, and screen state with freshness '
+            'metadata. Use this to understand what the device is doing right '
+            'now before taking action.',
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'list_capabilities',
         'description':
             'Returns all operations the assistant can perform on this device, '
-                'including their executor type, security classification, and '
-                'availability. Optionally filter by query string.',
+            'including their executor type, security classification, and '
+            'availability. Optionally filter by query string.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -1947,7 +1760,7 @@ class ToolDefinitions {
               'type': 'string',
               'description':
                   'Optional search term to filter capabilities by ID or '
-                      'description',
+                  'description',
             },
             'available_only': {
               'type': 'boolean',
@@ -1961,8 +1774,8 @@ class ToolDefinitions {
         'name': 'query_inventory',
         'description':
             'Searches the installed application inventory by name or package. '
-                'Returns matching apps with labels, versions, and confidence '
-                'scores. Use this to find apps before launching them.',
+            'Returns matching apps with labels, versions, and confidence '
+            'scores. Use this to find apps before launching them.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -1970,7 +1783,7 @@ class ToolDefinitions {
               'type': 'string',
               'description':
                   'Search term to match against app labels and package names. '
-                      'Omit to return all installed apps.',
+                  'Omit to return all installed apps.',
             },
           },
         },
@@ -1979,8 +1792,8 @@ class ToolDefinitions {
         'name': 'list_agent_runs',
         'description':
             'Lists recorded agent inference runs (trajectories) newest-first. '
-                'Each run captures the prompt, streamed thoughts, tool calls, '
-                'and final result for debugging and evaluation.',
+            'Each run captures the prompt, streamed thoughts, tool calls, '
+            'and final result for debugging and evaluation.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -2004,7 +1817,7 @@ class ToolDefinitions {
         'name': 'get_agent_run',
         'description':
             'Retrieves a full agent run trajectory including its ordered '
-                'event log (thoughts, text, tool calls, errors, final result).',
+            'event log (thoughts, text, tool calls, errors, final result).',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -2020,9 +1833,9 @@ class ToolDefinitions {
         'name': 'search_agent_runs',
         'description':
             'Searches recorded agent runs by substring across prompts, '
-                'agent ids, and (optionally) event payloads — use this to '
-                'find past runs about a topic, then fetch details with '
-                'get_agent_run.',
+            'agent ids, and (optionally) event payloads — use this to '
+            'find past runs about a topic, then fetch details with '
+            'get_agent_run.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -2034,7 +1847,7 @@ class ToolDefinitions {
               'type': 'boolean',
               'description':
                   'Also match event payloads (thoughts, tool calls), '
-                      'not just prompts (default true)',
+                  'not just prompts (default true)',
             },
             'limit': {
               'type': 'integer',
@@ -2048,21 +1861,18 @@ class ToolDefinitions {
         'name': 'get_agent_guardrails',
         'description':
             'Returns the active agent policy configuration: per-tool rate '
-                'limits, high-risk tool list, and catastrophic command '
-                'pattern count enforced before tool execution.',
-        'parameters': {
-          'type': 'object',
-          'properties': {},
-        },
+            'limits, high-risk tool list, and catastrophic command '
+            'pattern count enforced before tool execution.',
+        'parameters': {'type': 'object', 'properties': {}},
       },
       {
         'name': 'create_mission',
         'description':
             'Creates a long-running mission: a goal decomposed into ordered '
-                'tool steps that execute resumably via advance_mission. '
-                'Unlike execute_plan, missions persist progress and survive '
-                'interruptions — call advance_mission repeatedly until '
-                'status is completed.',
+            'tool steps that execute resumably via advance_mission. '
+            'Unlike execute_plan, missions persist progress and survive '
+            'interruptions — call advance_mission repeatedly until '
+            'status is completed.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -2075,7 +1885,7 @@ class ToolDefinitions {
               'items': {'type': 'object'},
               'description':
                   'Ordered steps: [{"tool": "<tool_name>", "args": {}, '
-                      '"description": "<why>"}]',
+                  '"description": "<why>"}]',
             },
             'mission_id': {
               'type': 'string',
@@ -2089,14 +1899,13 @@ class ToolDefinitions {
         'name': 'list_missions',
         'description':
             'Lists missions with progress (completed/total steps), '
-                'optionally filtered by status.',
+            'optionally filtered by status.',
         'parameters': {
           'type': 'object',
           'properties': {
             'status': {
               'type': 'string',
-              'description':
-                  'Optional filter: active, paused, completed, failed, cancelled',
+              'description': 'Optional filter: active, paused, completed, failed, cancelled',
             },
             'limit': {
               'type': 'integer',
@@ -2109,14 +1918,11 @@ class ToolDefinitions {
         'name': 'get_mission',
         'description':
             'Retrieves a mission with its steps, cursor, status, last error, '
-                'and progress percentage.',
+            'and progress percentage.',
         'parameters': {
           'type': 'object',
           'properties': {
-            'mission_id': {
-              'type': 'string',
-              'description': 'Mission id',
-            },
+            'mission_id': {'type': 'string', 'description': 'Mission id'},
           },
           'required': ['mission_id'],
         },
@@ -2125,9 +1931,9 @@ class ToolDefinitions {
         'name': 'advance_mission',
         'description':
             'Executes up to max_steps pending steps of a mission, resuming '
-                'from the persisted cursor. A failed step stalls the mission '
-                'without aborting it; resume with resume_mission after fixing '
-                'the cause. Returns per-step results and updated progress.',
+            'from the persisted cursor. A failed step stalls the mission '
+            'without aborting it; resume with resume_mission after fixing '
+            'the cause. Returns per-step results and updated progress.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -2159,7 +1965,7 @@ class ToolDefinitions {
         'name': 'resume_mission',
         'description':
             'Resumes a paused or failed mission, clearing the failure counter '
-                'so the stalled step is retried on the next advance.',
+            'so the stalled step is retried on the next advance.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -2172,7 +1978,7 @@ class ToolDefinitions {
         'name': 'cancel_mission',
         'description':
             'Cancels a mission (active, paused, or failed). The record is '
-                'kept for audit; use delete_mission to remove it.',
+            'kept for audit; use delete_mission to remove it.',
         'parameters': {
           'type': 'object',
           'properties': {

@@ -45,19 +45,19 @@ class AgentCard {
   });
 
   factory AgentCard.fromJson(Map<String, dynamic> j) => AgentCard(
-        version: j['version'] as String? ?? '',
-        agentId: j['agentId'] as String? ?? '',
-        publicKey: j['publicKey'] as String? ?? '',
-        displayName: j['displayName'] as String? ?? '',
-        organization: j['organization'] as String?,
-        capabilities: _stringList(j['capabilities']),
-        supportedProtocols: _stringList(j['supportedProtocols']),
-        endpoints: _stringList(j['endpoints']),
-        createdAt: j['createdAt'] as String? ?? '',
-        expiresAt: j['expiresAt'] as String? ?? '',
-        nonce: j['nonce'] as String? ?? '',
-        signature: j['signature'] as String? ?? '',
-      );
+    version: j['version'] as String? ?? '',
+    agentId: j['agentId'] as String? ?? '',
+    publicKey: j['publicKey'] as String? ?? '',
+    displayName: j['displayName'] as String? ?? '',
+    organization: j['organization'] as String?,
+    capabilities: _stringList(j['capabilities']),
+    supportedProtocols: _stringList(j['supportedProtocols']),
+    endpoints: _stringList(j['endpoints']),
+    createdAt: j['createdAt'] as String? ?? '',
+    expiresAt: j['expiresAt'] as String? ?? '',
+    nonce: j['nonce'] as String? ?? '',
+    signature: j['signature'] as String? ?? '',
+  );
 
   final String version;
   final String agentId;
@@ -73,35 +73,35 @@ class AgentCard {
   final String signature;
 
   Map<String, dynamic> toJson() => {
-        'version': version,
-        'agentId': agentId,
-        'publicKey': publicKey,
-        'displayName': displayName,
-        if (organization != null) 'organization': organization,
-        'capabilities': capabilities,
-        'supportedProtocols': supportedProtocols,
-        'endpoints': endpoints,
-        'createdAt': createdAt,
-        'expiresAt': expiresAt,
-        'nonce': nonce,
-        'signature': signature,
-      };
+    'version': version,
+    'agentId': agentId,
+    'publicKey': publicKey,
+    'displayName': displayName,
+    if (organization != null) 'organization': organization,
+    'capabilities': capabilities,
+    'supportedProtocols': supportedProtocols,
+    'endpoints': endpoints,
+    'createdAt': createdAt,
+    'expiresAt': expiresAt,
+    'nonce': nonce,
+    'signature': signature,
+  };
 
   /// A copy with a replaced signature (used by signCard).
   AgentCard copyWith({String? signature}) => AgentCard(
-        version: version,
-        agentId: agentId,
-        publicKey: publicKey,
-        displayName: displayName,
-        organization: organization,
-        capabilities: List.of(capabilities),
-        supportedProtocols: List.of(supportedProtocols),
-        endpoints: List.of(endpoints),
-        createdAt: createdAt,
-        expiresAt: expiresAt,
-        nonce: nonce,
-        signature: signature ?? this.signature,
-      );
+    version: version,
+    agentId: agentId,
+    publicKey: publicKey,
+    displayName: displayName,
+    organization: organization,
+    capabilities: List.of(capabilities),
+    supportedProtocols: List.of(supportedProtocols),
+    endpoints: List.of(endpoints),
+    createdAt: createdAt,
+    expiresAt: expiresAt,
+    nonce: nonce,
+    signature: signature ?? this.signature,
+  );
 }
 
 List<String> _stringList(Object? v) =>
@@ -147,7 +147,8 @@ Map<String, Json> cardCanonicalMap(AgentCard card) {
 }
 
 /// The canonical bytes of a card — what gets signed.
-Uint8List cardCanonicalBytes(AgentCard card) => canonical(cardCanonicalMap(card));
+Uint8List cardCanonicalBytes(AgentCard card) =>
+    canonical(cardCanonicalMap(card));
 
 /// Signs a card; returns a new card with the signature set.
 Future<AgentCard> signCard(KeyPair kp, AgentCard card) async {
@@ -273,7 +274,9 @@ Future<Uint8List> sessionKey(
   final a = Uint8List.fromList(localPub);
   final b = Uint8List.fromList(remotePub);
   final ordered = _compareBytes(a, b) > 0 ? [b, a] : [a, b];
-  final salt = crypto.sha256.convert(Uint8List.fromList([...ordered[0], ...ordered[1]]));
+  final salt = crypto.sha256.convert(
+    Uint8List.fromList([...ordered[0], ...ordered[1]]),
+  );
 
   final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: aead.keyLength);
   final key = await hkdf.deriveKey(
@@ -299,10 +302,10 @@ class EncryptedPayload {
   EncryptedPayload({required this.alg, required this.nonce, required this.ct});
 
   factory EncryptedPayload.fromJson(Map<String, dynamic> j) => EncryptedPayload(
-        alg: j['alg'] as String? ?? '',
-        nonce: j['nonce'] as String? ?? '',
-        ct: j['ct'] as String? ?? '',
-      );
+    alg: j['alg'] as String? ?? '',
+    nonce: j['nonce'] as String? ?? '',
+    ct: j['ct'] as String? ?? '',
+  );
 
   final String alg;
   final String nonce; // base64 24-byte nonce
@@ -315,7 +318,12 @@ class EncryptedPayload {
 
 /// The envelope fields the AAD is built from.
 class EnvelopeHeader {
-  EnvelopeHeader({required this.type, required this.from, required this.to, required this.id});
+  EnvelopeHeader({
+    required this.type,
+    required this.from,
+    required this.to,
+    required this.id,
+  });
 
   final String type;
   final String from;
@@ -324,8 +332,9 @@ class EnvelopeHeader {
 }
 
 /// The AAD binds the ciphertext to the envelope's header.
-Uint8List aad(EnvelopeHeader env) =>
-    Uint8List.fromList(utf8.encode('${env.type}\n${env.from}\n${env.to}\n${env.id}'));
+Uint8List aad(EnvelopeHeader env) => Uint8List.fromList(
+  utf8.encode('${env.type}\n${env.from}\n${env.to}\n${env.id}'),
+);
 
 /// Encrypts a payload into its wire form. A nonce is only supplied by
 /// the shared test vectors.
@@ -344,7 +353,11 @@ EncryptedPayload sealPayload(
 }
 
 /// Decrypts an encrypted payload.
-Uint8List openPayload(Uint8List key, EncryptedPayload payload, EnvelopeHeader header) {
+Uint8List openPayload(
+  Uint8List key,
+  EncryptedPayload payload,
+  EnvelopeHeader header,
+) {
   if (payload.alg != sessionAlg) {
     throw ArgumentError('unknown algorithm ${payload.alg}');
   }

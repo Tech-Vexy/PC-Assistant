@@ -61,7 +61,8 @@ class ContextExpander {
           .timeout(const Duration(seconds: 10));
       if (response.statusCode != 200) return null;
       final contentType = response.headers['content-type'] ?? '';
-      final looksText = contentType.isEmpty ||
+      final looksText =
+          contentType.isEmpty ||
           contentType.startsWith('text/') ||
           contentType.contains('json') ||
           contentType.contains('xml') ||
@@ -178,10 +179,7 @@ class ContextExpander {
         ..writeln(content)
         ..write('--- end @file ---');
       if (truncated) block.write(' (truncated)');
-      return (
-        block: block.toString(),
-        note: '@$ref: inlined ${target.path}',
-      );
+      return (block: block.toString(), note: '@$ref: inlined ${target.path}');
     } catch (_) {
       return (block: null, note: '@$ref: unreadable — left as text');
     }

@@ -37,8 +37,7 @@ void main() {
     String path, {
     String? auth,
   }) async {
-    final request =
-        await http.getUrl(Uri.parse('${daemon.baseUrl}$path'));
+    final request = await http.getUrl(Uri.parse('${daemon.baseUrl}$path'));
     if (auth != null) request.headers.set('x-zen-auth-token', auth);
     return request.close();
   }
@@ -88,8 +87,7 @@ void main() {
       expect(viaHeader.statusCode, HttpStatus.ok);
       await viaHeader.drain<void>();
 
-      final viaQuery =
-          await get(daemon, '/api/store/memory?token=$token');
+      final viaQuery = await get(daemon, '/api/store/memory?token=$token');
       expect(viaQuery.statusCode, HttpStatus.ok);
       await viaQuery.drain<void>();
     });
@@ -99,8 +97,7 @@ void main() {
       addTearDown(daemon.stop);
 
       for (var i = 0; i < 10; i++) {
-        final response =
-            await get(daemon, '/api/store/memory', auth: 'bad-$i');
+        final response = await get(daemon, '/api/store/memory', auth: 'bad-$i');
         expect(response.statusCode, HttpStatus.unauthorized);
         await response.drain<void>();
       }
@@ -192,8 +189,7 @@ void main() {
   });
 
   group('WebSocket session auth', () {
-    test('connects with the header token and rejects missing token',
-        () async {
+    test('connects with the header token and rejects missing token', () async {
       final daemon = await startDaemon();
       addTearDown(daemon.stop);
 

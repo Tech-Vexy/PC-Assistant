@@ -9,8 +9,8 @@ import '../sync_session.dart';
 int? _asInt(dynamic v) => v is int
     ? v
     : v is num
-        ? v.toInt()
-        : int.tryParse('$v');
+    ? v.toInt()
+    : int.tryParse('$v');
 
 /// Optional scrubber applied to inbound remote notifications before they are
 /// archived/broadcast (wired to `SensitiveAppGuard.scrubNotification`).
@@ -80,15 +80,21 @@ class NotificationSyncHostLayer extends HostSyncLayer {
               .toList();
         }
         rows = rows.take(limit.clamp(1, 200)).toList();
-        channel.reply('notifications', msg, data: {
-          'notifications': rows.map(_notificationJson).toList(),
-        });
+        channel.reply(
+          'notifications',
+          msg,
+          data: {'notifications': rows.map(_notificationJson).toList()},
+        );
         return;
       case 'mark_read':
         final key = msg['key']?.toString() ?? '';
         if (key.isEmpty) {
-          channel.reply('notifications', msg,
-              ok: false, error: 'key is required');
+          channel.reply(
+            'notifications',
+            msg,
+            ok: false,
+            error: 'key is required',
+          );
           return;
         }
         database.markNotificationRead(key);
@@ -101,8 +107,12 @@ class NotificationSyncHostLayer extends HostSyncLayer {
         channel.reply('notifications', msg, data: {'status': 'done'});
         return;
       default:
-        channel.reply('notifications', msg,
-            ok: false, error: 'Unknown notification op: $op');
+        channel.reply(
+          'notifications',
+          msg,
+          ok: false,
+          error: 'Unknown notification op: $op',
+        );
     }
   }
 
@@ -110,16 +120,17 @@ class NotificationSyncHostLayer extends HostSyncLayer {
     SyncSocketChannel channel,
     Map<String, dynamic> msg,
   ) async {
-    var packageName = msg['package']?.toString() ??
-        msg['package_name']?.toString() ??
-        '';
+    var packageName =
+        msg['package']?.toString() ?? msg['package_name']?.toString() ?? '';
     var title = msg['title']?.toString() ?? '';
-    var text = msg['text']?.toString() ??
-        msg['content']?.toString() ??
-        '';
+    var text = msg['text']?.toString() ?? msg['content']?.toString() ?? '';
     if (packageName.isEmpty && title.isEmpty && text.isEmpty) {
-      channel.reply('notifications', msg,
-          ok: false, error: 'Empty notification');
+      channel.reply(
+        'notifications',
+        msg,
+        ok: false,
+        error: 'Empty notification',
+      );
       return;
     }
 
@@ -132,24 +143,25 @@ class NotificationSyncHostLayer extends HostSyncLayer {
       );
       if (scrubbed == null) {
         // Shielded/sensitive source — drop silently but confirm receipt.
-        channel.reply('notifications', msg,
-            data: {'status': 'dropped', 'reason': 'privacy_shield'});
+        channel.reply(
+          'notifications',
+          msg,
+          data: {'status': 'dropped', 'reason': 'privacy_shield'},
+        );
         return;
       }
-      packageName =
-          scrubbed['packageName']?.toString() ?? packageName;
+      packageName = scrubbed['packageName']?.toString() ?? packageName;
       title = scrubbed['title']?.toString() ?? title;
       text = scrubbed['text']?.toString() ?? text;
     }
 
-    final ts = (msg['timestamp'] as num?)?.toInt() ??
+    final ts =
+        (msg['timestamp'] as num?)?.toInt() ??
         DateTime.now().millisecondsSinceEpoch;
     final key = msg['key']?.toString().trim().isNotEmpty == true
         ? msg['key'].toString()
         : 'remote_${ts}_$packageName';
-    final appName = msg['app']?.toString() ??
-        msg['app_name']?.toString() ??
-        '';
+    final appName = msg['app']?.toString() ?? msg['app_name']?.toString() ?? '';
     final category = msg['category']?.toString() ?? 'general';
 
     database.archiveNotification(
@@ -162,7 +174,9 @@ class NotificationSyncHostLayer extends HostSyncLayer {
       category: category,
     );
 
-    final row = database.getArchivedNotifications(limit: 1).firstWhere(
+    final row = database
+        .getArchivedNotifications(limit: 1)
+        .firstWhere(
           (r) => r['key'] == key,
           orElse: () => <String, dynamic>{
             'id': null,
@@ -236,8 +250,7 @@ class NotificationSyncClientLayer extends SyncLayer {
   /// Cursor = highest host archive row id applied (null → catch up from
   /// the beginning on next activation).
   @override
-  Future<int?> get syncCursor async =>
-      await keyVault?.getSyncCursor(id);
+  Future<int?> get syncCursor async => await keyVault?.getSyncCursor(id);
 
   @override
   Future<void> setSyncCursor(int seq) async {
@@ -250,28 +263,27 @@ class NotificationSyncClientLayer extends SyncLayer {
     final source = notificationSource;
     if (source != null) {
       _sub = source.listen((raw) {
-      final packageName = raw['packageName']?.toString() ??
-          raw['package']?.toString() ??
-          '';
-      final title = raw['title']?.toString() ?? '';
-      final text = raw['text']?.toString() ??
-          raw['content']?.toString() ??
-          '';
-      if (packageName.isEmpty && title.isEmpty && text.isEmpty) return;
-      final ts = (raw['timestamp'] as num?)?.toInt() ??
-          DateTime.now().millisecondsSinceEpoch;
-      final key = 'local_${ts}_$packageName';
-      if (!_seenKeys.add(key)) return;
-      if (_seenKeys.length > 500) {
-        _seenKeys.remove(_seenKeys.first);
-      }
-      channel.sendEvent('notifications', 'post', {
-        'key': key,
-        'package': packageName,
-        'title': title,
-        'text': text,
-        'timestamp': ts,
-      });
+        final packageName =
+            raw['packageName']?.toString() ?? raw['package']?.toString() ?? '';
+        final title = raw['title']?.toString() ?? '';
+        final text =
+            raw['text']?.toString() ?? raw['content']?.toString() ?? '';
+        if (packageName.isEmpty && title.isEmpty && text.isEmpty) return;
+        final ts =
+            (raw['timestamp'] as num?)?.toInt() ??
+            DateTime.now().millisecondsSinceEpoch;
+        final key = 'local_${ts}_$packageName';
+        if (!_seenKeys.add(key)) return;
+        if (_seenKeys.length > 500) {
+          _seenKeys.remove(_seenKeys.first);
+        }
+        channel.sendEvent('notifications', 'post', {
+          'key': key,
+          'package': packageName,
+          'title': title,
+          'text': text,
+          'timestamp': ts,
+        });
       });
     }
     await _catchUp(channel);

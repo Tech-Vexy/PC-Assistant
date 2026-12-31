@@ -133,10 +133,7 @@ class ExecutionRouter {
       return IntentResolution(
         path: IntentPath.direct,
         resolvedTool: 'device_operation',
-        resolvedArgs: {
-          'operation': capabilityId,
-          'target': intent.target,
-        },
+        resolvedArgs: {'operation': capabilityId, 'target': intent.target},
         reasoning: 'Known setting toggle with high confidence',
         confidence: intent.confidence,
       );
@@ -187,10 +184,7 @@ class ExecutionRouter {
       return IntentResolution(
         path: IntentPath.direct,
         resolvedTool: 'device_operation',
-        resolvedArgs: {
-          'operation': operation,
-          ...intent.parameters,
-        },
+        resolvedArgs: {'operation': operation, ...intent.parameters},
         reasoning: 'Direct device operation',
         confidence: intent.confidence,
       );
@@ -200,10 +194,7 @@ class ExecutionRouter {
       return IntentResolution(
         path: IntentPath.lightweightReasoning,
         resolvedTool: 'device_operation',
-        resolvedArgs: {
-          'operation': operation,
-          ...intent.parameters,
-        },
+        resolvedArgs: {'operation': operation, ...intent.parameters},
         reasoning: 'Device operation with medium confidence',
         confidence: intent.confidence,
       );

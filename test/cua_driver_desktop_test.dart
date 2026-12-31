@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:device_assistant/core/database/local_database.dart';
 import 'package:device_assistant/core/security/sensitive_app_guard.dart';
@@ -15,8 +16,9 @@ class FakeCuaMcpTransport implements CuaMcpTransport {
   final List<Map<String, dynamic>> recordedCalls = [];
   List<Map<String, dynamic>> mockWindows = [];
   Map<int, Map<String, dynamic>> mockWindowStates = {};
-  String mockDesktopScreenshotB64 =
-      base64Encode(Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]));
+  String mockDesktopScreenshotB64 = base64Encode(
+    Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]),
+  );
 
   @override
   bool get isRunning => _running;
@@ -49,9 +51,7 @@ class FakeCuaMcpTransport implements CuaMcpTransport {
         'result': {
           'protocolVersion': CuaDriverClient.mcpProtocolVersion,
           'serverInfo': {'name': 'cua-driver', 'version': '0.4.0'},
-          'capabilities': {
-            'tools': <String, dynamic>{},
-          },
+          'capabilities': {'tools': <String, dynamic>{}},
         },
       };
     }
@@ -74,8 +74,9 @@ class FakeCuaMcpTransport implements CuaMcpTransport {
 
     if (method == 'tools/call') {
       final toolName = params['name'] as String;
-      final args =
-          Map<String, dynamic>.from((params['arguments'] as Map?) ?? {});
+      final args = Map<String, dynamic>.from(
+        (params['arguments'] as Map?) ?? {},
+      );
 
       switch (toolName) {
         case 'list_windows':
@@ -84,7 +85,8 @@ class FakeCuaMcpTransport implements CuaMcpTransport {
         case 'get_window_state':
           final pid = (args['pid'] as num).toInt();
           final includeShot = args['include_screenshot'] != false;
-          final state = mockWindowStates[pid] ??
+          final state =
+              mockWindowStates[pid] ??
               {
                 'pid': pid,
                 'capture_id': 'cap_$pid',
@@ -103,14 +105,11 @@ class FakeCuaMcpTransport implements CuaMcpTransport {
 
         case 'get_desktop_state':
           final includeShot = args['include_screenshot'] != false;
-          return _okJson(
-            {
-              'width': 2560,
-              'height': 1440,
-              'cursor': {'x': 320, 'y': 240},
-            },
-            imageB64: includeShot ? mockDesktopScreenshotB64 : null,
-          );
+          return _okJson({
+            'width': 2560,
+            'height': 1440,
+            'cursor': {'x': 320, 'y': 240},
+          }, imageB64: includeShot ? mockDesktopScreenshotB64 : null);
 
         case 'click':
         case 'right_click':
@@ -159,11 +158,7 @@ class FakeCuaMcpTransport implements CuaMcpTransport {
         'content': [
           {'type': 'text', 'text': jsonEncode(payload)},
           if (imageB64 != null)
-            {
-              'type': 'image',
-              'mimeType': 'image/jpeg',
-              'data': imageB64,
-            },
+            {'type': 'image', 'mimeType': 'image/jpeg', 'data': imageB64},
         ],
       },
     };
@@ -189,9 +184,7 @@ void main() {
       }
     });
 
-    test(
-        'Communicates over real stdio with both newline JSONL and Content-Length frames',
-        () async {
+    test('Communicates over real stdio with both newline JSONL and Content-Length frames', () async {
       final serverScript = File('${tempDir.path}/mock_cua_mcp.dart');
       await serverScript.writeAsString(r'''
 import 'dart:convert';
@@ -369,9 +362,7 @@ void main() {
       }
     });
 
-    test(
-        'cua_list_windows returns safe windows and redacts Bitwarden/Password Vaults',
-        () async {
+    test('cua_list_windows returns safe windows and redacts Bitwarden/Password Vaults', () async {
       final res = await dispatcher.dispatch(
         toolName: 'cua_list_windows',
         args: {},
@@ -388,9 +379,7 @@ void main() {
       expect(titles, isNot(contains('Bitwarden Password Vault')));
     });
 
-    test(
-        'cua_get_window_state retrieves native accessibility tree and blocks sensitive PIDs',
-        () async {
+    test('cua_get_window_state retrieves native accessibility tree and blocks sensitive PIDs', () async {
       // Allowed background window (VS Code PID 1010)
       final okRes = await dispatcher.dispatch(
         toolName: 'cua_get_window_state',
@@ -413,17 +402,11 @@ void main() {
       );
     });
 
-    test(
-        'cua_act executes background click via element_token, label lookup, and set_value',
-        () async {
+    test('cua_act executes background click via element_token, label lookup, and set_value', () async {
       // 1. Click by element_token directly
       final tokenClick = await dispatcher.dispatch(
         toolName: 'cua_act',
-        args: {
-          'action': 'click',
-          'element_token': 'el_run_tests',
-          'pid': 1010,
-        },
+        args: {'action': 'click', 'element_token': 'el_run_tests', 'pid': 1010},
       );
       expect(tokenClick['status'], equals('done'));
       expect(tokenClick['path'], equals('uia'));
@@ -432,11 +415,7 @@ void main() {
       // 2. Click by visible label text (resolves element_token from CUA accessibility tree)
       final textClick = await dispatcher.dispatch(
         toolName: 'cua_act',
-        args: {
-          'action': 'click',
-          'text': 'Run All Tests',
-          'pid': 1010,
-        },
+        args: {'action': 'click', 'text': 'Run All Tests', 'pid': 1010},
       );
       expect(textClick['status'], equals('done'));
       expect(textClick['path'], equals('uia'));
@@ -455,9 +434,7 @@ void main() {
       expect(setVal['verified'], isTrue);
     });
 
-    test(
-        'Full-screen capture_screen blocks when a sensitive desktop window is visible on screen',
-        () async {
+    test('Full-screen capture_screen blocks when a sensitive desktop window is visible on screen', () async {
       Uint8List? capturedBytes;
       final streamingDispatcher = ToolDispatcher(
         db: db,
@@ -495,9 +472,7 @@ void main() {
       expect(capturedBytes, isNotNull);
     });
 
-    test(
-        'Desktop screen size, mouse, keyboard, and app close route through CUA Driver',
-        () async {
+    test('Desktop screen size, mouse, keyboard, and app close route through CUA Driver', () async {
       final sizeRes = await dispatcher.dispatch(
         toolName: 'get_screen_size',
         args: {},
@@ -521,22 +496,24 @@ void main() {
       expect(closeRes['success'], isTrue);
     });
 
-    test('spawn_agent permits CUA Driver desktop tools in allowed_tools',
-        () async {
-      final spawnRes = await dispatcher.dispatch(
-        toolName: 'spawn_agent',
-        args: {
-          'role': 'Desktop Automator',
-          'instructions': 'List open windows on the desktop',
-          'allowed_tools': [
-            'cua_list_windows',
-            'cua_get_window_state',
-            'cua_act',
-          ],
-          'max_steps': 1,
-        },
-      );
-      expect(spawnRes['status'], isNot(equals('rejected')));
-    });
+    test(
+      'spawn_agent permits CUA Driver desktop tools in allowed_tools',
+      () async {
+        final spawnRes = await dispatcher.dispatch(
+          toolName: 'spawn_agent',
+          args: {
+            'role': 'Desktop Automator',
+            'instructions': 'List open windows on the desktop',
+            'allowed_tools': [
+              'cua_list_windows',
+              'cua_get_window_state',
+              'cua_act',
+            ],
+            'max_steps': 1,
+          },
+        );
+        expect(spawnRes['status'], isNot(equals('rejected')));
+      },
+    );
   });
 }

@@ -132,7 +132,8 @@ Uint8List poly1305(Uint8List msg, Uint8List key) {
     throw ArgumentError('the Poly1305 key must be 32 bytes');
   }
 
-  var r = _leToBigInt(key.sublist(0, 16)) &
+  var r =
+      _leToBigInt(key.sublist(0, 16)) &
       BigInt.parse('0ffffffc0ffffffc0ffffffc0fffffff', radix: 16);
   final s = _leToBigInt(key.sublist(16, 32));
 
@@ -208,7 +209,9 @@ Uint8List _macData(Uint8List aad, Uint8List ciphertext) {
   final shortNonce = Uint8List(12);
   shortNonce.setRange(4, 12, actualNonce.sublist(16, 24));
 
-  final otk = Uint8List.fromList(chacha20Block(subkey, 0, shortNonce).sublist(0, 32));
+  final otk = Uint8List.fromList(
+    chacha20Block(subkey, 0, shortNonce).sublist(0, 32),
+  );
   final body = chacha20Xor(subkey, 1, shortNonce, plaintext);
   final tag = poly1305(_macData(effectiveAad, body), otk);
 
@@ -237,14 +240,20 @@ Uint8List open(
     throw ArgumentError('the ciphertext is too short');
   }
 
-  final body = Uint8List.fromList(ciphertext.sublist(0, ciphertext.length - tagLength));
-  final tag = Uint8List.fromList(ciphertext.sublist(ciphertext.length - tagLength));
+  final body = Uint8List.fromList(
+    ciphertext.sublist(0, ciphertext.length - tagLength),
+  );
+  final tag = Uint8List.fromList(
+    ciphertext.sublist(ciphertext.length - tagLength),
+  );
 
   final subkey = hchacha20(key, Uint8List.fromList(nonce.sublist(0, 16)));
   final shortNonce = Uint8List(12);
   shortNonce.setRange(4, 12, nonce.sublist(16, 24));
 
-  final otk = Uint8List.fromList(chacha20Block(subkey, 0, shortNonce).sublist(0, 32));
+  final otk = Uint8List.fromList(
+    chacha20Block(subkey, 0, shortNonce).sublist(0, 32),
+  );
   final expected = poly1305(_macData(effectiveAad, body), otk);
   if (!_equalBytes(expected, tag)) {
     throw StateError('the authentication tag does not match');
@@ -263,7 +272,8 @@ bool _equalBytes(Uint8List a, Uint8List b) {
 }
 
 int _readU32LE(Uint8List b, int at) =>
-    (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) & _mask32;
+    (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) &
+    _mask32;
 
 void _writeU32LE(Uint8List out, int value, int at) {
   out[at] = value & 0xff;

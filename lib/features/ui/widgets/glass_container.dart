@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -47,7 +48,8 @@ class GlassContainer extends StatelessWidget {
     final scheme = theme.colorScheme;
     final effectiveBorderRadius = borderRadius ?? BorderRadius.circular(18);
 
-    final effectiveBorder = border ??
+    final effectiveBorder =
+        border ??
         Border.all(
           color: isDark
               ? Colors.white.withValues(alpha: 0.14)
@@ -186,8 +188,9 @@ class _AnimatedAuroraBackgroundState extends State<AnimatedAuroraBackground>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final baseColor =
-        isDark ? const Color(0xFF0B0E14) : const Color(0xFFF3F6FC);
+    final baseColor = isDark
+        ? const Color(0xFF0B0E14)
+        : const Color(0xFFF3F6FC);
 
     return Stack(
       fit: StackFit.expand,
@@ -361,10 +364,15 @@ class _AnimatedVoiceVisualizerState extends State<AnimatedVoiceVisualizer>
             } else if (level != null) {
               // Real mic level: per-bar variation around the measured RMS.
               final ripple =
-                  0.55 + 0.45 * math.sin((_controller.value * 2 * math.pi) + phase);
-              val = (0.15 + level.clamp(0.0, 1.0) * 0.85 * ripple).clamp(0.0, 1.0);
+                  0.55 +
+                  0.45 * math.sin((_controller.value * 2 * math.pi) + phase);
+              val = (0.15 + level.clamp(0.0, 1.0) * 0.85 * ripple).clamp(
+                0.0,
+                1.0,
+              );
             } else {
-              val = (math.sin((_controller.value * 2 * math.pi) + phase).abs() *
+              val =
+                  (math.sin((_controller.value * 2 * math.pi) + phase).abs() *
                       0.7 +
                   0.3);
             }
@@ -374,8 +382,9 @@ class _AnimatedVoiceVisualizerState extends State<AnimatedVoiceVisualizer>
               width: 3,
               height: barH,
               decoration: BoxDecoration(
-                color: widget.color
-                    .withValues(alpha: widget.isActive ? 0.92 : 0.45),
+                color: widget.color.withValues(
+                  alpha: widget.isActive ? 0.92 : 0.45,
+                ),
                 borderRadius: BorderRadius.circular(4),
                 boxShadow: widget.isActive
                     ? [
@@ -439,16 +448,17 @@ class _GlassActionButtonState extends State<GlassActionButton> {
       borderColor = scheme.primary.withValues(alpha: 0.85);
     } else if (widget.active) {
       iconColor = isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0F766E);
-      fillColor =
-          const Color(0xFF14B8A6).withValues(alpha: isDark ? 0.26 : 0.18);
-      borderColor =
-          const Color(0xFF14B8A6).withValues(alpha: isDark ? 0.65 : 0.45);
+      fillColor = const Color(0xFF14B8A6)
+          .withValues(alpha: isDark ? 0.26 : 0.18);
+      borderColor = const Color(0xFF14B8A6)
+          .withValues(alpha: isDark ? 0.65 : 0.45);
     } else {
       iconColor = scheme.onSurface;
       fillColor = isDark
           ? Colors.white.withValues(alpha: _isHovered ? 0.14 : 0.08)
-          : scheme.surfaceContainerHighest
-              .withValues(alpha: _isHovered ? 0.85 : 0.6);
+          : scheme.surfaceContainerHighest.withValues(
+              alpha: _isHovered ? 0.85 : 0.6,
+            );
       borderColor = isDark
           ? Colors.white.withValues(alpha: 0.18)
           : scheme.outlineVariant.withValues(alpha: 0.65);
@@ -483,10 +493,11 @@ class _GlassActionButtonState extends State<GlassActionButton> {
                 boxShadow: widget.primary || widget.active
                     ? [
                         BoxShadow(
-                          color: (widget.primary
-                                  ? scheme.primary
-                                  : const Color(0xFF14B8A6))
-                              .withValues(alpha: isDark ? 0.35 : 0.25),
+                          color:
+                              (widget.primary
+                                      ? scheme.primary
+                                      : const Color(0xFF14B8A6))
+                                  .withValues(alpha: isDark ? 0.35 : 0.25),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
                         ),

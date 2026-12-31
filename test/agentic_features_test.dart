@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:device_assistant/core/agent/mission_engine.dart';
 import 'package:device_assistant/core/agent/trajectory_journal.dart';
@@ -36,8 +37,12 @@ void main() {
 
       journal.record(runId, 'thought', {'text': 'thinking…'});
       journal.record(runId, 'tool_call', {'tool': 'system_status'});
-      journal.finish(runId, 'completed',
-          kind: 'final_result', payload: {'output': 'done'});
+      journal.finish(
+        runId,
+        'completed',
+        kind: 'final_result',
+        payload: {'output': 'done'},
+      );
 
       final run = journal.getRun(runId);
       expect(run, isNotNull);
@@ -61,12 +66,16 @@ void main() {
       journal.finishRun(runId, 'completed');
 
       final run = journal.getRun(runId);
-      expect((run!['prompt'] as String).length,
-          lessThanOrEqualTo(TrajectoryJournal.maxPromptChars + 1));
+      expect(
+        (run!['prompt'] as String).length,
+        lessThanOrEqualTo(TrajectoryJournal.maxPromptChars + 1),
+      );
       final events = run['events'] as List;
       final payload = events.first['payload'] as Map;
-      expect((payload['text'] as String).length,
-          lessThanOrEqualTo(TrajectoryJournal.maxPayloadChars + 1));
+      expect(
+        (payload['text'] as String).length,
+        lessThanOrEqualTo(TrajectoryJournal.maxPayloadChars + 1),
+      );
     });
 
     test('lists and filters runs', () {
@@ -88,7 +97,8 @@ void main() {
       journal.finishRun(runId, 'completed');
 
       final removed = journal.prune(
-          olderThanMs: DateTime.now().millisecondsSinceEpoch + 1000);
+        olderThanMs: DateTime.now().millisecondsSinceEpoch + 1000,
+      );
       expect(removed, equals(1));
       expect(db.getAgentRun(runId), isNull);
       expect(db.getAgentRunEvents(runId), isEmpty);
@@ -170,10 +180,7 @@ void main() {
     test('unlimited tools are not rate limited', () {
       final policy = AgentPolicyEngine();
       for (var i = 0; i < 100; i++) {
-        final d = policy.evaluate(
-          toolName: 'system_status',
-          args: {},
-        );
+        final d = policy.evaluate(toolName: 'system_status', args: {});
         expect(d.allowed, isTrue);
       }
     });
@@ -209,9 +216,8 @@ void main() {
   group('MissionEngine', () {
     MissionEngine engineWith(
       Future<Map<String, dynamic>> Function(String, Map<String, dynamic>)
-          executor,
-    ) =>
-        MissionEngine(db: db, executeStep: executor);
+      executor,
+    ) => MissionEngine(db: db, executeStep: executor);
 
     test('creates and advances a mission to completion', () async {
       final executed = <String>[];
@@ -242,11 +248,15 @@ void main() {
         return {'status': 'done'};
       });
 
-      final id = (engine.createMission(
-        goal: 'g',
-        steps: List.generate(
-            5, (i) => {'tool': 'system_status', 'args': {}}),
-      ))['mission_id'] as String;
+      final id =
+          (engine.createMission(
+                goal: 'g',
+                steps: List.generate(
+                  5,
+                  (i) => {'tool': 'system_status', 'args': {}},
+                ),
+              ))['mission_id']
+              as String;
 
       final first = await engine.advance(missionId: id, maxSteps: 2);
       expect(first['status'], equals('advanced'));
@@ -257,52 +267,58 @@ void main() {
       expect(executed.length, equals(5));
     });
 
-    test('stalls on step failure and fails after max consecutive failures',
-        () async {
-      var calls = 0;
-      final engine = engineWith((tool, args) async {
-        calls++;
-        if (tool == 'bad_tool') {
-          return {'status': 'error', 'error': 'boom'};
-        }
-        return {'status': 'done'};
-      });
+    test(
+      'stalls on step failure and fails after max consecutive failures',
+      () async {
+        var calls = 0;
+        final engine = engineWith((tool, args) async {
+          calls++;
+          if (tool == 'bad_tool') {
+            return {'status': 'error', 'error': 'boom'};
+          }
+          return {'status': 'done'};
+        });
 
-      final id = (engine.createMission(
-        goal: 'g',
-        steps: [
-          {'tool': 'bad_tool', 'args': {}},
-        ],
-      ))['mission_id'] as String;
+        final id =
+            (engine.createMission(
+                  goal: 'g',
+                  steps: [
+                    {'tool': 'bad_tool', 'args': {}},
+                  ],
+                ))['mission_id']
+                as String;
 
-      // Each advance retries the failed step; after 3 failures → failed.
-      var res = await engine.advance(missionId: id);
-      expect(res['status'], equals('stalled'));
-      res = await engine.advance(missionId: id);
-      expect(res['status'], equals('stalled'));
-      res = await engine.advance(missionId: id);
-      expect(res['status'], equals('failed'));
-      expect(calls, equals(3));
+        // Each advance retries the failed step; after 3 failures → failed.
+        var res = await engine.advance(missionId: id);
+        expect(res['status'], equals('stalled'));
+        res = await engine.advance(missionId: id);
+        expect(res['status'], equals('stalled'));
+        res = await engine.advance(missionId: id);
+        expect(res['status'], equals('failed'));
+        expect(calls, equals(3));
 
-      // Failed missions don't advance until resumed.
-      res = await engine.advance(missionId: id);
-      expect(res['status'], equals('noop'));
+        // Failed missions don't advance until resumed.
+        res = await engine.advance(missionId: id);
+        expect(res['status'], equals('noop'));
 
-      final resumed = engine.resume(id);
-      expect(resumed['status'], equals('ok'));
-      res = await engine.advance(missionId: id);
-      // bad_tool still fails, but counter reset → stalled not failed
-      expect(res['status'], equals('stalled'));
-    });
+        final resumed = engine.resume(id);
+        expect(resumed['status'], equals('ok'));
+        res = await engine.advance(missionId: id);
+        // bad_tool still fails, but counter reset → stalled not failed
+        expect(res['status'], equals('stalled'));
+      },
+    );
 
     test('pause blocks advancement until resumed', () async {
       final engine = engineWith((tool, args) async => {'status': 'done'});
-      final id = (engine.createMission(
-        goal: 'g',
-        steps: [
-          {'tool': 'system_status', 'args': {}},
-        ],
-      ))['mission_id'] as String;
+      final id =
+          (engine.createMission(
+                goal: 'g',
+                steps: [
+                  {'tool': 'system_status', 'args': {}},
+                ],
+              ))['mission_id']
+              as String;
 
       expect(engine.pause(id)['status'], equals('ok'));
       final res = await engine.advance(missionId: id);
@@ -315,9 +331,12 @@ void main() {
     test('rejects invalid missions', () {
       final engine = engineWith((tool, args) async => {'status': 'done'});
       expect(
-        engine.createMission(goal: '', steps: [
-          {'tool': 'x', 'args': {}}
-        ])['status'],
+        engine.createMission(
+          goal: '',
+          steps: [
+            {'tool': 'x', 'args': {}},
+          ],
+        )['status'],
         equals('error'),
       );
       expect(
@@ -325,9 +344,12 @@ void main() {
         equals('error'),
       );
       expect(
-        engine.createMission(goal: 'g', steps: [
-          {'args': {}}
-        ])['status'],
+        engine.createMission(
+          goal: 'g',
+          steps: [
+            {'args': {}},
+          ],
+        )['status'],
         equals('error'),
       );
     });
@@ -337,10 +359,7 @@ void main() {
     late ToolDispatcher dispatcher;
 
     setUp(() {
-      dispatcher = ToolDispatcher(
-        db: db,
-        guard: SensitiveAppGuard(),
-      );
+      dispatcher = ToolDispatcher(db: db, guard: SensitiveAppGuard());
     });
 
     test('policy gate blocks catastrophic commands via dispatch', () async {

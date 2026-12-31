@@ -131,10 +131,7 @@ class ThoughtCondenser {
       final candidate = trimmed.substring(0, idx);
       final rest = trimmed.substring(idx);
       final cleaned = _sanitizeSpokenSentence(candidate);
-      return (
-        beat: _isSpeakable(cleaned) ? cleaned : null,
-        remainder: rest,
-      );
+      return (beat: _isSpeakable(cleaned) ? cleaned : null, remainder: rest);
     }
 
     return (beat: null, remainder: buffer);
@@ -351,7 +348,8 @@ class AgentThoughtBus {
     final beat = event.spokenBeat;
     if (beat != null && beat.isNotEmpty && !_spokenBeatController.isClosed) {
       final now = event.timestamp;
-      final cooldownElapsed = _lastSpokenAt == null ||
+      final cooldownElapsed =
+          _lastSpokenAt == null ||
           now.difference(_lastSpokenAt!) >= spokenBeatCooldown;
       if (cooldownElapsed && beat != _lastSpokenText) {
         _lastSpokenAt = now;

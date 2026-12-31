@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:device_assistant/core/database/local_database.dart';
 import 'package:device_assistant/core/security/sensitive_app_guard.dart';
@@ -25,45 +26,48 @@ void main() {
       }
     });
 
-    test('Screen capture is halted when sensitive app is in foreground',
-        () async {
-      Uint8List? streamedFrame;
+    test(
+      'Screen capture is halted when sensitive app is in foreground',
+      () async {
+        Uint8List? streamedFrame;
 
-      final dispatcher = ToolDispatcher(
-        db: db,
-        guard: guard,
-        activePackageName: 'com.android.stk', // Protected SIM Toolkit package
-        onImageCaptured: (bytes) {
-          streamedFrame = bytes;
-        },
-      );
+        final dispatcher = ToolDispatcher(
+          db: db,
+          guard: guard,
+          activePackageName: 'com.android.stk', // Protected SIM Toolkit package
+          onImageCaptured: (bytes) {
+            streamedFrame = bytes;
+          },
+        );
 
-      final result = await dispatcher.dispatch(
-        toolName: 'capture_screen',
-        args: {},
-      );
+        final result = await dispatcher.dispatch(
+          toolName: 'capture_screen',
+          args: {},
+        );
 
-      expect(result['status'], equals('blocked'));
-      expect(result['security_alert'], contains('SIM Toolkit'));
-      expect(streamedFrame, isNull);
-    });
+        expect(result['status'], equals('blocked'));
+        expect(result['security_alert'], contains('SIM Toolkit'));
+        expect(streamedFrame, isNull);
+      },
+    );
 
     test(
-        'Screen perception returns status and desktop notice when not on Android',
-        () async {
-      final dispatcher = ToolDispatcher(
-        db: db,
-        guard: guard,
-        activePackageName: 'com.android.settings',
-      );
+      'Screen perception returns status and desktop notice when not on Android',
+      () async {
+        final dispatcher = ToolDispatcher(
+          db: db,
+          guard: guard,
+          activePackageName: 'com.android.settings',
+        );
 
-      final result = await dispatcher.dispatch(
-        toolName: 'capture_screen',
-        args: {},
-      );
+        final result = await dispatcher.dispatch(
+          toolName: 'capture_screen',
+          args: {},
+        );
 
-      expect(result['status'], equals('captured'));
-      expect(result.containsKey('summary'), isTrue);
-    });
+        expect(result['status'], equals('captured'));
+        expect(result.containsKey('summary'), isTrue);
+      },
+    );
   });
 }

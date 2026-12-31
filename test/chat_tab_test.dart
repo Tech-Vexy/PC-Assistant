@@ -7,8 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('ChatTab Widget Tests', () {
-    testWidgets('renders empty state with quick suggestion chips',
-        (tester) async {
+    testWidgets('renders empty state with quick suggestion chips', (
+      tester,
+    ) async {
       String? sentText;
 
       await tester.pumpWidget(
@@ -63,8 +64,9 @@ void main() {
       expect(sentText, equals('Open Chrome'));
     });
 
-    testWidgets('renders user messages, assistant responses, and tool calls',
-        (tester) async {
+    testWidgets('renders user messages, assistant responses, and tool calls', (
+      tester,
+    ) async {
       String? dispatchedUndo;
       final messages = [
         ChatMessage(
@@ -133,53 +135,54 @@ void main() {
 
   group('Adaptive Material 3 & Cupertino Theme Tests', () {
     testWidgets(
-        'automatically switches between M3 SegmentedButton and Cupertino on OS',
-        (tester) async {
-      const segments = <AdaptiveSegment<String>>[
-        AdaptiveSegment(value: 'policies', label: 'Policies'),
-        AdaptiveSegment(value: 'audit', label: 'Audit Log'),
-      ];
+      'automatically switches between M3 SegmentedButton and Cupertino on OS',
+      (tester) async {
+        const segments = <AdaptiveSegment<String>>[
+          AdaptiveSegment(value: 'policies', label: 'Policies'),
+          AdaptiveSegment(value: 'audit', label: 'Audit Log'),
+        ];
 
-      // Linux / Android -> Material 3 SegmentedButton
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ZenTheme.light().copyWith(platform: TargetPlatform.linux),
-          home: Scaffold(
-            body: AdaptiveSegmentedControl<String>(
-              segments: segments,
-              selected: 'policies',
-              onChanged: (_) {},
+        // Linux / Android -> Material 3 SegmentedButton
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ZenTheme.light().copyWith(platform: TargetPlatform.linux),
+            home: Scaffold(
+              body: AdaptiveSegmentedControl<String>(
+                segments: segments,
+                selected: 'policies',
+                onChanged: (_) {},
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.byType(SegmentedButton<String>), findsOneWidget);
-      expect(
-        find.byType(CupertinoSlidingSegmentedControl<String>),
-        findsNothing,
-      );
+        expect(find.byType(SegmentedButton<String>), findsOneWidget);
+        expect(
+          find.byType(CupertinoSlidingSegmentedControl<String>),
+          findsNothing,
+        );
 
-      // macOS / iOS -> CupertinoSlidingSegmentedControl
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ZenTheme.dark().copyWith(platform: TargetPlatform.macOS),
-          home: Scaffold(
-            body: AdaptiveSegmentedControl<String>(
-              segments: segments,
-              selected: 'policies',
-              onChanged: (_) {},
+        // macOS / iOS -> CupertinoSlidingSegmentedControl
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ZenTheme.dark().copyWith(platform: TargetPlatform.macOS),
+            home: Scaffold(
+              body: AdaptiveSegmentedControl<String>(
+                segments: segments,
+                selected: 'policies',
+                onChanged: (_) {},
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(
-        find.byType(CupertinoSlidingSegmentedControl<String>),
-        findsOneWidget,
-      );
-      expect(find.byType(SegmentedButton<String>), findsNothing);
-    });
+        expect(
+          find.byType(CupertinoSlidingSegmentedControl<String>),
+          findsOneWidget,
+        );
+        expect(find.byType(SegmentedButton<String>), findsNothing);
+      },
+    );
   });
 }

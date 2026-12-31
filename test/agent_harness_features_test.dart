@@ -9,8 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('budgetConversationHistory', () {
-    Map<String, dynamic> row(String role, String content) =>
-        {'role': role, 'content': content};
+    Map<String, dynamic> row(String role, String content) => {
+      'role': role,
+      'content': content,
+    };
 
     test('drops empty rows and maps unknown roles to user', () {
       final turns = budgetConversationHistory([
@@ -207,10 +209,11 @@ void main() {
       journal.record(id, 'tool_call', {'tool': 'cua_act', 'target': 'Save'});
       journal.finishRun(id, 'completed');
 
-      expect(journal.searchRuns(query: 'save', includeEvents: true),
-          hasLength(1));
-      expect(journal.searchRuns(query: 'save', includeEvents: false),
-          isEmpty);
+      expect(
+        journal.searchRuns(query: 'save', includeEvents: true),
+        hasLength(1),
+      );
+      expect(journal.searchRuns(query: 'save', includeEvents: false), isEmpty);
     });
 
     test('empty query returns nothing', () {

@@ -14,7 +14,8 @@ class MarkdownText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final baseStyle = style ??
+    final baseStyle =
+        style ??
         TextStyle(
           fontSize: 14.5,
           height: 1.42,
@@ -35,11 +36,7 @@ class MarkdownText extends StatelessWidget {
     );
   }
 
-  Widget _buildBlock(
-    BuildContext context,
-    Object block,
-    TextStyle baseStyle,
-  ) {
+  Widget _buildBlock(BuildContext context, Object block, TextStyle baseStyle) {
     final scheme = Theme.of(context).colorScheme;
     if (block is _CodeBlock) {
       return Container(
@@ -179,7 +176,9 @@ class MarkdownText extends StatelessWidget {
           _ListItem(
             text: list.group(3)!.trim(),
             ordered: ordered,
-            index: ordered ? int.tryParse(marker.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0 : 0,
+            index: ordered
+                ? int.tryParse(marker.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0
+                : 0,
             depth: depth,
           ),
         );
@@ -209,9 +208,7 @@ class MarkdownText extends StatelessWidget {
     final spans = <InlineSpan>[];
     // `*italic*` is supported; `_italic_` is intentionally not — it
     // false-positives on snake_case identifiers common in code replies.
-    final pattern = RegExp(
-      r'(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)',
-    );
+    final pattern = RegExp(r'(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)');
     var last = 0;
     for (final m in pattern.allMatches(text)) {
       if (m.start > last) {
@@ -239,7 +236,10 @@ class MarkdownText extends StatelessWidget {
       } else {
         final inner = token.substring(1, token.length - 1);
         spans.add(
-          TextSpan(text: inner, style: base.copyWith(fontStyle: FontStyle.italic)),
+          TextSpan(
+            text: inner,
+            style: base.copyWith(fontStyle: FontStyle.italic),
+          ),
         );
       }
       last = m.end;

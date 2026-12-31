@@ -1,5 +1,7 @@
 import 'dart:io';
+
 import 'package:flutter/services.dart';
+
 import '../generated/device_operations_api.g.dart';
 
 /// Android device operations service for hardware controls, system metrics,
@@ -8,8 +10,9 @@ import '../generated/device_operations_api.g.dart';
 /// seamless backward compatibility for legacy `Map<String, dynamic>` tool consumers.
 class DeviceOperationsPigeonService {
   static DeviceOperationsPigeonService? _instance;
-  static const MethodChannel _channel =
-      MethodChannel('com.veldrine.zen_ai/bridge');
+  static const MethodChannel _channel = MethodChannel(
+    'com.veldrine.zen_ai/bridge',
+  );
 
   final DeviceOperationsHostApi _hostApi;
   final bool _isAndroid;
@@ -17,8 +20,8 @@ class DeviceOperationsPigeonService {
   DeviceOperationsPigeonService._({
     DeviceOperationsHostApi? hostApi,
     bool? isAndroid,
-  })  : _hostApi = hostApi ?? DeviceOperationsHostApi(),
-        _isAndroid = isAndroid ?? Platform.isAndroid;
+  }) : _hostApi = hostApi ?? DeviceOperationsHostApi(),
+       _isAndroid = isAndroid ?? Platform.isAndroid;
 
   static DeviceOperationsPigeonService get instance {
     _instance ??= DeviceOperationsPigeonService._();
@@ -54,8 +57,9 @@ class DeviceOperationsPigeonService {
       return await _hostApi.getBatteryStatus();
     } catch (e) {
       try {
-        final res = await _channel
-            .invokeMethod<Map<dynamic, dynamic>>('getBatteryStatus');
+        final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+          'getBatteryStatus',
+        );
         if (res != null) {
           return BatteryStatusDto(
             status: res['status'] as String? ?? 'error',
@@ -116,8 +120,9 @@ class DeviceOperationsPigeonService {
       return await _hostApi.getStorageInfo();
     } catch (e) {
       try {
-        final res = await _channel
-            .invokeMethod<Map<dynamic, dynamic>>('getStorageInfo');
+        final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+          'getStorageInfo',
+        );
         if (res != null) {
           return StorageMetricsDto(
             status: res['status'] as String? ?? 'error',
@@ -246,11 +251,7 @@ class DeviceOperationsPigeonService {
       try {
         final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
           'setVolume',
-          {
-            'stream': stream,
-            'level': ?level,
-            'action': ?action,
-          },
+          {'stream': stream, 'level': ?level, 'action': ?action},
         );
         if (res != null) {
           return VolumeStatusDto(
@@ -261,8 +262,8 @@ class DeviceOperationsPigeonService {
             rawVolume: (res['rawVolume'] as num?)?.toInt(),
             maxVolume: (res['maxVolume'] as num?)?.toInt(),
             ringerMode: res['ringerMode'] as String?,
-            previousLevelPercent:
-                (res['previousLevelPercent'] as num?)?.toInt(),
+            previousLevelPercent: (res['previousLevelPercent'] as num?)
+                ?.toInt(),
             action: res['action'] as String?,
             platform: 'android',
             error: res['error'] as String?,
@@ -286,8 +287,11 @@ class DeviceOperationsPigeonService {
     int? level,
     String? action,
   }) async {
-    final dto =
-        await setVolumeTyped(stream: stream, level: level, action: action);
+    final dto = await setVolumeTyped(
+      stream: stream,
+      level: level,
+      action: action,
+    );
     return {
       'status': dto.status,
       'stream': dto.stream,
@@ -435,10 +439,7 @@ class DeviceOperationsPigeonService {
       try {
         final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
           'setBrightness',
-          {
-            'level': ?level,
-            'auto': ?auto,
-          },
+          {'level': ?level, 'auto': ?auto},
         );
         if (res != null) {
           return BrightnessResultDto(
@@ -451,10 +452,7 @@ class DeviceOperationsPigeonService {
           );
         }
       } catch (_) {}
-      return BrightnessResultDto(
-        status: 'error',
-        error: e.toString(),
-      );
+      return BrightnessResultDto(status: 'error', error: e.toString());
     }
   }
 
@@ -509,9 +507,7 @@ class DeviceOperationsPigeonService {
   }
 
   /// Toggles flashlight (backward compatible Map format).
-  Future<Map<String, dynamic>> toggleFlashlight({
-    required bool enabled,
-  }) async {
+  Future<Map<String, dynamic>> toggleFlashlight({required bool enabled}) async {
     final dto = await toggleFlashlightTyped(enabled: enabled);
     return {
       'status': dto.status,
@@ -563,8 +559,9 @@ class DeviceOperationsPigeonService {
       return await _hostApi.getDeviceAdminStatus();
     } catch (e) {
       try {
-        final res = await _channel
-            .invokeMethod<Map<dynamic, dynamic>>('getDeviceAdminStatus');
+        final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+          'getDeviceAdminStatus',
+        );
         if (res != null) {
           return DeviceAdminStatusDto(
             status: res['status'] as String? ?? 'error',
@@ -575,11 +572,12 @@ class DeviceOperationsPigeonService {
             storageEncrypted: res['storageEncrypted'] as bool? ?? false,
             encryptionLabel: res['encryptionLabel'] as String?,
             assistantUnlockEnabled: res['assistantUnlockEnabled'] as bool?,
-            lockscreenToolPolicy: res['lockscreenToolPolicy'] as String? ??
+            lockscreenToolPolicy:
+                res['lockscreenToolPolicy'] as String? ??
                 'safe_hands_free_only',
             securityWarnings:
                 (res['securityWarnings'] as List<dynamic>?)?.cast<String?>() ??
-                    const [],
+                const [],
             error: res['error'] as String?,
           );
         }
@@ -646,10 +644,9 @@ class DeviceOperationsPigeonService {
       return await _hostApi.launchApp(packageName);
     } catch (_) {
       try {
-        final success = await _channel.invokeMethod<bool>(
-          'launchApp',
-          {'packageName': packageName},
-        );
+        final success = await _channel.invokeMethod<bool>('launchApp', {
+          'packageName': packageName,
+        });
         return success ?? false;
       } catch (_) {
         return false;

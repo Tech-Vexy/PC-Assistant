@@ -1,9 +1,11 @@
 // ignore_for_file: deprecated_member_use, deprecated_member_use_from_same_package
 import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:hotkey_manager/hotkey_manager.dart';
 import 'package:tray_manager/legacy.dart';
 import 'package:window_manager/window_manager.dart';
+
 import 'cua_driver_client.dart';
 import 'desktop_automation_service.dart';
 import 'desktop_shell_integration.dart';
@@ -40,7 +42,7 @@ class DesktopDriver with TrayListener, WindowListener {
     this.onMessage,
     DesktopShellIntegration? shellIntegration,
   }) : _shellIntegration = shellIntegration ?? DesktopShellIntegration(),
-        onToggleVoice = onToggleVoice ?? (() {});
+       onToggleVoice = onToggleVoice ?? (() {});
 
   /// Initializes system tray, hotkeys, window listeners, and CUA Driver sidecar.
   Future<void> initialize() async {
@@ -95,25 +97,17 @@ class DesktopDriver with TrayListener, WindowListener {
 
       final menu = Menu(
         items: [
-          MenuItem(
-            key: 'show_window',
-            label: 'Show Assistant',
-          ),
-          MenuItem(
-            key: 'toggle_voice',
-            label: 'Toggle Voice Assistant',
-          ),
+          MenuItem(key: 'show_window', label: 'Show Assistant'),
+          MenuItem(key: 'toggle_voice', label: 'Toggle Voice Assistant'),
           if (Platform.isWindows || Platform.isLinux)
             MenuItem(
               key: 'pin_to_taskbar',
-              label:
-                  Platform.isWindows ? 'Pin to taskbar' : 'Add to app launcher',
+              label: Platform.isWindows
+                  ? 'Pin to taskbar'
+                  : 'Add to app launcher',
             ),
           MenuItem.separator(),
-          MenuItem(
-            key: 'exit_app',
-            label: 'Exit',
-          ),
+          MenuItem(key: 'exit_app', label: 'Exit'),
         ],
       );
       await trayManager.setContextMenu(menu);
@@ -297,12 +291,7 @@ class DesktopDriver with TrayListener, WindowListener {
     if (_automationService == null) {
       return false;
     }
-    return _automationService!.moveMouse(
-      x,
-      y,
-      pid: pid,
-      windowId: windowId,
-    );
+    return _automationService!.moveMouse(x, y, pid: pid, windowId: windowId);
   }
 
   /// Get current synthetic cursor position.
@@ -458,19 +447,11 @@ class DesktopDriver with TrayListener, WindowListener {
   }
 
   /// Press key combination (e.g., "ctrl+c", "alt+tab").
-  Future<bool> hotkey(
-    String keys, {
-    int? pid,
-    dynamic windowId,
-  }) async {
+  Future<bool> hotkey(String keys, {int? pid, dynamic windowId}) async {
     if (_automationService == null) {
       return false;
     }
-    return _automationService!.hotkey(
-      keys,
-      pid: pid,
-      windowId: windowId,
-    );
+    return _automationService!.hotkey(keys, pid: pid, windowId: windowId);
   }
 
   /// Press and hold a key.

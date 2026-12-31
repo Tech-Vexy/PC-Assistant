@@ -127,17 +127,11 @@ class VoicePipeline {
       case SttEventKind.finalTranscript:
         final text = event.transcript.trim();
         if (text.isEmpty) return;
-        controller.transition(
-          VoiceSessionState.listening,
-          transcript: text,
-        );
+        controller.transition(VoiceSessionState.listening, transcript: text);
         if (!_utterances.isClosed) _utterances.add(text);
         return;
       case SttEventKind.error:
-        controller.transition(
-          controller.state,
-          error: event.transcript,
-        );
+        controller.transition(controller.state, error: event.transcript);
         return;
       case SttEventKind.speechStarted:
       case SttEventKind.utteranceEnd:

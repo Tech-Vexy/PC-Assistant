@@ -170,7 +170,10 @@ Verdict checkFreshnessAt(String ts, int now, [int skewMs = maxClockSkewMs]) {
 /// window. After the window the entry is forgotten. Capacity: expired
 /// entries are swept first, then the oldest goes.
 class ReplayCache {
-  ReplayCache([this.retentionMs = defaultRetentionMs, this.maxSize = defaultMaxSize]);
+  ReplayCache([
+    this.retentionMs = defaultRetentionMs,
+    this.maxSize = defaultMaxSize,
+  ]);
 
   final int retentionMs;
   final int maxSize;

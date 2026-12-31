@@ -114,8 +114,10 @@ class _MockDeviceOpsApi implements DeviceOperationsHostApi {
 
   @override
   Future<VolumeStatusDto> setVolume(
-          String stream, int? level, String? action) async =>
-      setVolumeResult;
+    String stream,
+    int? level,
+    String? action,
+  ) async => setVolumeResult;
 
   @override
   Future<VolumeStatusDto> setRingerMode(String mode) async => ringerResult;
@@ -159,10 +161,7 @@ void main() {
 
     setUp(() {
       mockApi = _MockDeviceOpsApi();
-      bridge = AndroidBridge(
-        isAndroid: true,
-        deviceOpsApi: mockApi,
-      );
+      bridge = AndroidBridge(isAndroid: true, deviceOpsApi: mockApi);
     });
 
     // -----------------------------------------------------------------------
@@ -366,8 +365,10 @@ void main() {
       expect(decoded.storageEncrypted, isTrue);
       expect(decoded.encryptionLabel, equals('active'));
       expect(decoded.securityWarnings.length, equals(1));
-      expect(decoded.securityWarnings[0],
-          equals('Zen Device Administrator elevation is not active.'));
+      expect(
+        decoded.securityWarnings[0],
+        equals('Zen Device Administrator elevation is not active.'),
+      );
     });
 
     test('MediaControlResultDto round-trip', () {
@@ -396,10 +397,7 @@ void main() {
     });
 
     test('FlashlightResultDto round-trip', () {
-      final dto = FlashlightResultDto(
-        status: 'done',
-        flashlightEnabled: false,
-      );
+      final dto = FlashlightResultDto(status: 'done', flashlightEnabled: false);
       final decoded = FlashlightResultDto.decode(dto.encode());
       expect(decoded.status, equals('done'));
       expect(decoded.flashlightEnabled, isFalse);

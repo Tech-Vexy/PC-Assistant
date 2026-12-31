@@ -24,8 +24,7 @@ class VoiceScreen extends StatelessWidget {
   String _statusText(VoiceSessionManager v) {
     if (v.toggling) return 'Connecting…';
     if (v.isThinking) return 'Thinking…';
-    if (v.sessionState == VoiceSessionState.speaking ||
-        v.isAssistantSpeaking) {
+    if (v.sessionState == VoiceSessionState.speaking || v.isAssistantSpeaking) {
       return 'Speaking… tap to interrupt';
     }
     if (v.userSpeaking) return 'Listening to you…';
@@ -59,8 +58,7 @@ class VoiceScreen extends StatelessWidget {
             listenable: voice,
             builder: (context, _) {
               final v = voice;
-              final levelActive =
-                  v.userSpeaking || v.micLevel > 0.03;
+              final levelActive = v.userSpeaking || v.micLevel > 0.03;
               return Column(
                 children: [
                   // Top bar
@@ -99,8 +97,7 @@ class VoiceScreen extends StatelessWidget {
                               color: scheme.primary.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
-                                color:
-                                    scheme.primary.withValues(alpha: 0.35),
+                                color: scheme.primary.withValues(alpha: 0.35),
                               ),
                             ),
                             child: Text(
@@ -127,7 +124,8 @@ class VoiceScreen extends StatelessWidget {
                             AnimatedGlassOrb(
                               size: 210,
                               isConnected: v.isActive,
-                              isListening: v.isActive &&
+                              isListening:
+                                  v.isActive &&
                                   (v.userSpeaking ||
                                       v.sessionState ==
                                           VoiceSessionState.listening),
@@ -211,8 +209,9 @@ class VoiceScreen extends StatelessWidget {
           constraints: const BoxConstraints(maxHeight: 180),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
           decoration: BoxDecoration(
-            color: (isDark ? Colors.black : Colors.white)
-                .withValues(alpha: 0.55),
+            color: (isDark ? Colors.black : Colors.white).withValues(
+              alpha: 0.55,
+            ),
             borderRadius: BorderRadius.circular(22),
             border: Border.all(
               color: scheme.outlineVariant.withValues(alpha: 0.5),
@@ -278,10 +277,7 @@ class VoiceScreen extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: Text(
-            text,
-            style: const TextStyle(fontSize: 13, height: 1.35),
-          ),
+          child: Text(text, style: const TextStyle(fontSize: 13, height: 1.35)),
         ),
       ],
     );

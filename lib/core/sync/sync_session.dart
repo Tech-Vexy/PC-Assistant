@@ -78,8 +78,8 @@ class SyncSession {
     required PcRemoteSession session,
     required this._layers,
     required this.clientName,
-  })  : _session = session,
-        _channel = ClientSyncChannel(session) {
+  }) : _session = session,
+       _channel = ClientSyncChannel(session) {
     for (final layer in _layers) {
       _byId[layer.id] = layer;
     }
@@ -186,8 +186,7 @@ class SyncSession {
     String op, [
     Map<String, dynamic> data = const {},
     Duration? timeout,
-  ]) =>
-      _channel.request(layer, op, data, timeout);
+  ]) => _channel.request(layer, op, data, timeout);
 
   void _onMessage(Map<String, dynamic> msg) {
     final type = msg['type']?.toString() ?? '';

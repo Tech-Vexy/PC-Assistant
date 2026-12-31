@@ -25,17 +25,17 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('com.llfbandit.record/messages'),
-      (MethodCall methodCall) async => null,
-    );
+          const MethodChannel('com.llfbandit.record/messages'),
+          (MethodCall methodCall) async => null,
+        );
   });
 
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('com.llfbandit.record/messages'),
-      null,
-    );
+          const MethodChannel('com.llfbandit.record/messages'),
+          null,
+        );
   });
 
   group('VoiceSessionManager', () {

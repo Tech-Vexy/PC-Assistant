@@ -42,7 +42,8 @@ class SomMark {
     final cy = (map['y'] as num?)?.toDouble() ?? ((top + bottom) / 2.0);
 
     return SomMark(
-      markId: (map['mark_id'] as num?)?.toInt() ??
+      markId:
+          (map['mark_id'] as num?)?.toInt() ??
           (map['markId'] as num?)?.toInt() ??
           0,
       centerX: cx,
@@ -60,22 +61,17 @@ class SomMark {
   }
 
   Map<String, dynamic> toJson() => {
-        'mark_id': markId,
-        'x': centerX.round(),
-        'y': centerY.round(),
-        'unlabeled': unlabeled,
-        'className': className,
-        'bounds': {
-          'left': left,
-          'top': top,
-          'right': right,
-          'bottom': bottom,
-        },
-        if (text != null && text!.isNotEmpty) 'text': text,
-        if (contentDescription != null && contentDescription!.isNotEmpty)
-          'contentDescription': contentDescription,
-        if (viewId != null && viewId!.isNotEmpty) 'id': viewId,
-      };
+    'mark_id': markId,
+    'x': centerX.round(),
+    'y': centerY.round(),
+    'unlabeled': unlabeled,
+    'className': className,
+    'bounds': {'left': left, 'top': top, 'right': right, 'bottom': bottom},
+    if (text != null && text!.isNotEmpty) 'text': text,
+    if (contentDescription != null && contentDescription!.isNotEmpty)
+      'contentDescription': contentDescription,
+    if (viewId != null && viewId!.isNotEmpty) 'id': viewId,
+  };
 }
 
 /// Annotates interactive window nodes with numbered Set-of-Mark (`#1..#N`)
@@ -99,7 +95,8 @@ class SetOfMarkAnnotator {
       if (nextId > maxMarks) break;
       if (node['isPassword'] == true) continue;
 
-      final clickable = node['clickable'] == true ||
+      final clickable =
+          node['clickable'] == true ||
           node['editable'] == true ||
           node['checkable'] == true;
       if (!clickable) continue;
@@ -168,7 +165,8 @@ class SetOfMarkAnnotator {
       hash =
           (31 * hash + (n['className']?.toString().hashCode ?? 0)) & 0x7fffffff;
       hash = (31 * hash + (n['text']?.toString().hashCode ?? 0)) & 0x7fffffff;
-      hash = (31 * hash + (n['contentDescription']?.toString().hashCode ?? 0)) &
+      hash =
+          (31 * hash + (n['contentDescription']?.toString().hashCode ?? 0)) &
           0x7fffffff;
       final b = n['bounds'];
       if (b is Map) {

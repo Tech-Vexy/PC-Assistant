@@ -15,20 +15,25 @@ import 'package:flutter_test/flutter_test.dart';
 // emits a single text response (or a tool call when instructed via trigger).
 // ---------------------------------------------------------------------------
 
-class _RecordingProvider extends Provider<OpenAIChatOptions,
-    EmbeddingsModelOptions, MediaGenerationModelOptions> {
+class _RecordingProvider
+    extends
+        Provider<
+          OpenAIChatOptions,
+          EmbeddingsModelOptions,
+          MediaGenerationModelOptions
+        > {
   final List<String> registeredToolNames = [];
   String? lastModelRequested;
   String responseText;
 
   _RecordingProvider({this.responseText = 'Task completed.'})
-      : super(
-          name: 'mock_cloud_provider',
-          displayName: 'Mock Cloud Provider',
-          defaultModelNames: const {
-            ModelKind.chat: CloudInferenceAgent.defaultPrimaryModel,
-          },
-        );
+    : super(
+        name: 'mock_cloud_provider',
+        displayName: 'Mock Cloud Provider',
+        defaultModelNames: const {
+          ModelKind.chat: CloudInferenceAgent.defaultPrimaryModel,
+        },
+      );
 
   @override
   Stream<ModelInfo> listModels() => const Stream.empty();
@@ -56,16 +61,14 @@ class _RecordingProvider extends Provider<OpenAIChatOptions,
   EmbeddingsModel<EmbeddingsModelOptions> createEmbeddingsModel({
     String? name,
     EmbeddingsModelOptions? options,
-  }) =>
-      throw UnimplementedError();
+  }) => throw UnimplementedError();
 
   @override
   MediaGenerationModel<MediaGenerationModelOptions> createMediaModel({
     String? name,
     List<Tool>? tools,
     MediaGenerationModelOptions? options,
-  }) =>
-      throw UnimplementedError();
+  }) => throw UnimplementedError();
 }
 
 /// A chat model that calls `remember` once when the prompt mentions "remember",
@@ -73,11 +76,8 @@ class _RecordingProvider extends Provider<OpenAIChatOptions,
 class _EchoModel extends ChatModel<OpenAIChatOptions> {
   final String responseText;
 
-  _EchoModel({
-    required super.name,
-    super.tools,
-    required this.responseText,
-  }) : super(defaultOptions: const OpenAIChatOptions());
+  _EchoModel({required super.name, super.tools, required this.responseText})
+    : super(defaultOptions: const OpenAIChatOptions());
 
   @override
   Stream<ChatResult<ChatMessage>> sendStream(
@@ -87,8 +87,8 @@ class _EchoModel extends ChatModel<OpenAIChatOptions> {
   }) async* {
     final hasToolResult = messages.any(
       (m) => m.parts.whereType<ToolPart>().any(
-            (p) => p.kind == ToolPartKind.result,
-          ),
+        (p) => p.kind == ToolPartKind.result,
+      ),
     );
 
     // On first turn, trigger `remember` if the prompt asks for it and the
@@ -183,31 +183,33 @@ void main() {
 
     // ── Core spawn/status/lifecycle tests (preserved from before) ──────────
 
-    test('Spawning sub-agent saves record and runs within constraints',
-        () async {
-      final res = await dispatcher.dispatch(
-        toolName: 'spawn_agent',
-        args: {
-          'role': 'Health Inspector',
-          'instructions': 'Check operating system health',
-          'allowed_tools': ['system_status', 'remember', 'recall'],
-          'max_steps': 5,
-        },
-      );
+    test(
+      'Spawning sub-agent saves record and runs within constraints',
+      () async {
+        final res = await dispatcher.dispatch(
+          toolName: 'spawn_agent',
+          args: {
+            'role': 'Health Inspector',
+            'instructions': 'Check operating system health',
+            'allowed_tools': ['system_status', 'remember', 'recall'],
+            'max_steps': 5,
+          },
+        );
 
-      expect(res['status'], equals('spawned'));
-      expect(res.containsKey('agent_id'), isTrue);
-      final agentId = res['agent_id'] as String;
+        expect(res['status'], equals('spawned'));
+        expect(res.containsKey('agent_id'), isTrue);
+        final agentId = res['agent_id'] as String;
 
-      final statusRes = await dispatcher.dispatch(
-        toolName: 'agent_status',
-        args: {'agent_id': agentId},
-      );
-      expect(statusRes['status'], equals('found'));
-      final agentData = statusRes['agent'] as Map<String, dynamic>;
-      expect(agentData['role'], equals('Health Inspector'));
-      expect(agentData['depth'], equals(1));
-    });
+        final statusRes = await dispatcher.dispatch(
+          toolName: 'agent_status',
+          args: {'agent_id': agentId},
+        );
+        expect(statusRes['status'], equals('found'));
+        final agentData = statusRes['agent'] as Map<String, dynamic>;
+        expect(agentData['role'], equals('Health Inspector'));
+        expect(agentData['depth'], equals(1));
+      },
+    );
 
     test('Rejects unrecognized tool names (deny-by-default)', () async {
       final res = await dispatcher.dispatch(
@@ -238,312 +240,292 @@ void main() {
       expect(res['error'], contains('depth limit exceeded'));
     });
 
-    test('Listing, messaging, and cancelling sub-agents works as expected',
-        () async {
-      final spawnRes = await dispatcher.dispatch(
-        toolName: 'spawn_agent',
-        args: {
-          'role': 'Data Analyzer',
-          'instructions': 'Analyze state',
-          'allowed_tools': ['system_status'],
-        },
-      );
-      final agentId = spawnRes['agent_id'] as String;
-
-      // List agents
-      final listRes = await dispatcher.dispatch(
-        toolName: 'list_agents',
-        args: {},
-      );
-      expect(listRes['count'], greaterThanOrEqualTo(1));
-
-      // Send message to agent
-      final sendRes = await dispatcher.dispatch(
-        toolName: 'send_to_agent',
-        args: {'agent_id': agentId, 'message': 'Proceed with step 2'},
-      );
-      expect(sendRes['status'], equals('sent'));
-
-      // Verify message in agent status
-      final statusRes = await dispatcher.dispatch(
-        toolName: 'agent_status',
-        args: {'agent_id': agentId},
-      );
-      final messages = (statusRes['agent']['messages'] as List);
-      expect(messages.length, equals(1));
-      expect(messages.first['content'], equals('Proceed with step 2'));
-
-      // Cancel agent
-      final cancelRes = await dispatcher.dispatch(
-        toolName: 'cancel_agent',
-        args: {'agent_id': agentId},
-      );
-      expect(cancelRes['cancelled'], isTrue);
-
-      final postCancel = db.getAgent(agentId);
-      expect(postCancel!['status'], equals('cancelled'));
-    });
-
-    // ── Role-scoped cloud agent isolation tests ────────────────────────────
-
     test(
-      'Calendar sub-agent gets its own cloud agent '
-      'with ONLY calendar/alarm tools registered',
+      'Listing, messaging, and cancelling sub-agents works as expected',
       () async {
-        final calendarTools = ['set_alarm', 'set_timer', 'remember'];
-
-        final agent = await agentEngine.buildScopedAgent(
-          role: 'Calendar Assistant',
-          allowedToolNames: calendarTools,
-          targetModel: CloudInferenceAgent.defaultPrimaryModel,
-          onBuildToolLog: () => [],
-        );
-
-        // Agent.forProvider creates the chat model lazily on first send —
-        // run one turn so the mock provider records tools + model.
-        await agent.send('ping');
-
-        // Verify: mock provider recorded only the allowed tool subset
-        expect(
-          mockProvider.registeredToolNames,
-          unorderedEquals(calendarTools),
-          reason: 'Calendar Agent must only see calendar-scoped tools',
-        );
-
-        // Verify: no mail/messaging tools leaked in
-        expect(mockProvider.registeredToolNames, isNot(contains('send_sms')));
-        expect(
-          mockProvider.registeredToolNames,
-          isNot(contains('reply_to_notification')),
-        );
-        expect(
-          mockProvider.registeredToolNames,
-          isNot(contains('get_sms_messages')),
-        );
-
-        // Verify: model is the primary cloud model
-        expect(
-          mockProvider.lastModelRequested,
-          equals(CloudInferenceAgent.defaultPrimaryModel),
-        );
-
-        // Keep the agent reference alive so the test doesn't warn on unused var
-        expect(agent, isNotNull);
-      },
-    );
-
-    test(
-      'Mail sub-agent gets its own cloud agent '
-      'with ONLY messaging tools registered',
-      () async {
-        final mailTools = [
-          'send_sms',
-          'get_sms_messages',
-          'list_notifications',
-          'reply_to_notification',
-          'read_notifications_summary',
-        ];
-
-        final agent = await agentEngine.buildScopedAgent(
-          role: 'Mail Assistant',
-          allowedToolNames: mailTools,
-          targetModel: CloudInferenceAgent.defaultPrimaryModel,
-          onBuildToolLog: () => [],
-        );
-
-        await agent.send('ping');
-
-        expect(
-          mockProvider.registeredToolNames,
-          unorderedEquals(mailTools),
-          reason: 'Mail Agent must only see mail-scoped tools',
-        );
-
-        // Verify: no calendar tools leaked in
-        expect(mockProvider.registeredToolNames, isNot(contains('set_alarm')));
-        expect(mockProvider.registeredToolNames, isNot(contains('set_timer')));
-
-        expect(agent, isNotNull);
-      },
-    );
-
-    test(
-      'Two role-scoped agents (calendar + mail) are fully isolated '
-      '— each sees only its own tools',
-      () async {
-        final calendarTools = ['set_alarm', 'remember'];
-        final mailTools = ['send_sms', 'get_sms_messages'];
-
-        final calAgent = await agentEngine.buildScopedAgent(
-          role: 'Calendar Assistant',
-          allowedToolNames: calendarTools,
-          targetModel: CloudInferenceAgent.defaultFastModel,
-          onBuildToolLog: () => [],
-        );
-        await calAgent.send('ping');
-        final calendarToolsSeenByProvider =
-            List<String>.from(mockProvider.registeredToolNames);
-        final calendarModelUsed = mockProvider.lastModelRequested;
-
-        final mailAgent = await agentEngine.buildScopedAgent(
-          role: 'Mail Assistant',
-          allowedToolNames: mailTools,
-          targetModel: CloudInferenceAgent.defaultPrimaryModel,
-          onBuildToolLog: () => [],
-        );
-        await mailAgent.send('ping');
-        final mailToolsSeenByProvider =
-            List<String>.from(mockProvider.registeredToolNames);
-        final mailModelUsed = mockProvider.lastModelRequested;
-
-        // Fully isolated — no overlap
-        expect(
-          calendarToolsSeenByProvider.toSet().intersection(
-                mailToolsSeenByProvider.toSet(),
-              ),
-          isEmpty,
-          reason: 'Calendar and mail tool scopes must not overlap',
-        );
-
-        // Model routing: calendar used Flash (max_steps ≤ 2 triggers flash),
-        // mail used Hydrogen
-        expect(calendarModelUsed, equals(CloudInferenceAgent.defaultFastModel));
-        expect(mailModelUsed, equals(CloudInferenceAgent.defaultPrimaryModel));
-      },
-    );
-
-    test(
-      'Calendar agent runs full agentic loop via the cloud provider — '
-      'executes remember tool and writes to DB',
-      () async {
-        // Instruct mock to call 'remember' when triggered
-        mockProvider.responseText = 'Calendar task done.';
-
         final spawnRes = await dispatcher.dispatch(
           toolName: 'spawn_agent',
           args: {
-            'role': 'Calendar Assistant',
-            'instructions':
-                'remember that the next meeting is at 10am tomorrow',
-            'allowed_tools': ['remember', 'recall', 'set_alarm'],
-            'max_steps': 5,
+            'role': 'Data Analyzer',
+            'instructions': 'Analyze state',
+            'allowed_tools': ['system_status'],
           },
         );
-
-        expect(spawnRes['status'], equals('spawned'));
         final agentId = spawnRes['agent_id'] as String;
 
-        // Let the background agentic loop complete
-        await Future.delayed(const Duration(milliseconds: 400));
-
-        // The agent should have called 'remember' and stored a value
-        final storedValue = db.recall('agent_test_key');
-        expect(
-          storedValue,
-          equals('agent_test_value'),
-          reason: 'Calendar agent loop must have executed the remember tool '
-              'via its own cloud agent instance',
-        );
-
-        // DB record should reflect completed or running state
-        final agentRecord = db.getAgent(agentId);
-        expect(agentRecord, isNotNull);
-        expect(agentRecord!['role'], equals('Calendar Assistant'));
-      },
-    );
-
-    test(
-      'Short sub-agent (max_steps ≤ 2) auto-routes to the fast model',
-      () async {
-        final res = await dispatcher.dispatch(
-          toolName: 'spawn_agent',
-          args: {
-            'role': 'Quick Status',
-            'instructions': 'Check system status',
-            'allowed_tools': ['system_status'],
-            'max_steps': 2,
-          },
-        );
-
-        expect(res['status'], equals('spawned'));
-
-        // Give the loop time to call buildScopedAgent
-        await Future.delayed(const Duration(milliseconds: 200));
-
-        // Mock provider records the last model used by any buildScopedAgent call
-        expect(
-          mockProvider.lastModelRequested,
-          equals(CloudInferenceAgent.defaultFastModel),
-          reason:
-              'max_steps ≤ 2 must route to the fast model (cost optimization)',
-        );
-      },
-    );
-
-    test(
-      'Deep sub-agent (max_steps > 2) uses the primary model',
-      () async {
-        final res = await dispatcher.dispatch(
-          toolName: 'spawn_agent',
-          args: {
-            'role': 'Deep Reasoner',
-            'instructions': 'Analyze system health in depth',
-            'allowed_tools': ['system_status', 'remember'],
-            'max_steps': 8,
-          },
-        );
-
-        expect(res['status'], equals('spawned'));
-
-        await Future.delayed(const Duration(milliseconds: 200));
-
-        expect(
-          mockProvider.lastModelRequested,
-          equals(CloudInferenceAgent.defaultPrimaryModel),
-        );
-      },
-    );
-
-    test(
-      'Two parallel sub-agents (calendar + mail) both spawn within concurrency limits',
-      () async {
-        final calFuture = dispatcher.dispatch(
-          toolName: 'spawn_agent',
-          args: {
-            'role': 'Calendar Assistant',
-            'instructions': 'Check tomorrow meetings',
-            'allowed_tools': ['set_alarm', 'remember'],
-            'max_steps': 3,
-          },
-        );
-        final mailFuture = dispatcher.dispatch(
-          toolName: 'spawn_agent',
-          args: {
-            'role': 'Mail Assistant',
-            'instructions': 'Summarize unread messages',
-            'allowed_tools': ['get_sms_messages', 'list_notifications'],
-            'max_steps': 3,
-          },
-        );
-
-        final results = await Future.wait([calFuture, mailFuture]);
-        expect(results[0]['status'], equals('spawned'));
-        expect(results[1]['status'], equals('spawned'));
-
-        // Both have distinct IDs
-        expect(
-          results[0]['agent_id'],
-          isNot(equals(results[1]['agent_id'])),
-        );
-
-        // Both are in the DB
+        // List agents
         final listRes = await dispatcher.dispatch(
           toolName: 'list_agents',
           args: {},
         );
-        expect(listRes['count'], greaterThanOrEqualTo(2));
+        expect(listRes['count'], greaterThanOrEqualTo(1));
+
+        // Send message to agent
+        final sendRes = await dispatcher.dispatch(
+          toolName: 'send_to_agent',
+          args: {'agent_id': agentId, 'message': 'Proceed with step 2'},
+        );
+        expect(sendRes['status'], equals('sent'));
+
+        // Verify message in agent status
+        final statusRes = await dispatcher.dispatch(
+          toolName: 'agent_status',
+          args: {'agent_id': agentId},
+        );
+        final messages = (statusRes['agent']['messages'] as List);
+        expect(messages.length, equals(1));
+        expect(messages.first['content'], equals('Proceed with step 2'));
+
+        // Cancel agent
+        final cancelRes = await dispatcher.dispatch(
+          toolName: 'cancel_agent',
+          args: {'agent_id': agentId},
+        );
+        expect(cancelRes['cancelled'], isTrue);
+
+        final postCancel = db.getAgent(agentId);
+        expect(postCancel!['status'], equals('cancelled'));
       },
     );
+
+    // ── Role-scoped cloud agent isolation tests ────────────────────────────
+
+    test('Calendar sub-agent gets its own cloud agent '
+        'with ONLY calendar/alarm tools registered', () async {
+      final calendarTools = ['set_alarm', 'set_timer', 'remember'];
+
+      final agent = await agentEngine.buildScopedAgent(
+        role: 'Calendar Assistant',
+        allowedToolNames: calendarTools,
+        targetModel: CloudInferenceAgent.defaultPrimaryModel,
+        onBuildToolLog: () => [],
+      );
+
+      // Agent.forProvider creates the chat model lazily on first send —
+      // run one turn so the mock provider records tools + model.
+      await agent.send('ping');
+
+      // Verify: mock provider recorded only the allowed tool subset
+      expect(
+        mockProvider.registeredToolNames,
+        unorderedEquals(calendarTools),
+        reason: 'Calendar Agent must only see calendar-scoped tools',
+      );
+
+      // Verify: no mail/messaging tools leaked in
+      expect(mockProvider.registeredToolNames, isNot(contains('send_sms')));
+      expect(
+        mockProvider.registeredToolNames,
+        isNot(contains('reply_to_notification')),
+      );
+      expect(
+        mockProvider.registeredToolNames,
+        isNot(contains('get_sms_messages')),
+      );
+
+      // Verify: model is the primary cloud model
+      expect(
+        mockProvider.lastModelRequested,
+        equals(CloudInferenceAgent.defaultPrimaryModel),
+      );
+
+      // Keep the agent reference alive so the test doesn't warn on unused var
+      expect(agent, isNotNull);
+    });
+
+    test('Mail sub-agent gets its own cloud agent '
+        'with ONLY messaging tools registered', () async {
+      final mailTools = [
+        'send_sms',
+        'get_sms_messages',
+        'list_notifications',
+        'reply_to_notification',
+        'read_notifications_summary',
+      ];
+
+      final agent = await agentEngine.buildScopedAgent(
+        role: 'Mail Assistant',
+        allowedToolNames: mailTools,
+        targetModel: CloudInferenceAgent.defaultPrimaryModel,
+        onBuildToolLog: () => [],
+      );
+
+      await agent.send('ping');
+
+      expect(
+        mockProvider.registeredToolNames,
+        unorderedEquals(mailTools),
+        reason: 'Mail Agent must only see mail-scoped tools',
+      );
+
+      // Verify: no calendar tools leaked in
+      expect(mockProvider.registeredToolNames, isNot(contains('set_alarm')));
+      expect(mockProvider.registeredToolNames, isNot(contains('set_timer')));
+
+      expect(agent, isNotNull);
+    });
+
+    test('Two role-scoped agents (calendar + mail) are fully isolated '
+        '— each sees only its own tools', () async {
+      final calendarTools = ['set_alarm', 'remember'];
+      final mailTools = ['send_sms', 'get_sms_messages'];
+
+      final calAgent = await agentEngine.buildScopedAgent(
+        role: 'Calendar Assistant',
+        allowedToolNames: calendarTools,
+        targetModel: CloudInferenceAgent.defaultFastModel,
+        onBuildToolLog: () => [],
+      );
+      await calAgent.send('ping');
+      final calendarToolsSeenByProvider = List<String>.from(
+        mockProvider.registeredToolNames,
+      );
+      final calendarModelUsed = mockProvider.lastModelRequested;
+
+      final mailAgent = await agentEngine.buildScopedAgent(
+        role: 'Mail Assistant',
+        allowedToolNames: mailTools,
+        targetModel: CloudInferenceAgent.defaultPrimaryModel,
+        onBuildToolLog: () => [],
+      );
+      await mailAgent.send('ping');
+      final mailToolsSeenByProvider = List<String>.from(
+        mockProvider.registeredToolNames,
+      );
+      final mailModelUsed = mockProvider.lastModelRequested;
+
+      // Fully isolated — no overlap
+      expect(
+        calendarToolsSeenByProvider.toSet().intersection(
+          mailToolsSeenByProvider.toSet(),
+        ),
+        isEmpty,
+        reason: 'Calendar and mail tool scopes must not overlap',
+      );
+
+      // Model routing: calendar used Flash (max_steps ≤ 2 triggers flash),
+      // mail used Hydrogen
+      expect(calendarModelUsed, equals(CloudInferenceAgent.defaultFastModel));
+      expect(mailModelUsed, equals(CloudInferenceAgent.defaultPrimaryModel));
+    });
+
+    test('Calendar agent runs full agentic loop via the cloud provider — '
+        'executes remember tool and writes to DB', () async {
+      // Instruct mock to call 'remember' when triggered
+      mockProvider.responseText = 'Calendar task done.';
+
+      final spawnRes = await dispatcher.dispatch(
+        toolName: 'spawn_agent',
+        args: {
+          'role': 'Calendar Assistant',
+          'instructions': 'remember that the next meeting is at 10am tomorrow',
+          'allowed_tools': ['remember', 'recall', 'set_alarm'],
+          'max_steps': 5,
+        },
+      );
+
+      expect(spawnRes['status'], equals('spawned'));
+      final agentId = spawnRes['agent_id'] as String;
+
+      // Let the background agentic loop complete
+      await Future.delayed(const Duration(milliseconds: 400));
+
+      // The agent should have called 'remember' and stored a value
+      final storedValue = db.recall('agent_test_key');
+      expect(
+        storedValue,
+        equals('agent_test_value'),
+        reason:
+            'Calendar agent loop must have executed the remember tool '
+            'via its own cloud agent instance',
+      );
+
+      // DB record should reflect completed or running state
+      final agentRecord = db.getAgent(agentId);
+      expect(agentRecord, isNotNull);
+      expect(agentRecord!['role'], equals('Calendar Assistant'));
+    });
+
+    test('Short sub-agent (max_steps ≤ 2) auto-routes to the fast model', () async {
+      final res = await dispatcher.dispatch(
+        toolName: 'spawn_agent',
+        args: {
+          'role': 'Quick Status',
+          'instructions': 'Check system status',
+          'allowed_tools': ['system_status'],
+          'max_steps': 2,
+        },
+      );
+
+      expect(res['status'], equals('spawned'));
+
+      // Give the loop time to call buildScopedAgent
+      await Future.delayed(const Duration(milliseconds: 200));
+
+      // Mock provider records the last model used by any buildScopedAgent call
+      expect(
+        mockProvider.lastModelRequested,
+        equals(CloudInferenceAgent.defaultFastModel),
+        reason:
+            'max_steps ≤ 2 must route to the fast model (cost optimization)',
+      );
+    });
+
+    test('Deep sub-agent (max_steps > 2) uses the primary model', () async {
+      final res = await dispatcher.dispatch(
+        toolName: 'spawn_agent',
+        args: {
+          'role': 'Deep Reasoner',
+          'instructions': 'Analyze system health in depth',
+          'allowed_tools': ['system_status', 'remember'],
+          'max_steps': 8,
+        },
+      );
+
+      expect(res['status'], equals('spawned'));
+
+      await Future.delayed(const Duration(milliseconds: 200));
+
+      expect(
+        mockProvider.lastModelRequested,
+        equals(CloudInferenceAgent.defaultPrimaryModel),
+      );
+    });
+
+    test('Two parallel sub-agents (calendar + mail) both spawn within concurrency limits', () async {
+      final calFuture = dispatcher.dispatch(
+        toolName: 'spawn_agent',
+        args: {
+          'role': 'Calendar Assistant',
+          'instructions': 'Check tomorrow meetings',
+          'allowed_tools': ['set_alarm', 'remember'],
+          'max_steps': 3,
+        },
+      );
+      final mailFuture = dispatcher.dispatch(
+        toolName: 'spawn_agent',
+        args: {
+          'role': 'Mail Assistant',
+          'instructions': 'Summarize unread messages',
+          'allowed_tools': ['get_sms_messages', 'list_notifications'],
+          'max_steps': 3,
+        },
+      );
+
+      final results = await Future.wait([calFuture, mailFuture]);
+      expect(results[0]['status'], equals('spawned'));
+      expect(results[1]['status'], equals('spawned'));
+
+      // Both have distinct IDs
+      expect(results[0]['agent_id'], isNot(equals(results[1]['agent_id'])));
+
+      // Both are in the DB
+      final listRes = await dispatcher.dispatch(
+        toolName: 'list_agents',
+        args: {},
+      );
+      expect(listRes['count'], greaterThanOrEqualTo(2));
+    });
 
     test(
       'spawn_agent includes mcp_servers in response when provided',
@@ -575,8 +557,10 @@ void main() {
       // Register a remote server
       agentEngine.registerMcpServer(
         'calendar_mcp',
-        McpClient.remote('calendar_mcp',
-            url: Uri.parse('http://localhost:3100/sse')),
+        McpClient.remote(
+          'calendar_mcp',
+          url: Uri.parse('http://localhost:3100/sse'),
+        ),
       );
       expect(agentEngine.registeredMcpServers, contains('calendar_mcp'));
       expect(agentEngine.registeredMcpServers.length, equals(1));
@@ -584,20 +568,29 @@ void main() {
       // Register a second server
       agentEngine.registerMcpServer(
         'mail_mcp',
-        McpClient.remote('mail_mcp',
-            url: Uri.parse('http://localhost:3101/sse')),
+        McpClient.remote(
+          'mail_mcp',
+          url: Uri.parse('http://localhost:3101/sse'),
+        ),
       );
-      expect(agentEngine.registeredMcpServers,
-          containsAll(['calendar_mcp', 'mail_mcp']));
+      expect(
+        agentEngine.registeredMcpServers,
+        containsAll(['calendar_mcp', 'mail_mcp']),
+      );
 
       // Replace first server (re-register same name)
       agentEngine.registerMcpServer(
         'calendar_mcp',
-        McpClient.remote('calendar_mcp',
-            url: Uri.parse('http://localhost:3200/sse')),
+        McpClient.remote(
+          'calendar_mcp',
+          url: Uri.parse('http://localhost:3200/sse'),
+        ),
       );
-      expect(agentEngine.registeredMcpServers.length, equals(2),
-          reason: 'Re-registering same name should replace, not add');
+      expect(
+        agentEngine.registeredMcpServers.length,
+        equals(2),
+        reason: 'Re-registering same name should replace, not add',
+      );
 
       // Unregister
       final removed = agentEngine.unregisterMcpServer('calendar_mcp');
@@ -615,10 +608,7 @@ void main() {
       () async {
         final res = await dispatcher.dispatch(
           toolName: 'register_mcp_server',
-          args: {
-            'name': 'test_remote_mcp',
-            'url': 'http://localhost:9999/sse',
-          },
+          args: {'name': 'test_remote_mcp', 'url': 'http://localhost:9999/sse'},
         );
 
         expect(res['status'], equals('registered'));
@@ -646,26 +636,27 @@ void main() {
       },
     );
 
-    test(
-      'unregister_mcp_server tool removes a registered server',
-      () async {
-        agentEngine.registerMcpServer(
+    test('unregister_mcp_server tool removes a registered server', () async {
+      agentEngine.registerMcpServer(
+        'ephemeral_mcp',
+        McpClient.remote(
           'ephemeral_mcp',
-          McpClient.remote('ephemeral_mcp',
-              url: Uri.parse('http://localhost:7777/sse')),
-        );
-        expect(agentEngine.registeredMcpServers, contains('ephemeral_mcp'));
+          url: Uri.parse('http://localhost:7777/sse'),
+        ),
+      );
+      expect(agentEngine.registeredMcpServers, contains('ephemeral_mcp'));
 
-        final res = await dispatcher.dispatch(
-          toolName: 'unregister_mcp_server',
-          args: {'name': 'ephemeral_mcp'},
-        );
+      final res = await dispatcher.dispatch(
+        toolName: 'unregister_mcp_server',
+        args: {'name': 'ephemeral_mcp'},
+      );
 
-        expect(res['status'], equals('removed'));
-        expect(
-            agentEngine.registeredMcpServers, isNot(contains('ephemeral_mcp')));
-      },
-    );
+      expect(res['status'], equals('removed'));
+      expect(
+        agentEngine.registeredMcpServers,
+        isNot(contains('ephemeral_mcp')),
+      );
+    });
 
     test('list_mcp_servers tool returns all registered servers', () async {
       agentEngine.registerMcpServer(
@@ -686,17 +677,14 @@ void main() {
       expect((res['servers'] as List), containsAll(['srv_a', 'srv_b']));
     });
 
-    test(
-      'register_mcp_server requires either url or command',
-      () async {
-        final res = await dispatcher.dispatch(
-          toolName: 'register_mcp_server',
-          args: {'name': 'bad_server'},
-        );
-        expect(res.containsKey('error'), isTrue);
-        expect(res['error'], contains('url'));
-      },
-    );
+    test('register_mcp_server requires either url or command', () async {
+      final res = await dispatcher.dispatch(
+        toolName: 'register_mcp_server',
+        args: {'name': 'bad_server'},
+      );
+      expect(res.containsKey('error'), isTrue);
+      expect(res['error'], contains('url'));
+    });
 
     test(
       'buildScopedAgent skips unregistered MCP servers gracefully',
@@ -745,29 +733,30 @@ void main() {
         expect(agent, isNotNull);
         await agent.send('ping');
         // Dispatcher tools still registered
-        expect(mockProvider.registeredToolNames,
-            containsAll(['remember', 'set_alarm']));
+        expect(
+          mockProvider.registeredToolNames,
+          containsAll(['remember', 'set_alarm']),
+        );
       },
     );
 
-    test(
-      'ToolDefinitions includes register_mcp_server, unregister_mcp_server, '
-      'list_mcp_servers and spawn_agent with mcp_servers field',
-      () {
-        final allDecls = ToolDefinitions.getAllDeclarations(isAndroid: false);
-        final names = allDecls.map((d) => d['name'] as String).toSet();
+    test('ToolDefinitions includes register_mcp_server, unregister_mcp_server, '
+        'list_mcp_servers and spawn_agent with mcp_servers field', () {
+      final allDecls = ToolDefinitions.getAllDeclarations(isAndroid: false);
+      final names = allDecls.map((d) => d['name'] as String).toSet();
 
-        expect(names, contains('register_mcp_server'));
-        expect(names, contains('unregister_mcp_server'));
-        expect(names, contains('list_mcp_servers'));
-        expect(names, contains('spawn_agent'));
+      expect(names, contains('register_mcp_server'));
+      expect(names, contains('unregister_mcp_server'));
+      expect(names, contains('list_mcp_servers'));
+      expect(names, contains('spawn_agent'));
 
-        final spawnDecl =
-            allDecls.firstWhere((d) => d['name'] == 'spawn_agent');
-        final props = (spawnDecl['parameters'] as Map)['properties'] as Map;
-        expect(props.containsKey('mcp_servers'), isTrue,
-            reason: 'spawn_agent must declare mcp_servers parameter');
-      },
-    );
+      final spawnDecl = allDecls.firstWhere((d) => d['name'] == 'spawn_agent');
+      final props = (spawnDecl['parameters'] as Map)['properties'] as Map;
+      expect(
+        props.containsKey('mcp_servers'),
+        isTrue,
+        reason: 'spawn_agent must declare mcp_servers parameter',
+      );
+    });
   });
 }

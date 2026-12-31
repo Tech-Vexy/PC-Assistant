@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
+
 import '../security/sensitive_app_guard.dart';
 
 /// Service managing periodic camera frame streaming (1–2 FPS) into
@@ -71,7 +72,8 @@ class CameraStreamingService {
 
   /// Captures a single frame, validates security shield, and emits via callback
   Future<void> _captureAndEmitFrame(
-      void Function(Uint8List jpegBytes) onFrame) async {
+    void Function(Uint8List jpegBytes) onFrame,
+  ) async {
     if (!_isStreaming) return;
 
     // Security Shield check: if sensitive app is active, pause/skip frame

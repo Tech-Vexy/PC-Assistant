@@ -32,8 +32,7 @@ class ClipboardSyncEngine {
     this.pollInterval = const Duration(seconds: 2),
   });
 
-  static String _hash(String? text) =>
-      text == null ? '' : _fnv1a(text);
+  static String _hash(String? text) => text == null ? '' : _fnv1a(text);
 
   /// FNV-1a 32-bit — sufficient for change detection (not security).
   static String _fnv1a(String text) {
@@ -170,16 +169,19 @@ class ClipboardSyncHostLayer extends HostSyncLayer {
     if (op == 'set') {
       final text = msg['text']?.toString();
       if (text == null || text.isEmpty) {
-        channel.reply('clipboard', msg,
-            ok: false, error: 'text is required');
+        channel.reply('clipboard', msg, ok: false, error: 'text is required');
         return;
       }
       await _ensureEngine()?.applyRemote(text);
       channel.reply('clipboard', msg, data: {'status': 'done'});
       return;
     }
-    channel.reply('clipboard', msg,
-        ok: false, error: 'Unknown clipboard op: $op');
+    channel.reply(
+      'clipboard',
+      msg,
+      ok: false,
+      error: 'Unknown clipboard op: $op',
+    );
   }
 
   SyncLayerHost? _host;
@@ -231,13 +233,15 @@ class ClipboardSyncClientLayer extends SyncLayer {
     final read = readClipboard;
     final write = writeClipboard;
     if (read == null || write == null) return;
-    _engine = ClipboardSyncEngine(
-      readClipboard: read,
-      writeClipboard: write,
-      pollInterval: pollInterval,
-    )..onLocalChange = (text) {
-        channel.sendEvent('clipboard', 'set', {'text': text});
-      };
+    _engine =
+        ClipboardSyncEngine(
+            readClipboard: read,
+            writeClipboard: write,
+            pollInterval: pollInterval,
+          )
+          ..onLocalChange = (text) {
+            channel.sendEvent('clipboard', 'set', {'text': text});
+          };
     _engine!.start();
   }
 

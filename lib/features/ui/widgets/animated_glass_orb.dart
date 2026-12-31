@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 import 'dart:ui';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import '../theme/zen_theme.dart';
 import 'glass_container.dart';
 
@@ -133,52 +135,52 @@ class _AnimatedGlassOrbState extends State<AnimatedGlassOrb>
             const Color(0xFF3F37C9),
           ]
         : widget.isSpeaking
-            ? [
-                const Color(0xFFFFB703),
-                const Color(0xFFFB8500),
-                const Color(0xFFD90429),
-              ]
-            : widget.isThinking
-                ? [
-                    const Color(0xFFC77DFF),
-                    const Color(0xFF9D4EDD),
-                    const Color(0xFF5A189A),
-                  ]
-                : widget.isListening
-                    ? [
-                        const Color(0xFF00F5D4),
-                        const Color(0xFF06D6A0),
-                        const Color(0xFF118AB2),
-                      ]
-                    : widget.isConnected
-                        ? [
-                            const Color(0xFF00B4D8),
-                            const Color(0xFF0077B6),
-                            const Color(0xFF4361EE),
-                          ]
-                        : isDark
-                            ? [
-                                const Color(0xFF6366F1),
-                                const Color(0xFF3730A3),
-                                const Color(0xFF1E1B4B),
-                              ]
-                            : [
-                                const Color(0xFF818CF8),
-                                const Color(0xFF4F46E5),
-                                const Color(0xFF312E81),
-                              ];
+        ? [
+            const Color(0xFFFFB703),
+            const Color(0xFFFB8500),
+            const Color(0xFFD90429),
+          ]
+        : widget.isThinking
+        ? [
+            const Color(0xFFC77DFF),
+            const Color(0xFF9D4EDD),
+            const Color(0xFF5A189A),
+          ]
+        : widget.isListening
+        ? [
+            const Color(0xFF00F5D4),
+            const Color(0xFF06D6A0),
+            const Color(0xFF118AB2),
+          ]
+        : widget.isConnected
+        ? [
+            const Color(0xFF00B4D8),
+            const Color(0xFF0077B6),
+            const Color(0xFF4361EE),
+          ]
+        : isDark
+        ? [
+            const Color(0xFF6366F1),
+            const Color(0xFF3730A3),
+            const Color(0xFF1E1B4B),
+          ]
+        : [
+            const Color(0xFF818CF8),
+            const Color(0xFF4F46E5),
+            const Color(0xFF312E81),
+          ];
 
     final glowColor = widget.isConnecting
         ? const Color(0xFF4895EF)
         : widget.isSpeaking
-            ? const Color(0xFFFFB703)
-            : widget.isThinking
-                ? const Color(0xFFC77DFF)
-                : widget.isListening
-                    ? const Color(0xFF00F5D4)
-                    : widget.isConnected
-                        ? const Color(0xFF00B4D8)
-                        : const Color(0xFF6366F1);
+        ? const Color(0xFFFFB703)
+        : widget.isThinking
+        ? const Color(0xFFC77DFF)
+        : widget.isListening
+        ? const Color(0xFF00F5D4)
+        : widget.isConnected
+        ? const Color(0xFF00B4D8)
+        : const Color(0xFF6366F1);
 
     final orbSize = widget.size;
     final containerSize = orbSize + 76.0;
@@ -233,8 +235,9 @@ class _AnimatedGlassOrbState extends State<AnimatedGlassOrb>
                   child: AnimatedBuilder(
                     animation: _pulseController,
                     builder: (context, _) {
-                      final scale =
-                          active ? 1.0 + (_pulseController.value * 0.055) : 1.0;
+                      final scale = active
+                          ? 1.0 + (_pulseController.value * 0.055)
+                          : 1.0;
                       return Transform.scale(
                         scale: scale,
                         child: ClipRRect(
@@ -271,12 +274,13 @@ class _AnimatedGlassOrbState extends State<AnimatedGlassOrb>
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: (isDark
-                                            ? Colors.black
-                                            : const Color(0xFF312E81))
-                                        .withValues(
-                                      alpha: isDark ? 0.38 : 0.24,
-                                    ),
+                                    color:
+                                        (isDark
+                                                ? Colors.black
+                                                : const Color(0xFF312E81))
+                                            .withValues(
+                                              alpha: isDark ? 0.38 : 0.24,
+                                            ),
                                     blurRadius: 20,
                                     offset: const Offset(0, 10),
                                   ),
@@ -289,7 +293,8 @@ class _AnimatedGlassOrbState extends State<AnimatedGlassOrb>
                                     animation: _rotationController,
                                     builder: (context, _) {
                                       return Transform.rotate(
-                                        angle: _rotationController.value *
+                                        angle:
+                                            _rotationController.value *
                                             2 *
                                             math.pi,
                                         child: Align(
@@ -304,10 +309,12 @@ class _AnimatedGlassOrbState extends State<AnimatedGlassOrb>
                                               shape: BoxShape.circle,
                                               gradient: RadialGradient(
                                                 colors: [
-                                                  Colors.white
-                                                      .withValues(alpha: 0.5),
-                                                  Colors.white
-                                                      .withValues(alpha: 0.0),
+                                                  Colors.white.withValues(
+                                                    alpha: 0.5,
+                                                  ),
+                                                  Colors.white.withValues(
+                                                    alpha: 0.0,
+                                                  ),
                                                 ],
                                               ),
                                             ),
@@ -350,10 +357,7 @@ class _AnimatedGlassOrbState extends State<AnimatedGlassOrb>
         width: orbSize * 0.28,
         height: orbSize * 0.28,
         child: isCupertino
-            ? const CupertinoActivityIndicator(
-                color: Colors.white,
-                radius: 14,
-              )
+            ? const CupertinoActivityIndicator(color: Colors.white, radius: 14)
             : const CircularProgressIndicator(
                 color: Colors.white,
                 strokeWidth: 3.0,
@@ -372,11 +376,7 @@ class _AnimatedGlassOrbState extends State<AnimatedGlassOrb>
             shadows: [Shadow(color: glowColor, blurRadius: 16)],
           ),
           const SizedBox(height: 4),
-          AnimatedVoiceVisualizer(
-            isActive: true,
-            color: glowColor,
-            height: 12,
-          ),
+          AnimatedVoiceVisualizer(isActive: true, color: glowColor, height: 12),
         ],
       );
     }
@@ -394,11 +394,7 @@ class _AnimatedGlassOrbState extends State<AnimatedGlassOrb>
             shadows: [Shadow(color: glowColor, blurRadius: 16)],
           ),
           const SizedBox(height: 4),
-          AnimatedVoiceVisualizer(
-            isActive: true,
-            color: glowColor,
-            height: 14,
-          ),
+          AnimatedVoiceVisualizer(isActive: true, color: glowColor, height: 14),
         ],
       );
     }

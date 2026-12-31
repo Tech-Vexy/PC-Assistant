@@ -1,8 +1,10 @@
 import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
+
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
+
 import 'core/database/local_database.dart';
 import 'core/security/approval_center.dart';
 import 'core/security/key_vault.dart';
@@ -16,20 +18,18 @@ final Logger _log = Logger('DeviceAssistant');
 void main() async {
   Logger.root.level = Level.INFO;
   Logger.root.onRecord.listen((record) {
-    debugPrint('${record.level.name}: [${record.loggerName}] '
-        '${record.message}'
-        '${record.error != null ? ' — ${record.error}' : ''}'
-        '${record.stackTrace != null ? '\n${record.stackTrace}' : ''}');
+    debugPrint(
+      '${record.level.name}: [${record.loggerName}] '
+      '${record.message}'
+      '${record.error != null ? ' — ${record.error}' : ''}'
+      '${record.stackTrace != null ? '\n${record.stackTrace}' : ''}',
+    );
   });
 
   // Route uncaught framework and async errors to the log instead of
   // letting them die silently (release builds have no console otherwise).
   FlutterError.onError = (details) {
-    _log.severe(
-      'Flutter framework error',
-      details.exception,
-      details.stack,
-    );
+    _log.severe('Flutter framework error', details.exception, details.stack);
     FlutterError.presentError(details);
   };
   PlatformDispatcher.instance.onError = (error, stack) {
@@ -69,12 +69,14 @@ void main() async {
 
   final approvalCenter = ApprovalCenter();
 
-  runApp(DeviceAssistantApp(
-    keyVault: keyVault,
-    database: database,
-    guard: guard,
-    approvalCenter: approvalCenter,
-  ));
+  runApp(
+    DeviceAssistantApp(
+      keyVault: keyVault,
+      database: database,
+      guard: guard,
+      approvalCenter: approvalCenter,
+    ),
+  );
 }
 
 class DeviceAssistantApp extends StatefulWidget {

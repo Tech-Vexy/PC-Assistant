@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+
 import '../../../core/agent/agent_thought_bus.dart';
 import '../../../core/agent/conversation_history.dart';
 import '../../../core/agent/context_expander.dart';
@@ -155,9 +157,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       },
       onError: (message) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
       },
       onSessionActiveChanged: (active) {
         final bridge = _androidBridge;
@@ -178,10 +179,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _cameraStreamSub = _cameraStreaming.streamingStateStream.listen((active) {
       if (mounted) setState(() => _isCameraStreaming = active);
     });
-    _thoughtStreamSub =
-        AgentThoughtBus.instance.stream.listen(_onAgentThoughtEvent);
-    _spokenBeatSub =
-        AgentThoughtBus.instance.spokenBeatStream.listen(_onSpokenThoughtBeat);
+    _thoughtStreamSub = AgentThoughtBus.instance.stream.listen(
+      _onAgentThoughtEvent,
+    );
+    _spokenBeatSub = AgentThoughtBus.instance.spokenBeatStream.listen(
+      _onSpokenThoughtBeat,
+    );
 
     _initClients();
   }
@@ -206,7 +209,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     _thoughtClearTimer?.cancel();
 
-    final preview = event.spokenBeat ??
+    final preview =
+        event.spokenBeat ??
         ThoughtCondenser.cleanForDisplay(event.accumulatedThought);
 
     if (event.isDone) {
@@ -290,7 +294,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (bridge == null) return;
     try {
       final state = WidgetsBinding.instance.lifecycleState;
-      final backgrounded = state == AppLifecycleState.paused ||
+      final backgrounded =
+          state == AppLifecycleState.paused ||
           state == AppLifecycleState.inactive ||
           state == AppLifecycleState.hidden;
       final pending = widget.approvalCenter.pending;
@@ -333,8 +338,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // into every system prompt — the OpenClaw/Hermes bootstrap-file layer.
     try {
       final supportDir = await getApplicationSupportDirectory();
-      final workspaceDir =
-          Directory('${supportDir.path}/assistant_workspace');
+      final workspaceDir = Directory('${supportDir.path}/assistant_workspace');
       _workspaceContext = WorkspaceContext(directory: workspaceDir);
       await _workspaceContext!.load();
       _contextExpander = ContextExpander(workspaceDir: workspaceDir);
@@ -345,18 +349,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     final pcUrl = await widget.keyVault.getPcServerUrl();
     final relayUrl = await widget.keyVault.getPcRelayUrl();
-    final signingSecret =
-        await widget.keyVault.getOrCreatePcBridgeSigningSecret();
-    final daemonPairingToken =
-        await widget.keyVault.getOrCreateDaemonPairingToken();
+    final signingSecret = await widget.keyVault
+        .getOrCreatePcBridgeSigningSecret();
+    final daemonPairingToken = await widget.keyVault
+        .getOrCreateDaemonPairingToken();
     final pcAuthToken = await widget.keyVault.getPcBridgeAuthToken();
     _pcBridgeClient = PcBridgeClient(
       serverUrl: pcUrl,
       relayWebSocketUrl: relayUrl,
       signingSecret: signingSecret,
       authToken: pcAuthToken,
-      serverCertFingerprint:
-          await widget.keyVault.getPcServerCertFingerprint(),
+      serverCertFingerprint: await widget.keyVault.getPcServerCertFingerprint(),
       guard: widget.guard,
     );
 
@@ -367,9 +370,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     widget.approvalCenter
       ..resolver = ((id, approved) async =>
           await _pcBridgeClient?.resolveApproval(
-                approvalId: id,
-                approved: approved,
-              ) ??
+            approvalId: id,
+            approved: approved,
+          ) ??
           false)
       ..stepUp = (reason) async {
         final bridge = _androidBridge;
@@ -388,8 +391,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _androidBridge = AndroidBridge();
       _voice.bindAndroidBridge(_androidBridge!);
       _isAccessibilityEnabled = await _androidBridge!.isAccessibilityEnabled();
-      _isBatteryOptimizationIgnored =
-          await _androidBridge!.isBatteryOptimizationIgnored();
+      _isBatteryOptimizationIgnored = await _androidBridge!
+          .isBatteryOptimizationIgnored();
       _isUsageAccessGranted = await _androidBridge!.isUsageAccessGranted();
       await _androidBridge!.startForegroundService();
       if (await widget.keyVault.isFloatingButtonEnabled() &&
@@ -397,15 +400,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         await _androidBridge!.setFloatingButton(true);
       }
       await _androidBridge!.updateProtectedPackages(
-          widget.guard.customProtectedPackages.toList());
-      final dynamicSensitive =
-          await _androidBridge!.scanDynamicSensitivePackages();
+        widget.guard.customProtectedPackages.toList(),
+      );
+      final dynamicSensitive = await _androidBridge!
+          .scanDynamicSensitivePackages();
       if (dynamicSensitive.isNotEmpty) {
         widget.guard.registerHeuristicPackages(dynamicSensitive);
       }
 
-      final notifGranted =
-          await _androidBridge!.isNotificationPermissionGranted();
+      final notifGranted = await _androidBridge!
+          .isNotificationPermissionGranted();
       if (!notifGranted) {
         await _androidBridge!.requestNotificationPermission();
       }
@@ -448,8 +452,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         signingSecret: signingSecret,
       );
       _approvalResolvedSub?.cancel();
-      _approvalResolvedSub =
-          _androidBridge!.approvalResolvedStream.listen((event) {
+      _approvalResolvedSub = _androidBridge!.approvalResolvedStream.listen((
+        event,
+      ) {
         final id = event['id']?.toString();
         if (id != null) widget.approvalCenter.remove(id);
       });
@@ -474,8 +479,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             _toggleConnection();
           } else {
             // Post to next frame to let _initClients finish
-            WidgetsBinding.instance
-                .addPostFrameCallback((_) => _toggleConnection());
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _toggleConnection(),
+            );
           }
         } else if (action == 'exit') {
           unawaited(_voice.stop());
@@ -497,9 +503,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onToggleVoice: _toggleConnection,
         onMessage: (message) {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(message)),
-          );
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(message)));
         },
       );
       await _desktopDriver!.initialize();
@@ -516,10 +521,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
       daemon.clipboardReader = () async =>
           (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-      daemon.clipboardWriter =
-          (text) => Clipboard.setData(ClipboardData(text: text));
-      daemon.screenFrameProvider =
-          ({int? pid}) => _desktopDriver!.captureScreen(pid: pid);
+      daemon.clipboardWriter = (text) =>
+          Clipboard.setData(ClipboardData(text: text));
+      daemon.screenFrameProvider = ({int? pid}) =>
+          _desktopDriver!.captureScreen(pid: pid);
       daemon.desktopWindowsProvider = () => _desktopDriver!.listWindows();
       daemon.inputHandler = _handleRemotePcInput;
       _localBridgeDaemon = daemon;
@@ -543,12 +548,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final platform = Platform.isAndroid
         ? 'android'
         : Platform.isLinux
-            ? 'linux'
-            : Platform.isWindows
-                ? 'windows'
-                : Platform.isMacOS
-                    ? 'macos'
-                    : 'unknown';
+        ? 'linux'
+        : Platform.isWindows
+        ? 'windows'
+        : Platform.isMacOS
+        ? 'macos'
+        : 'unknown';
     await _deviceContextEngine!.initialize(platform: platform);
 
     // Populate inventory from AndroidBridge if available
@@ -660,8 +665,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _initSyncSession(String pcUrl) async {
     try {
       final token = await widget.keyVault.getPcBridgeAuthToken();
-      final fingerprint =
-          await widget.keyVault.getPcServerCertFingerprint();
+      final fingerprint = await widget.keyVault.getPcServerCertFingerprint();
       final bridge = _androidBridge;
       final notifSource = bridge?.notificationPostedStream.map((raw) {
         final pkg = raw['packageName']?.toString() ?? '';
@@ -743,11 +747,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (peers.isEmpty) return null;
         final peerId = peers.first['peerId']?.toString() ?? '';
         if (peerId.isEmpty) return null;
-        return await NetMeshKotlinBridge.callSkill(
-          peerId,
-          tool,
-          params: args,
-        );
+        return await NetMeshKotlinBridge.callSkill(peerId, tool, params: args);
       }
       final node = _netMeshNode;
       if (node == null || !node.isRunning) return null;
@@ -942,8 +942,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// (barge-in); otherwise toggle the voice session.
   void _toggleConnection() {
     final voice = _voice;
-    if (voice.isCloud &&
-        voice.sessionState == VoiceSessionState.speaking) {
+    if (voice.isCloud && voice.sessionState == VoiceSessionState.speaking) {
       unawaited(voice.interruptSpeaking());
       return;
     }
@@ -957,16 +956,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       unawaited(_voice.toggle());
     }
     final isCupertino = ZenAdaptive.isCupertino(context);
-    unawaited(Navigator.push(
-      context,
-      isCupertino
-          ? CupertinoPageRoute<void>(
-              builder: (_) => VoiceScreen(voice: _voice),
-            )
-          : MaterialPageRoute<void>(
-              builder: (_) => VoiceScreen(voice: _voice),
-            ),
-    ));
+    unawaited(
+      Navigator.push(
+        context,
+        isCupertino
+            ? CupertinoPageRoute<void>(
+                builder: (_) => VoiceScreen(voice: _voice),
+              )
+            : MaterialPageRoute<void>(
+                builder: (_) => VoiceScreen(voice: _voice),
+              ),
+      ),
+    );
   }
 
   void _ensureSession() {
@@ -1017,12 +1018,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Add user message to chat
     final userMsgId = DateTime.now().millisecondsSinceEpoch.toString();
     setState(() {
-      _chatMessages.add(ChatMessage(
-        id: userMsgId,
-        isUser: true,
-        text: clean,
-        timestamp: DateTime.now(),
-      ));
+      _chatMessages.add(
+        ChatMessage(
+          id: userMsgId,
+          isUser: true,
+          text: clean,
+          timestamp: DateTime.now(),
+        ),
+      );
     });
 
     _ensureSession();
@@ -1097,14 +1100,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
       final String systemPrompt;
       if (isComputerUse) {
-        systemPrompt = '''
+        systemPrompt =
+            '''
 You are Zen's Computer Use engine powered by cloud inference (NVIDIA NIM).
 Personality: Calm, composed, precise, and efficient.
 $memoryContext$workspaceContext
 Your role is to execute GUI computer use actions, screen navigation, clicks, typing, gestures, and desktop OS commands using your declared function-calling tools (preferring element_token via cua_list_windows, cua_get_window_state, and cua_act on desktop).
 ''';
       } else {
-        systemPrompt = '''
+        systemPrompt =
+            '''
 You are Zen, an intelligent, calm, mindful cross-platform companion powered by cloud inference (NVIDIA NIM).
 Personality: Composed, concise, attentive, and helpful. You speak naturally with clarity and warmth.
 $memoryContext$workspaceContext
@@ -1117,9 +1122,11 @@ Invoke your declared tools natively whenever device actions, memory operations, 
       var toolsAlreadyDispatched = false;
 
       if (hasAgent) {
-        final toolDecls =
-            ToolDefinitions.getAllDeclarations(isAndroid: Platform.isAndroid);
-        final isSimpleTurn = !isComputerUse &&
+        final toolDecls = ToolDefinitions.getAllDeclarations(
+          isAndroid: Platform.isAndroid,
+        );
+        final isSimpleTurn =
+            !isComputerUse &&
             !isScreenVision &&
             !CloudInferenceAgent.isComplexTask(taskDescription: agentPrompt);
 
@@ -1148,8 +1155,9 @@ Invoke your declared tools natively whenever device actions, memory operations, 
           priorMessages: priorMessages,
           toolDeclarations: toolDecls,
           preferFastFlash: isSimpleTurn,
-          thinkingLevel:
-              isComputerUse ? 'medium' : (isSimpleTurn ? 'low' : 'high'),
+          thinkingLevel: isComputerUse
+              ? 'medium'
+              : (isSimpleTurn ? 'low' : 'high'),
           imageBytes: isScreenVision ? _latestCameraFrame : null,
           imageMimeType: 'image/jpeg',
           agentId: isComputerUse ? 'cua_agent' : 'zen_orchestrator',
@@ -1224,7 +1232,8 @@ Invoke your declared tools natively whenever device actions, memory operations, 
         }
 
         if (inferenceResult != null) {
-          toolsAlreadyDispatched = toolsAlreadyDispatched ||
+          toolsAlreadyDispatched =
+              toolsAlreadyDispatched ||
               inferenceResult.executedTools.isNotEmpty;
           if (inferenceResult.output.trim().isNotEmpty) {
             response = inferenceResult.output;
@@ -1269,8 +1278,10 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                 final tool = parsed['tool'] as String?;
                 final args = parsed['args'] as Map<String, dynamic>?;
                 if (tool != null && args != null) {
-                  final result =
-                      await _dispatcher!.dispatch(toolName: tool, args: args);
+                  final result = await _dispatcher!.dispatch(
+                    toolName: tool,
+                    args: args,
+                  );
                   if (mounted) {
                     setState(() {
                       streamingMsg.text =
@@ -1298,8 +1309,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
           return;
         }
       } else {
-        response =
-            'Please configure a cloud provider API key in Settings → Configure models.';
+        response = 'Please configure a cloud provider API key in Settings → Configure models.';
       }
 
       // Check if response is an explicit JSON tool call (when not already run
@@ -1313,15 +1323,19 @@ Invoke your declared tools natively whenever device actions, memory operations, 
             final tool = parsed['tool'] as String?;
             final args = parsed['args'] as Map<String, dynamic>?;
             if (tool != null && args != null) {
-              final result =
-                  await _dispatcher!.dispatch(toolName: tool, args: args);
+              final result = await _dispatcher!.dispatch(
+                toolName: tool,
+                args: args,
+              );
               setState(() {
-                _chatMessages.add(ChatMessage(
-                  id: DateTime.now().millisecondsSinceEpoch.toString(),
-                  isUser: false,
-                  text: 'Executed $tool: ${result['status'] ?? 'done'}',
-                  timestamp: DateTime.now(),
-                ));
+                _chatMessages.add(
+                  ChatMessage(
+                    id: DateTime.now().millisecondsSinceEpoch.toString(),
+                    isUser: false,
+                    text: 'Executed $tool: ${result['status'] ?? 'done'}',
+                    timestamp: DateTime.now(),
+                  ),
+                );
               });
               return;
             }
@@ -1333,12 +1347,14 @@ Invoke your declared tools natively whenever device actions, memory operations, 
 
       // Add assistant response to chat
       setState(() {
-        _chatMessages.add(ChatMessage(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          isUser: false,
-          text: response,
-          timestamp: DateTime.now(),
-        ));
+        _chatMessages.add(
+          ChatMessage(
+            id: DateTime.now().millisecondsSinceEpoch.toString(),
+            isUser: false,
+            text: response,
+            timestamp: DateTime.now(),
+          ),
+        );
       });
 
       // If response was triggered from background (e.g. quick tile, accessibility button, or wake word),
@@ -1361,16 +1377,20 @@ Invoke your declared tools natively whenever device actions, memory operations, 
       if (mounted) {
         setState(() {
           // Remove empty thinking placeholders left by interrupted turns.
-          _chatMessages.removeWhere((m) =>
-              m.isStreamingThinking &&
-              m.text.isEmpty &&
-              (m.thinking?.isEmpty ?? true));
-          _chatMessages.add(ChatMessage(
-            id: DateTime.now().millisecondsSinceEpoch.toString(),
-            isUser: false,
-            text: 'Error: $e',
-            timestamp: DateTime.now(),
-          ));
+          _chatMessages.removeWhere(
+            (m) =>
+                m.isStreamingThinking &&
+                m.text.isEmpty &&
+                (m.thinking?.isEmpty ?? true),
+          );
+          _chatMessages.add(
+            ChatMessage(
+              id: DateTime.now().millisecondsSinceEpoch.toString(),
+              isUser: false,
+              text: 'Error: $e',
+              timestamp: DateTime.now(),
+            ),
+          );
         });
       }
     } finally {
@@ -1387,7 +1407,9 @@ Invoke your declared tools natively whenever device actions, memory operations, 
   }
 
   Future<void> _triggerBackgroundMemoryExtraction(
-      String userMessage, String assistantReply) async {
+    String userMessage,
+    String assistantReply,
+  ) async {
     try {
       final extractor = MemoryExtractor(
         dartanticAgent: _dartanticAgent,
@@ -1431,13 +1453,15 @@ Invoke your declared tools natively whenever device actions, memory operations, 
       final saved = await miner.mine();
       if (!mounted) return;
       for (final wf in saved) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(
-            'Auto-saved workflow "${wf.name}" — repeated ${wf.occurrences}×. '
-            'Find it under Workflows or ask me to run it.',
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Auto-saved workflow "${wf.name}" — repeated ${wf.occurrences}×. '
+              'Find it under Workflows or ask me to run it.',
+            ),
+            duration: const Duration(seconds: 6),
           ),
-          duration: const Duration(seconds: 6),
-        ));
+        );
       }
     } catch (_) {
       // Mining is best-effort; never surface errors to the chat turn.
@@ -1559,10 +1583,8 @@ Invoke your declared tools natively whenever device actions, memory operations, 
         keyVault: widget.keyVault,
         database: widget.database,
         localBridgeDaemon: _localBridgeDaemon,
-        netMeshNode:
-            Platform.isAndroid ? null : _netMeshNode,
-        onRestartNetMesh:
-            Platform.isAndroid ? null : _restartNetMeshNode,
+        netMeshNode: Platform.isAndroid ? null : _netMeshNode,
+        onRestartNetMesh: Platform.isAndroid ? null : _restartNetMeshNode,
       ),
     ).then((_) async {
       // Voice provider settings may have changed — drop the cached TTS
@@ -1597,9 +1619,8 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                   children: [
                     Text(
                       'System Permissions',
-                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                      style: Theme.of(ctx).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -1621,7 +1642,8 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                       onTap: () async {
                         await _androidBridge
                             ?.requestIgnoreBatteryOptimization();
-                        final ok = await _androidBridge
+                        final ok =
+                            await _androidBridge
                                 ?.isBatteryOptimizationIgnored() ??
                             false;
                         if (mounted) {
@@ -1637,9 +1659,9 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                       title: 'ZenAI Accessibility Button',
                       subtitle: _isAccessibilityEnabled
                           ? 'Enabled. Tap Android’s Accessibility button to '
-                              'toggle voice listening.'
+                                'toggle voice listening.'
                           : 'Enable ZenAI in Android Accessibility settings to '
-                              'add the voice button.',
+                                'add the voice button.',
                       granted: _isAccessibilityEnabled,
                       actionLabel: 'Enable',
                       onTap: () {
@@ -1662,7 +1684,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                         );
                         final ok =
                             await _androidBridge?.isUsageAccessGranted() ??
-                                false;
+                            false;
                         if (mounted) {
                           setState(() => _isUsageAccessGranted = ok);
                         }
@@ -1732,10 +1754,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
         const SizedBox(width: 8),
         granted
             ? Icon(Icons.check_circle_rounded, color: okColor, size: 22)
-            : FilledButton.tonal(
-                onPressed: onTap,
-                child: Text(actionLabel),
-              ),
+            : FilledButton.tonal(onPressed: onTap, child: Text(actionLabel)),
       ],
     );
   }
@@ -1749,9 +1768,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
     final msg = res['status'] == 'undone'
         ? 'Undone: ${res['description'] ?? res['tool']}'
         : '${res['message'] ?? 'Nothing to undo'}';
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg)),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   @override
@@ -1884,11 +1901,11 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                               icon: Icon(
                                 _voiceThoughtsEnabled
                                     ? (isCupertino
-                                        ? CupertinoIcons.sparkles
-                                        : Icons.psychology_alt_rounded)
+                                          ? CupertinoIcons.sparkles
+                                          : Icons.psychology_alt_rounded)
                                     : (isCupertino
-                                        ? CupertinoIcons.speaker_slash
-                                        : Icons.psychology_outlined),
+                                          ? CupertinoIcons.speaker_slash
+                                          : Icons.psychology_outlined),
                                 size: 20,
                                 color: _voiceThoughtsEnabled
                                     ? scheme.primary
@@ -2025,8 +2042,9 @@ Invoke your declared tools natively whenever device actions, memory operations, 
 
   Widget _buildPermissionsPill(ThemeData theme, int count) {
     final isDark = ZenAdaptive.isDark(context);
-    final warnColor =
-        isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+    final warnColor = isDark
+        ? const Color(0xFFFBBF24)
+        : const Color(0xFFD97706);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
@@ -2366,8 +2384,9 @@ Invoke your declared tools natively whenever device actions, memory operations, 
               color: scheme.primary,
             ),
           ),
-          backgroundColor:
-              scheme.surfaceContainerHighest.withValues(alpha: 0.85),
+          backgroundColor: scheme.surfaceContainerHighest.withValues(
+            alpha: 0.85,
+          ),
           side: BorderSide(color: scheme.primary.withValues(alpha: 0.4)),
           onPressed: () {
             HapticFeedback.selectionClick();
@@ -2440,7 +2459,8 @@ Invoke your declared tools natively whenever device actions, memory operations, 
     if (result.isEmpty) return 'Completed.';
     if (result.containsKey('error')) return '${result['error']}';
     if (result['status'] == 'blocked' || result.containsKey('blocked')) {
-      final alert = result['security_alert'] ??
+      final alert =
+          result['security_alert'] ??
           result['reason'] ??
           'Blocked by Privacy Shield.';
       return '$alert';
@@ -2483,39 +2503,51 @@ Invoke your declared tools natively whenever device actions, memory operations, 
     final memories = filtered['memories'];
     if (memories is List) {
       if (memories.isEmpty) return 'No memories stored.';
-      return memories.take(6).map((m) {
-        final map = m is Map ? m : {'key': 'item', 'value': m.toString()};
-        return '${map['key'] ?? map['category'] ?? 'memory'}: '
-            '${map['value'] ?? map['content'] ?? m}';
-      }).join('\n');
+      return memories
+          .take(6)
+          .map((m) {
+            final map = m is Map ? m : {'key': 'item', 'value': m.toString()};
+            return '${map['key'] ?? map['category'] ?? 'memory'}: '
+                '${map['value'] ?? map['content'] ?? m}';
+          })
+          .join('\n');
     }
 
     final plans = filtered['plans'];
     if (plans is List) {
       if (plans.isEmpty) return 'No task plans yet.';
-      return plans.take(6).map((p) {
-        final map = p is Map ? p : {'goal': p.toString()};
-        return '${map['goal'] ?? map['id'] ?? 'Plan'} '
-            '(${map['status'] ?? 'planned'})';
-      }).join('\n');
+      return plans
+          .take(6)
+          .map((p) {
+            final map = p is Map ? p : {'goal': p.toString()};
+            return '${map['goal'] ?? map['id'] ?? 'Plan'} '
+                '(${map['status'] ?? 'planned'})';
+          })
+          .join('\n');
     }
 
     final workflows = filtered['workflows'];
     if (workflows is List) {
       if (workflows.isEmpty) return 'No saved workflows.';
-      return workflows.take(6).map((w) {
-        final map = w is Map ? w : {'name': w.toString()};
-        return '${map['name'] ?? map['id'] ?? 'workflow'}';
-      }).join('\n');
+      return workflows
+          .take(6)
+          .map((w) {
+            final map = w is Map ? w : {'name': w.toString()};
+            return '${map['name'] ?? map['id'] ?? 'workflow'}';
+          })
+          .join('\n');
     }
 
     final scheduled = filtered['scheduled_workflows'];
     if (scheduled is List) {
       if (scheduled.isEmpty) return 'No scheduled routines.';
-      return scheduled.take(6).map((s) {
-        final map = s is Map ? s : {'name': s.toString()};
-        return '${map['workflow_name'] ?? map['name'] ?? 'routine'}';
-      }).join('\n');
+      return scheduled
+          .take(6)
+          .map((s) {
+            final map = s is Map ? s : {'name': s.toString()};
+            return '${map['workflow_name'] ?? map['name'] ?? 'routine'}';
+          })
+          .join('\n');
     }
 
     final steps = filtered['steps'];
@@ -2555,7 +2587,8 @@ Invoke your declared tools natively whenever device actions, memory operations, 
       final status = data['status']?.toString() ?? 'done';
       final args = (data['args'] as Map?)?.cast<String, dynamic>() ?? {};
       final result = (data['result'] as Map?)?.cast<String, dynamic>() ?? {};
-      final canUndo = !status.contains('error') &&
+      final canUndo =
+          !status.contains('error') &&
           !status.contains('blocked') &&
           (tool == 'remember' ||
               tool == 'set_clipboard' ||
@@ -2779,11 +2812,11 @@ Invoke your declared tools natively whenever device actions, memory operations, 
               GlassActionButton(
                 icon: _isCameraStreaming
                     ? (isCupertino
-                        ? CupertinoIcons.videocam_fill
-                        : Icons.videocam_rounded)
+                          ? CupertinoIcons.videocam_fill
+                          : Icons.videocam_rounded)
                     : (isCupertino
-                        ? CupertinoIcons.videocam
-                        : Icons.videocam_outlined),
+                          ? CupertinoIcons.videocam
+                          : Icons.videocam_outlined),
                 tooltip: _isCameraStreaming
                     ? 'Stop camera vision'
                     : 'Start camera vision',
@@ -2832,11 +2865,11 @@ Invoke your declared tools natively whenever device actions, memory operations, 
               GlassActionButton(
                 icon: isActive
                     ? (isCupertino
-                        ? CupertinoIcons.stop_fill
-                        : Icons.stop_rounded)
+                          ? CupertinoIcons.stop_fill
+                          : Icons.stop_rounded)
                     : (isCupertino
-                        ? CupertinoIcons.mic_fill
-                        : Icons.mic_rounded),
+                          ? CupertinoIcons.mic_fill
+                          : Icons.mic_rounded),
                 tooltip: isActive ? 'Stop listening' : 'Start listening',
                 active: isActive,
                 onPressed: _toggleConnection,
@@ -2926,14 +2959,14 @@ class _ToolDisclosureCardState extends State<_ToolDisclosureCard> {
     final accent = isBlocked
         ? (isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706))
         : isError
-            ? scheme.error
-            : scheme.primary;
+        ? scheme.error
+        : scheme.primary;
 
     final statusIcon = isBlocked
         ? Icons.block_rounded
         : isError
-            ? Icons.error_outline_rounded
-            : _iconForTool(widget.toolName);
+        ? Icons.error_outline_rounded
+        : _iconForTool(widget.toolName);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -2953,9 +2986,7 @@ class _ToolDisclosureCardState extends State<_ToolDisclosureCard> {
               decoration: BoxDecoration(
                 color: accent.withValues(alpha: isDark ? 0.10 : 0.08),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: accent.withValues(alpha: 0.32),
-                ),
+                border: Border.all(color: accent.withValues(alpha: 0.32)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -3021,7 +3052,7 @@ class _ToolDisclosureCardState extends State<_ToolDisclosureCard> {
                       widget.result.isEmpty
                           ? widget.summary
                           : const JsonEncoder.withIndent('  ')
-                              .convert(widget.result),
+                                .convert(widget.result),
                       style: TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 11,

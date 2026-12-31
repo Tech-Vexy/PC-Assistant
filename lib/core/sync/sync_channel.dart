@@ -54,10 +54,7 @@ class ClientSyncChannel implements SyncChannel {
     Map<String, dynamic> data = const {},
   ]) {
     if (_closed) return;
-    _session.sendRaw({
-      'type': syncMessageType(layer, op),
-      ...data,
-    });
+    _session.sendRaw({'type': syncMessageType(layer, op), ...data});
   }
 
   @override
@@ -73,11 +70,7 @@ class ClientSyncChannel implements SyncChannel {
     final id = 'sreq_${DateTime.now().microsecondsSinceEpoch}_${_nextId++}';
     final completer = Completer<Map<String, dynamic>>();
     _pending[id] = completer;
-    _session.sendRaw({
-      'type': syncMessageType(layer, op),
-      'id': id,
-      ...data,
-    });
+    _session.sendRaw({'type': syncMessageType(layer, op), 'id': id, ...data});
     return completer.future.timeout(
       timeout ?? const Duration(seconds: 60),
       onTimeout: () {
@@ -97,11 +90,13 @@ class ClientSyncChannel implements SyncChannel {
     final completer = _pending.remove(id);
     if (completer == null || completer.isCompleted) return true;
     if (msg['ok'] == false) {
-      completer.completeError(SyncRequestException(
-        parsed.layer,
-        'request',
-        msg['error']?.toString() ?? 'Request failed',
-      ));
+      completer.completeError(
+        SyncRequestException(
+          parsed.layer,
+          'request',
+          msg['error']?.toString() ?? 'Request failed',
+        ),
+      );
     } else {
       final data = msg['data'];
       completer.complete(

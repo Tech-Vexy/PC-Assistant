@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:dartantic_ai/dartantic_ai.dart';
+
 import 'agent_thought_bus.dart';
 import '../database/local_database.dart';
 import '../network/cloud_inference_agent.dart';
@@ -36,16 +38,16 @@ class SubAgentSpec {
   });
 
   Map<String, dynamic> toJson() => {
-        'role': role,
-        'instructions': instructions,
-        'allowed_tools': allowedTools,
-        'isolation': isolation,
-        'max_steps': maxSteps,
-        'timeout_ms': timeoutMs,
-        'parent_id': parentId,
-        'depth': depth,
-        'mcp_servers': mcpServers,
-      };
+    'role': role,
+    'instructions': instructions,
+    'allowed_tools': allowedTools,
+    'isolation': isolation,
+    'max_steps': maxSteps,
+    'timeout_ms': timeoutMs,
+    'parent_id': parentId,
+    'depth': depth,
+    'mcp_servers': mcpServers,
+  };
 }
 
 /// Output result of a sub-agent execution run
@@ -69,14 +71,14 @@ class SubAgentExecutionResult {
   });
 
   Map<String, dynamic> toJson() => {
-        'agent_id': agentId,
-        'role': role,
-        'status': status,
-        'steps_taken': stepsTaken,
-        if (output != null) 'output': output,
-        if (error != null) 'error': error,
-        'history_length': toolHistory.length,
-      };
+    'agent_id': agentId,
+    'role': role,
+    'status': status,
+    'steps_taken': stepsTaken,
+    if (output != null) 'output': output,
+    if (error != null) 'error': error,
+    'history_length': toolHistory.length,
+  };
 }
 
 /// Deny-by-default Sub-Agent Orchestrator for the cloud agent
@@ -191,29 +193,35 @@ class SubAgentManager {
     _activeCancellations[agentId] = cancelCompleter;
 
     _runAgentLoop(
-      agentId: agentId,
-      spec: SubAgentSpec(
-        role: role,
-        instructions: instructions,
-        allowedTools: sanitizedTools,
-        isolation: isolation,
-        maxSteps: maxSteps,
-        timeoutMs: timeoutMs,
-        parentId: parentId,
-        depth: depth,
-        mcpServers: mcpServers,
-      ),
-      cancelToken: cancelCompleter,
-    ).then((_) {
-      _activeRunningCount =
-          (_activeRunningCount - 1).clamp(0, maxConcurrentAgents);
-      _activeCancellations.remove(agentId);
-    }).catchError((err) {
-      _activeRunningCount =
-          (_activeRunningCount - 1).clamp(0, maxConcurrentAgents);
-      _activeCancellations.remove(agentId);
-      db.updateAgentStatus(agentId, 'failed', error: err.toString());
-    });
+          agentId: agentId,
+          spec: SubAgentSpec(
+            role: role,
+            instructions: instructions,
+            allowedTools: sanitizedTools,
+            isolation: isolation,
+            maxSteps: maxSteps,
+            timeoutMs: timeoutMs,
+            parentId: parentId,
+            depth: depth,
+            mcpServers: mcpServers,
+          ),
+          cancelToken: cancelCompleter,
+        )
+        .then((_) {
+          _activeRunningCount = (_activeRunningCount - 1).clamp(
+            0,
+            maxConcurrentAgents,
+          );
+          _activeCancellations.remove(agentId);
+        })
+        .catchError((err) {
+          _activeRunningCount = (_activeRunningCount - 1).clamp(
+            0,
+            maxConcurrentAgents,
+          );
+          _activeCancellations.remove(agentId);
+          db.updateAgentStatus(agentId, 'failed', error: err.toString());
+        });
 
     return {
       'status': 'spawned',
@@ -374,8 +382,12 @@ class SubAgentManager {
       );
     } catch (e) {
       timeoutTimer.cancel();
-      db.updateAgentStatus(agentId, 'failed',
-          stepsTaken: stepsTaken, error: e.toString());
+      db.updateAgentStatus(
+        agentId,
+        'failed',
+        stepsTaken: stepsTaken,
+        error: e.toString(),
+      );
       return SubAgentExecutionResult(
         agentId: agentId,
         role: spec.role,

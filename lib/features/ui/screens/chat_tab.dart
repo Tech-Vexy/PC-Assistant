@@ -39,7 +39,7 @@ class ChatTab extends StatefulWidget {
   final VoidCallback? onToggleLive;
   final VoidCallback? onClearChat;
   final Future<void> Function(String toolName, Map<String, dynamic> args)?
-      onDispatchTool;
+  onDispatchTool;
 
   /// Subtitle shown in the top bar when voice is idle (e.g. active
   /// provider name). Defaults to a provider-agnostic label.
@@ -155,8 +155,9 @@ class _ChatTabState extends State<ChatTab> {
     final cs = theme.colorScheme;
     final isCupertino = ZenAdaptive.isCupertino(context);
     final isDark = ZenAdaptive.isDark(context);
-    final liveAccent =
-        isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
+    final liveAccent = isDark
+        ? const Color(0xFF34D399)
+        : const Color(0xFF059669);
 
     // Auto-scroll only when the thread actually grew and the user is
     // already near the bottom — never yank the viewport while they're
@@ -339,9 +340,7 @@ class _ChatTabState extends State<ChatTab> {
           decoration: BoxDecoration(
             color: theme.scaffoldBackgroundColor,
             border: Border(
-              top: BorderSide(
-                color: cs.outlineVariant.withValues(alpha: 0.45),
-              ),
+              top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.45)),
             ),
           ),
           child: SafeArea(
@@ -429,9 +428,7 @@ class _ChatTabState extends State<ChatTab> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: cs.primaryContainer.withValues(alpha: 0.55),
-                border: Border.all(
-                  color: cs.primary.withValues(alpha: 0.3),
-                ),
+                border: Border.all(color: cs.primary.withValues(alpha: 0.3)),
               ),
               child: Icon(
                 isCupertino ? CupertinoIcons.sparkles : Icons.psychology,
@@ -472,10 +469,12 @@ class _ChatTabState extends State<ChatTab> {
     if (msg.toolData != null) {
       final tool = (msg.toolData!['tool'] ?? 'device_tool').toString();
       final isBlocked = msg.toolData!['status'] == 'blocked';
-      final result = (msg.toolData!['result'] as Map<dynamic, dynamic>?)
+      final result =
+          (msg.toolData!['result'] as Map<dynamic, dynamic>?)
               ?.cast<String, dynamic>() ??
           <String, dynamic>{};
-      final canUndo = _undoableTools.contains(tool) &&
+      final canUndo =
+          _undoableTools.contains(tool) &&
           !isBlocked &&
           widget.onDispatchTool != null;
 
@@ -575,8 +574,9 @@ class _ChatTabState extends State<ChatTab> {
           ),
         ),
         child: Column(
-          crossAxisAlignment:
-              isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          crossAxisAlignment: isUser
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
           children: [
             if (!isUser && (msg.thinking?.trim().isNotEmpty ?? false)) ...[
               AgentThoughtCollapsible(
@@ -590,17 +590,11 @@ class _ChatTabState extends State<ChatTab> {
               isUser
                   ? SelectableText(
                       msg.text,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        color: cs.onPrimary,
-                      ),
+                      style: TextStyle(fontSize: 13.5, color: cs.onPrimary),
                     )
                   : MarkdownText(
                       data: msg.text,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        color: cs.onSurface,
-                      ),
+                      style: TextStyle(fontSize: 13.5, color: cs.onSurface),
                     ),
             const SizedBox(height: 4),
             Row(
@@ -650,8 +644,9 @@ class _ChatTabState extends State<ChatTab> {
     final cs = theme.colorScheme;
     final isDark = ZenAdaptive.isDark(context);
     final okColor = isDark ? const Color(0xFF34D399) : const Color(0xFF047857);
-    final warnColor =
-        isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+    final warnColor = isDark
+        ? const Color(0xFFFBBF24)
+        : const Color(0xFFB45309);
 
     if (result.isEmpty) {
       return Text(
@@ -666,7 +661,8 @@ class _ChatTabState extends State<ChatTab> {
       );
     }
     if (result.containsKey('blocked') || result['status'] == 'blocked') {
-      final reason = result['security_alert'] ??
+      final reason =
+          result['security_alert'] ??
           result['reason'] ??
           'Sensitive application active';
       return Text(
@@ -692,8 +688,9 @@ class _ChatTabState extends State<ChatTab> {
     if ((result.containsKey('percentage') || result.containsKey('level')) &&
         result.containsKey('is_charging')) {
       final level = result['percentage'] ?? result['level'];
-      final charging =
-          result['is_charging'] == true ? 'Charging' : 'On battery';
+      final charging = result['is_charging'] == true
+          ? 'Charging'
+          : 'On battery';
       return Wrap(
         spacing: 6,
         runSpacing: 4,
@@ -894,11 +891,11 @@ class _AgentThoughtCollapsibleState extends State<AgentThoughtCollapsible> {
                   Icon(
                     showExpanded
                         ? (isCupertino
-                            ? CupertinoIcons.chevron_up
-                            : Icons.expand_less_rounded)
+                              ? CupertinoIcons.chevron_up
+                              : Icons.expand_less_rounded)
                         : (isCupertino
-                            ? CupertinoIcons.chevron_down
-                            : Icons.expand_more_rounded),
+                              ? CupertinoIcons.chevron_down
+                              : Icons.expand_more_rounded),
                     size: 15,
                     color: cs.primary,
                   ),

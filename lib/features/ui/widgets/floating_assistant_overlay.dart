@@ -1,5 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
+
 import '../theme/zen_theme.dart';
 import 'glass_container.dart';
 
@@ -32,8 +33,8 @@ class FloatingAssistantOverlay extends StatelessWidget {
     final accentColor = isListening
         ? (isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0D9488))
         : isSpeaking
-            ? (isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706))
-            : scheme.primary;
+        ? (isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706))
+        : scheme.primary;
 
     return Positioned(
       top: 48,
@@ -66,10 +67,10 @@ class FloatingAssistantOverlay extends StatelessWidget {
                       transcript.isNotEmpty
                           ? transcript
                           : isListening
-                              ? 'Listening...'
-                              : isSpeaking
-                                  ? 'Speaking...'
-                                  : 'Ready',
+                          ? 'Listening...'
+                          : isSpeaking
+                          ? 'Speaking...'
+                          : 'Ready',
                       style: TextStyle(
                         color: scheme.onSurface,
                         fontSize: 13.5,

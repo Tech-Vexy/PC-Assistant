@@ -88,10 +88,7 @@ class TrajectoryJournal {
   Map<String, dynamic>? getRun(String runId) {
     final run = db.getAgentRun(runId);
     if (run == null) return null;
-    return {
-      ...run,
-      'events': db.getAgentRunEvents(runId),
-    };
+    return {...run, 'events': db.getAgentRunEvents(runId)};
   }
 
   /// Lists runs newest-first with optional filters.
@@ -99,8 +96,7 @@ class TrajectoryJournal {
     String? agentId,
     String? status,
     int limit = 50,
-  }) =>
-      db.listAgentRuns(agentId: agentId, status: status, limit: limit);
+  }) => db.listAgentRuns(agentId: agentId, status: status, limit: limit);
 
   /// Case-insensitive substring search across run prompts, agent ids,
   /// and (when [includeEvents]) event payloads. Returns run summaries
@@ -120,18 +116,16 @@ class TrajectoryJournal {
                  AND instr(lower(e.payload_json), lower(?)) > 0
              )'''
           : '';
-      final rows = db.rawSelect('''
+      final rows = db.rawSelect(
+        '''
         SELECT * FROM agent_runs
         WHERE instr(lower(prompt), lower(?)) > 0
            OR instr(lower(agent_id), lower(?)) > 0
            $eventClause
         ORDER BY created_at DESC LIMIT ?
-      ''', [
-        q,
-        q,
-        if (includeEvents) q,
-        limit,
-      ]);
+      ''',
+        [q, q, if (includeEvents) q, limit],
+      );
       return rows;
     } catch (_) {
       return [];

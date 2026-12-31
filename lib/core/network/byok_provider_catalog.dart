@@ -142,7 +142,8 @@ class ByokProviderCatalog {
       'open-mistral-nemo',
     ],
     fastFallbackModel: 'open-mistral-nemo',
-    modelsCatalogUrl: 'https://docs.mistral.ai/getting-started/models/models_overview/',
+    modelsCatalogUrl:
+        'https://docs.mistral.ai/getting-started/models/models_overview/',
   );
 
   /// Cerebras Inference — free tier, extremely fast open-weight models.
@@ -151,11 +152,7 @@ class ByokProviderCatalog {
     displayName: 'Cerebras',
     baseUrl: 'https://api.cerebras.ai/v1',
     envApiKey: 'CEREBRAS_API_KEY',
-    fallbackModels: [
-      'llama-3.3-70b',
-      'gpt-oss-120b',
-      'llama3.1-8b',
-    ],
+    fallbackModels: ['llama-3.3-70b', 'gpt-oss-120b', 'llama3.1-8b'],
     fastFallbackModel: 'llama3.1-8b',
     modelsCatalogUrl: 'https://inference-docs.cerebras.ai/models/overview',
   );
@@ -185,11 +182,7 @@ class ByokProviderCatalog {
     baseUrl: 'https://api.z.ai/api/paas/v4',
     envApiKey: 'ZAI_API_KEY',
     envApiKeyAlt: 'ZHIPU_API_KEY',
-    fallbackModels: [
-      'glm-4.5-flash',
-      'glm-4.5-air',
-      'glm-4.6',
-    ],
+    fallbackModels: ['glm-4.5-flash', 'glm-4.5-air', 'glm-4.6'],
     fastFallbackModel: 'glm-4.5-flash',
     modelsCatalogUrl: 'https://docs.z.ai/guides/overview/pricing',
   );
@@ -208,7 +201,8 @@ class ByokProviderCatalog {
       'deepseek-ai/DeepSeek-V3',
     ],
     fastFallbackModel: 'meta-llama/Llama-3.3-70B-Instruct',
-    modelsCatalogUrl: 'https://huggingface.co/models?inference_provider=all&sort=trending',
+    modelsCatalogUrl:
+        'https://huggingface.co/models?inference_provider=all&sort=trending',
   );
 
   /// NVIDIA NIM is the default inference provider. The remaining providers
@@ -258,14 +252,16 @@ class ByokProviderCatalog {
     final uri = Uri.parse('${spec.baseUrl}/models');
     final http.Response res;
     try {
-      res = await http.get(
-        uri,
-        headers: {
-          'Authorization': 'Bearer $apiKey',
-          'Accept': 'application/json',
-          ...spec.extraHeaders,
-        },
-      ).timeout(const Duration(seconds: 20));
+      res = await http
+          .get(
+            uri,
+            headers: {
+              'Authorization': 'Bearer $apiKey',
+              'Accept': 'application/json',
+              ...spec.extraHeaders,
+            },
+          )
+          .timeout(const Duration(seconds: 20));
     } on SocketException catch (e) {
       throw ByokCatalogException('Network error: ${e.message}');
     } on Exception catch (e) {
@@ -292,11 +288,12 @@ class ByokProviderCatalog {
       );
     }
 
-    final ids = data
-        .map((m) => m is Map ? m['id']?.toString() ?? '' : '')
-        .where((id) => id.isNotEmpty)
-        .toList()
-      ..sort();
+    final ids =
+        data
+            .map((m) => m is Map ? m['id']?.toString() ?? '' : '')
+            .where((id) => id.isNotEmpty)
+            .toList()
+          ..sort();
 
     if (ids.isEmpty) {
       throw const ByokCatalogException('Provider returned no models.');
@@ -333,7 +330,9 @@ class ByokProviderCatalog {
   /// the provider's environment variables unless [KeyVault.skipEnvFallback] is
   /// true.
   static Future<String?> _apiKeyFor(
-      KeyVault vault, ByokProviderSpec spec) async {
+    KeyVault vault,
+    ByokProviderSpec spec,
+  ) async {
     final stored = await vault.getByokApiKey(spec.id);
     if (stored != null && stored.isNotEmpty) return stored;
     if (vault.skipEnvFallback) return null;
@@ -352,7 +351,9 @@ class ByokProviderCatalog {
   }
 
   static Future<String?> _modelFor(
-      KeyVault vault, ByokProviderSpec spec) async {
+    KeyVault vault,
+    ByokProviderSpec spec,
+  ) async {
     return vault.getByokModel(spec.id);
   }
 }

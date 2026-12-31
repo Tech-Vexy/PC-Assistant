@@ -108,7 +108,10 @@ class SyncSocketChannel implements SyncChannel {
       'type': syncMessageType(layer, 'result'),
       'id': ?id,
       'ok': ok,
-      if (ok) 'data': data ?? <String, dynamic>{} else 'error': error ?? 'error',
+      if (ok)
+        'data': data ?? <String, dynamic>{}
+      else
+        'error': error ?? 'error',
     });
   }
 
@@ -137,11 +140,13 @@ class SyncSocketChannel implements SyncChannel {
     final completer = _pending.remove(id);
     if (completer == null || completer.isCompleted) return true;
     if (msg['ok'] == false) {
-      completer.completeError(SyncRequestException(
-        parsed.layer,
-        'request',
-        msg['error']?.toString() ?? 'Request failed',
-      ));
+      completer.completeError(
+        SyncRequestException(
+          parsed.layer,
+          'request',
+          msg['error']?.toString() ?? 'Request failed',
+        ),
+      );
     } else {
       final data = msg['data'];
       completer.complete(
@@ -186,7 +191,7 @@ class SyncLayerHost {
   /// Optional sink for host-originated layer events (e.g. the daemon
   /// forwards them to its SSE `/api/events` stream).
   final void Function(String layer, String op, Map<String, dynamic> data)?
-      onEvent;
+  onEvent;
 
   SyncLayerHost({this.onEvent});
 
@@ -258,19 +263,18 @@ class SyncLayerHost {
   ) {
     final id = msg['id']?.toString();
     try {
-      socket.add(jsonEncode({
-        'type': syncMessageType(layer, 'result'),
-        'id': ?id,
-        'ok': false,
-        'error': error,
-      }));
+      socket.add(
+        jsonEncode({
+          'type': syncMessageType(layer, 'result'),
+          'id': ?id,
+          'ok': false,
+          'error': error,
+        }),
+      );
     } catch (_) {}
   }
 
-  Future<void> _handleHello(
-    WebSocket socket,
-    Map<String, dynamic> msg,
-  ) async {
+  Future<void> _handleHello(WebSocket socket, Map<String, dynamic> msg) async {
     final requested = msg['layers'];
     final wanted = <String>{
       if (requested is List)
@@ -304,8 +308,8 @@ class SyncLayerHost {
         final seq = raw is int
             ? raw
             : raw is num
-                ? raw.toInt()
-                : int.tryParse('$raw');
+            ? raw.toInt()
+            : int.tryParse('$raw');
         if (layerId != null && layerId.isNotEmpty && seq != null) {
           channel.cursors[layerId] = seq;
         }
@@ -334,10 +338,7 @@ class SyncLayerHost {
     Map<String, dynamic> data, {
     WebSocket? exclude,
   }) {
-    final payload = jsonEncode({
-      'type': syncMessageType(layer, op),
-      ...data,
-    });
+    final payload = jsonEncode({'type': syncMessageType(layer, op), ...data});
     for (final entry in List.of(_enabled.entries)) {
       final socket = entry.key;
       if (socket == exclude || !entry.value.contains(layer)) continue;
@@ -363,9 +364,7 @@ class SyncLayerHost {
       // Only notify deactivation when no other session still uses the layer.
       if (!isLayerActive(id)) {
         try {
-          unawaited(
-            layer.onDeactivated(channel ?? SyncSocketChannel(socket)),
-          );
+          unawaited(layer.onDeactivated(channel ?? SyncSocketChannel(socket)));
         } catch (_) {}
       }
     }

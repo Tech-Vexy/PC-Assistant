@@ -126,14 +126,17 @@ class AgentPolicyEngine {
     // Recursive delete of filesystem root or home. The target must be
     // exactly `/`, `~`, `/*`, or `$HOME` — `/tmp`-style paths are allowed.
     RegExp(
-        r'\brm\s+(?:-[a-zA-Z]*[rf][a-zA-Z]*\s+)+(?:/(?:\s|$)|~(?:\s|/|$)|/\*|\$HOME(?:\s|/|$))'),
+      r'\brm\s+(?:-[a-zA-Z]*[rf][a-zA-Z]*\s+)+(?:/(?:\s|$)|~(?:\s|/|$)|/\*|\$HOME(?:\s|/|$))',
+    ),
     RegExp(r'\brm\s+--no-preserve-root\b'),
     // Disk formatting / raw device writes
     RegExp(r'\bmkfs\b'),
     RegExp(r'\bdd\b[^\n|;&]*\bof=/dev/(sd|nvme|hd|mmcblk|vd)'),
     RegExp(r'>\s*/dev/(sd|nvme|hd|mmcblk|vd)[a-z0-9]*'),
     // Power / boot destruction
-    RegExp(r'\b(shutdown|reboot|halt|poweroff|init\s+[06]|systemctl\s+(poweroff|reboot|halt))\b'),
+    RegExp(
+      r'\b(shutdown|reboot|halt|poweroff|init\s+[06]|systemctl\s+(poweroff|reboot|halt))\b',
+    ),
     // Permission destruction at root
     RegExp(r'\bchmod\s+-R\s+0?777\s+/(?:\s|$)'),
     // Kill every process
@@ -145,7 +148,7 @@ class AgentPolicyEngine {
   final Map<String, List<DateTime>> _callTimestamps = {};
 
   AgentPolicyEngine({Map<String, int>? rateLimits})
-      : _rateLimits = Map.of(rateLimits ?? defaultRateLimits);
+    : _rateLimits = Map.of(rateLimits ?? defaultRateLimits);
 
   /// Overrides the per-minute limit for [toolName].
   /// Pass 0 or negative to disable rate limiting for that tool.
@@ -183,8 +186,7 @@ class AgentPolicyEngine {
         }
       }
 
-      if (!_isSafeShellCommand(command) &&
-          args['confirmed'] != true) {
+      if (!_isSafeShellCommand(command) && args['confirmed'] != true) {
         return PolicyDecision(
           allowed: false,
           risk: PolicyRisk.high,
@@ -198,8 +200,7 @@ class AgentPolicyEngine {
     // 2. Rate limiting (sliding 60s window)
     final limit = _rateLimits[toolName];
     if (limit != null && limit > 0) {
-      final window =
-          _callTimestamps.putIfAbsent(toolName, () => <DateTime>[]);
+      final window = _callTimestamps.putIfAbsent(toolName, () => <DateTime>[]);
       final cutoff = clock.subtract(const Duration(minutes: 1));
       window.removeWhere((t) => t.isBefore(cutoff));
       if (window.length >= limit) {
@@ -228,10 +229,10 @@ class AgentPolicyEngine {
 
   /// Snapshot of the active policy for UI/status surfaces.
   Map<String, dynamic> status() => {
-        'rate_limits': Map<String, int>.from(_rateLimits),
-        'high_risk_tools': highRiskTools.toList()..sort(),
-        'catastrophic_patterns': catastrophicPatterns.length,
-      };
+    'rate_limits': Map<String, int>.from(_rateLimits),
+    'high_risk_tools': highRiskTools.toList()..sort(),
+    'catastrophic_patterns': catastrophicPatterns.length,
+  };
 
   PolicyRisk _riskFor(String toolName) {
     if (highRiskTools.contains(toolName)) return PolicyRisk.high;
@@ -280,8 +281,7 @@ class AgentPolicyEngine {
   };
 
   /// Extracts a shell command string from tools that carry one.
-  static String? _extractCommand(
-      String toolName, Map<String, dynamic> args) {
+  static String? _extractCommand(String toolName, Map<String, dynamic> args) {
     switch (toolName) {
       case 'run_shell_command':
       case 'shizuku_execute':
@@ -358,9 +358,9 @@ class PolicyDecision {
   });
 
   Map<String, dynamic> toJson() => {
-        'allowed': allowed,
-        'risk': risk.name,
-        'reason': reason,
-        'rate_limited': rateLimited,
-      };
+    'allowed': allowed,
+    'risk': risk.name,
+    'reason': reason,
+    'rate_limited': rateLimited,
+  };
 }

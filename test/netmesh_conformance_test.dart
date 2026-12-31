@@ -59,11 +59,7 @@ void main() {
           now,
           cache,
         );
-        expect(
-          verdict.name,
-          c['verdict'],
-          reason: c['name'] as String,
-        );
+        expect(verdict.name, c['verdict'], reason: c['name'] as String);
       }
     });
 
@@ -77,7 +73,8 @@ void main() {
     test('the freshness window is inclusive', () {
       final at = DateTime.now().millisecondsSinceEpoch;
       String ago(int delta) => newRfc3339(
-          DateTime.fromMillisecondsSinceEpoch(at - delta, isUtc: true));
+        DateTime.fromMillisecondsSinceEpoch(at - delta, isUtc: true),
+      );
       expect(checkFreshnessAt(ago(300000), at), Verdict.ok);
       expect(checkFreshnessAt(ago(300001), at), Verdict.stale);
       expect(checkFreshnessAt(ago(-300000), at), Verdict.ok);
@@ -94,8 +91,10 @@ void main() {
     test('a malformed timestamp is refused', () {
       expect(() => parseTimestamp('2026-01-01'), throwsFormatException);
       expect(() => parseTimestamp('not a timestamp'), throwsFormatException);
-      expect(() => parseTimestamp('2026-13-01T00:00:00Z'),
-          throwsFormatException);
+      expect(
+        () => parseTimestamp('2026-13-01T00:00:00Z'),
+        throwsFormatException,
+      );
     });
 
     test('the replay cache forgets an id after the retention window', () {
@@ -179,26 +178,29 @@ void main() {
     });
 
     test('the card canonical bytes match', () {
-      expect(
-        utf8.decode(cardCanonicalBytes(card)),
-        v['card']['canonical'],
-      );
+      expect(utf8.decode(cardCanonicalBytes(card)), v['card']['canonical']);
     });
 
-    test('the Go-produced card signature verifies; a tampered one does not',
-        () async {
-      expect(await verifyCard(card), isTrue);
-      final tampered = AgentCard.fromJson({
-        ...card.toJson(),
-        'displayName': 'coordinator-b',
-      });
-      expect(await verifyCard(tampered), isFalse);
-    });
+    test(
+      'the Go-produced card signature verifies; a tampered one does not',
+      () async {
+        expect(await verifyCard(card), isTrue);
+        final tampered = AgentCard.fromJson({
+          ...card.toJson(),
+          'displayName': 'coordinator-b',
+        });
+        expect(await verifyCard(tampered), isFalse);
+      },
+    );
 
     test('the X25519 shared secret matches Go', () async {
       final shared = await sharedSecret(
-        _unhex('1122334455667788990011223344556677889900112233445566778899001122'),
-        _unhex('ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100'),
+        _unhex(
+          '1122334455667788990011223344556677889900112233445566778899001122',
+        ),
+        _unhex(
+          'ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100',
+        ),
       );
       expect(_hex(shared), v['sessionKey']['shared']);
     });
@@ -213,10 +215,9 @@ void main() {
       expect(_hex(mirrored), _hex(key));
     });
 
-    test('the signed envelope canonical bytes and signature verify',
-        () async {
-      final envJson =
-          (v['signedEnvelope']['envelope'] as Map).cast<String, dynamic>();
+    test('the signed envelope canonical bytes and signature verify', () async {
+      final envJson = (v['signedEnvelope']['envelope'] as Map)
+          .cast<String, dynamic>();
       final env = Envelope.fromJson(envJson);
       expect(
         utf8.decode(canonical(canonicalizeEnvelope(env))),
@@ -229,7 +230,10 @@ void main() {
       );
       tamperedPayload['ct'] =
           'B${(tamperedPayload['ct'] as String).substring(1)}';
-      final tampered = Envelope.fromJson({...envJson, 'payload': tamperedPayload});
+      final tampered = Envelope.fromJson({
+        ...envJson,
+        'payload': tamperedPayload,
+      });
       expect(await checkSignature(tampered), SignatureVerdict.invalid);
     });
 
@@ -333,12 +337,12 @@ void main() {
     final v = _load('mdns_vectors.json');
 
     DnsService service() => defaultService(
-          v['peerId'] as String,
-          v['port'] as int,
-          v['address'] as String,
-          (v['capabilities'] as List).cast<String>(),
-          (v['protocols'] as List).cast<String>(),
-        );
+      v['peerId'] as String,
+      v['port'] as int,
+      v['address'] as String,
+      (v['capabilities'] as List).cast<String>(),
+      (v['protocols'] as List).cast<String>(),
+    );
 
     test('the canonical query matches the vector', () {
       expect(_hex(queryBytes()), v['queryHex']);
@@ -394,10 +398,7 @@ void main() {
         (v['capabilities'] as List).cast<String>(),
         (v['protocols'] as List).cast<String>(),
       );
-      expect(
-        records,
-        (v['records'] as List).cast<String>(),
-      );
+      expect(records, (v['records'] as List).cast<String>());
     });
 
     test('the TTLs match the vector', () {
@@ -470,8 +471,9 @@ void main() {
       for (final raw in v['cases'] as List) {
         final c = raw as Map<String, dynamic>;
         final name = c['name'] as String;
-        final input =
-            Map<String, dynamic>.from(c['input'] as Map<String, dynamic>);
+        final input = Map<String, dynamic>.from(
+          c['input'] as Map<String, dynamic>,
+        );
         final expectedError = c['error'] as String?;
         if (expectedError != null) {
           try {
@@ -483,11 +485,7 @@ void main() {
           continue;
         }
         final result = runFn(c['fn'] as String, input);
-        expect(
-          canonicalize(result),
-          canonicalize(c['output']),
-          reason: name,
-        );
+        expect(canonicalize(result), canonicalize(c['output']), reason: name);
       }
     });
   });
@@ -504,8 +502,9 @@ void main() {
 
     test('the announcement canonical bytes match', () {
       final a = announcementFrom(
-        Map<String, dynamic>.from(v['announcement']['fields']
-            as Map<String, dynamic>),
+        Map<String, dynamic>.from(
+          v['announcement']['fields'] as Map<String, dynamic>,
+        ),
       );
       expect(
         utf8.decode(announcementCanonicalBytes(a)),
@@ -513,34 +512,41 @@ void main() {
       );
     });
 
-    test('the pinned announcement verifies; a tampered address does not',
-        () async {
-      final a = announcementFrom(
-        Map<String, dynamic>.from(v['announcement']['fields']
-            as Map<String, dynamic>),
-      );
-      expect(await verifyAnnouncement(a), isTrue);
+    test(
+      'the pinned announcement verifies; a tampered address does not',
+      () async {
+        final a = announcementFrom(
+          Map<String, dynamic>.from(
+            v['announcement']['fields'] as Map<String, dynamic>,
+          ),
+        );
+        expect(await verifyAnnouncement(a), isTrue);
 
-      final redirected = Announcement(
-        version: a.version,
-        card: a.card,
-        transport: a.transport,
-        address: '203.0.113.7:7777',
-        signature: a.signature,
-      );
-      expect(await verifyAnnouncement(redirected), isFalse);
-    });
+        final redirected = Announcement(
+          version: a.version,
+          card: a.card,
+          transport: a.transport,
+          address: '203.0.113.7:7777',
+          signature: a.signature,
+        );
+        expect(await verifyAnnouncement(redirected), isFalse);
+      },
+    );
 
     test('capabilities and protocols come off the card', () {
       final a = announcementFrom(
-        Map<String, dynamic>.from(v['announcement']['fields']
-            as Map<String, dynamic>),
+        Map<String, dynamic>.from(
+          v['announcement']['fields'] as Map<String, dynamic>,
+        ),
       );
-      expect(announcementCapabilities(a),
-          (v['card']['fields']['capabilities'] as List).cast<String>());
-      expect(announcementProtocols(a),
-          (v['card']['fields']['supportedProtocols'] as List).cast<String>());
+      expect(
+        announcementCapabilities(a),
+        (v['card']['fields']['capabilities'] as List).cast<String>(),
+      );
+      expect(
+        announcementProtocols(a),
+        (v['card']['fields']['supportedProtocols'] as List).cast<String>(),
+      );
     });
   });
 }
-

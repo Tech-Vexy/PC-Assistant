@@ -75,15 +75,16 @@ class FileSyncHostLayer extends HostSyncLayer {
         await _handleDelete(channel, msg);
         return;
       case 'roots':
-        channel.reply('files', msg, data: {
-          'roots': [
-            for (final root in allowedRoots) root.path,
-          ],
-        });
+        channel.reply(
+          'files',
+          msg,
+          data: {
+            'roots': [for (final root in allowedRoots) root.path],
+          },
+        );
         return;
       default:
-        channel.reply('files', msg,
-            ok: false, error: 'Unknown file op: $op');
+        channel.reply('files', msg, ok: false, error: 'Unknown file op: $op');
     }
   }
 
@@ -95,8 +96,9 @@ class FileSyncHostLayer extends HostSyncLayer {
     final path = (rawPath == null || rawPath.trim().isEmpty)
         ? allowedRoots.first.path
         : rawPath.trim();
-    final candidate =
-        p.isAbsolute(path) ? path : p.join(allowedRoots.first.path, path);
+    final candidate = p.isAbsolute(path)
+        ? path
+        : p.join(allowedRoots.first.path, path);
     final normalized = p.normalize(p.absolute(candidate));
     final canonical = _canonicalizePath(normalized);
     if (canonical == null) return null;
@@ -156,8 +158,12 @@ class FileSyncHostLayer extends HostSyncLayer {
     final entity = _resolve(msg['path']?.toString());
     final dir = entity is Directory ? entity : null;
     if (dir == null || !await dir.exists()) {
-      channel.reply('files', msg,
-          ok: false, error: 'Directory not found or access denied');
+      channel.reply(
+        'files',
+        msg,
+        ok: false,
+        error: 'Directory not found or access denied',
+      );
       return;
     }
     final entries = <Map<String, dynamic>>[];
@@ -166,9 +172,7 @@ class FileSyncHostLayer extends HostSyncLayer {
         if (entries.length >= 500) break;
         final stat = await e.stat();
         entries.add({
-          'name': e.uri.pathSegments.isEmpty
-              ? e.path
-              : e.uri.pathSegments.last,
+          'name': e.uri.pathSegments.isEmpty ? e.path : e.uri.pathSegments.last,
           'path': e.path,
           'type': e is Directory ? 'dir' : 'file',
           'size': stat.size,
@@ -179,8 +183,10 @@ class FileSyncHostLayer extends HostSyncLayer {
       channel.reply('files', msg, ok: false, error: e.toString());
       return;
     }
-    entries.sort((a, b) =>
-        (a['type'] == 'dir' ? 0 : 1).compareTo(b['type'] == 'dir' ? 0 : 1));
+    entries.sort(
+      (a, b) =>
+          (a['type'] == 'dir' ? 0 : 1).compareTo(b['type'] == 'dir' ? 0 : 1),
+    );
     channel.reply('files', msg, data: {'entries': entries});
   }
 
@@ -190,24 +196,36 @@ class FileSyncHostLayer extends HostSyncLayer {
   ) async {
     final entity = _resolve(msg['path']?.toString(), mustExist: true);
     if (entity is! File) {
-      channel.reply('files', msg,
-          ok: false, error: 'File not found or access denied');
+      channel.reply(
+        'files',
+        msg,
+        ok: false,
+        error: 'File not found or access denied',
+      );
       return;
     }
     try {
       final stat = await entity.stat();
       if (stat.size > maxPullBytes) {
-        channel.reply('files', msg, ok: false, error:
-            'File too large (${stat.size} bytes > $maxPullBytes)');
+        channel.reply(
+          'files',
+          msg,
+          ok: false,
+          error: 'File too large (${stat.size} bytes > $maxPullBytes)',
+        );
         return;
       }
       final bytes = await entity.readAsBytes();
-      channel.reply('files', msg, data: {
-        'name': entity.uri.pathSegments.last,
-        'path': entity.path,
-        'size': bytes.length,
-        'data': base64Encode(bytes),
-      });
+      channel.reply(
+        'files',
+        msg,
+        data: {
+          'name': entity.uri.pathSegments.last,
+          'path': entity.path,
+          'size': bytes.length,
+          'data': base64Encode(bytes),
+        },
+      );
     } catch (e) {
       channel.reply('files', msg, ok: false, error: e.toString());
     }
@@ -219,15 +237,23 @@ class FileSyncHostLayer extends HostSyncLayer {
   ) async {
     final approver = approvalRequester;
     if (approver == null) {
-      channel.reply('files', msg,
-          ok: false, error: 'File push is not permitted on this host');
+      channel.reply(
+        'files',
+        msg,
+        ok: false,
+        error: 'File push is not permitted on this host',
+      );
       return;
     }
     final rawPath = msg['path']?.toString() ?? '';
     final data = msg['data']?.toString() ?? '';
     if (rawPath.isEmpty || data.isEmpty) {
-      channel.reply('files', msg,
-          ok: false, error: 'path and data are required');
+      channel.reply(
+        'files',
+        msg,
+        ok: false,
+        error: 'path and data are required',
+      );
       return;
     }
     final approved = await approver('sync_file_push', {
@@ -235,25 +261,28 @@ class FileSyncHostLayer extends HostSyncLayer {
       'size': data.length,
     });
     if (!approved) {
-      channel.reply('files', msg,
-          ok: false, error: 'Push denied or approval timed out');
+      channel.reply(
+        'files',
+        msg,
+        ok: false,
+        error: 'Push denied or approval timed out',
+      );
       return;
     }
     final target = _resolve(rawPath);
     if (target is! File) {
-      channel.reply('files', msg,
-          ok: false, error: 'Invalid push target');
+      channel.reply('files', msg, ok: false, error: 'Invalid push target');
       return;
     }
     try {
       final bytes = base64Decode(data);
       await target.parent.create(recursive: true);
       await target.writeAsBytes(bytes, flush: true);
-      channel.reply('files', msg, data: {
-        'status': 'done',
-        'path': target.path,
-        'size': bytes.length,
-      });
+      channel.reply(
+        'files',
+        msg,
+        data: {'status': 'done', 'path': target.path, 'size': bytes.length},
+      );
     } catch (e) {
       channel.reply('files', msg, ok: false, error: e.toString());
     }
@@ -265,20 +294,27 @@ class FileSyncHostLayer extends HostSyncLayer {
   ) async {
     final approver = approvalRequester;
     if (approver == null) {
-      channel.reply('files', msg,
-          ok: false, error: 'File delete is not permitted on this host');
+      channel.reply(
+        'files',
+        msg,
+        ok: false,
+        error: 'File delete is not permitted on this host',
+      );
       return;
     }
     final rawPath = msg['path']?.toString() ?? '';
     if (rawPath.isEmpty) {
-      channel.reply('files', msg,
-          ok: false, error: 'path is required');
+      channel.reply('files', msg, ok: false, error: 'path is required');
       return;
     }
     final approved = await approver('sync_file_delete', {'path': rawPath});
     if (!approved) {
-      channel.reply('files', msg,
-          ok: false, error: 'Delete denied or approval timed out');
+      channel.reply(
+        'files',
+        msg,
+        ok: false,
+        error: 'Delete denied or approval timed out',
+      );
       return;
     }
     final entity = _resolve(rawPath, mustExist: true);
@@ -288,8 +324,7 @@ class FileSyncHostLayer extends HostSyncLayer {
       } else if (entity is Directory) {
         await entity.delete(recursive: false);
       } else {
-        channel.reply('files', msg,
-            ok: false, error: 'Path not found');
+        channel.reply('files', msg, ok: false, error: 'Path not found');
         return;
       }
       channel.reply('files', msg, data: {'status': 'done'});
@@ -334,9 +369,7 @@ class FileSyncClientLayer extends SyncLayer {
   Future<List<Map<String, dynamic>>> list({String? path}) async {
     final channel = _channel;
     if (channel == null) return const [];
-    final res = await channel.request('files', 'list', {
-      'path': ?path,
-    });
+    final res = await channel.request('files', 'list', {'path': ?path});
     final entries = res['entries'];
     if (entries is! List) return const [];
     return entries

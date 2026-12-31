@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import '../theme/zen_theme.dart';
 
 /// Descriptor for a single segment in [AdaptiveSegmentedControl].
@@ -9,11 +10,7 @@ class AdaptiveSegment<T extends Object> {
   final String label;
   final IconData? icon;
 
-  const AdaptiveSegment({
-    required this.value,
-    required this.label,
-    this.icon,
-  });
+  const AdaptiveSegment({required this.value, required this.label, this.icon});
 }
 
 /// Renders a `CupertinoSlidingSegmentedControl` on macOS/iOS and a Material 3
@@ -311,10 +308,7 @@ class AdaptiveNavigation {
     if (ZenAdaptive.isCupertino(context)) {
       return Navigator.push<T>(
         context,
-        CupertinoPageRoute<T>(
-          title: title,
-          builder: (_) => child,
-        ),
+        CupertinoPageRoute<T>(title: title, builder: (_) => child),
       );
     }
 
@@ -441,10 +435,7 @@ class AdaptiveNavigation {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                message,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              Text(message, style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 12),
               TextField(
                 controller: ctrl,

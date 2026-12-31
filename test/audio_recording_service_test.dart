@@ -8,19 +8,19 @@ void main() {
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('com.llfbandit.record/messages'),
-      (MethodCall methodCall) async {
-        return null;
-      },
-    );
+          const MethodChannel('com.llfbandit.record/messages'),
+          (MethodCall methodCall) async {
+            return null;
+          },
+        );
   });
 
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('com.llfbandit.record/messages'),
-      null,
-    );
+          const MethodChannel('com.llfbandit.record/messages'),
+          null,
+        );
   });
 
   group('AudioRecordingService Tests', () {

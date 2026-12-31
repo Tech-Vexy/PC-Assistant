@@ -63,10 +63,7 @@ class IntentResolver {
   /// Resolves a user input string to an intent.
   ResolvedIntent resolve(String input) {
     if (input.trim().isEmpty) {
-      return const ResolvedIntent(
-        type: IntentType.unknown,
-        confidence: 0.0,
-      );
+      return const ResolvedIntent(type: IntentType.unknown, confidence: 0.0);
     }
 
     final lower = input.toLowerCase().trim();
@@ -118,10 +115,7 @@ class IntentResolver {
             return ResolvedIntent(
               type: IntentType.openApplication,
               target: app.packageName,
-              parameters: {
-                'label': app.label,
-                'requestedName': target,
-              },
+              parameters: {'label': app.label, 'requestedName': target},
               confidence: 0.9,
             );
           }
@@ -132,10 +126,7 @@ class IntentResolver {
             return ResolvedIntent(
               type: IntentType.openApplication,
               target: fuzzy.first.packageName,
-              parameters: {
-                'label': fuzzy.first.label,
-                'requestedName': target,
-              },
+              parameters: {'label': fuzzy.first.label, 'requestedName': target},
               confidence: 0.6,
             );
           }

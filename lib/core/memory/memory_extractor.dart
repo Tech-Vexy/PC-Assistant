@@ -56,8 +56,10 @@ bool _shouldExtract(String userMessage) {
   if (trivial.contains(trimmed)) return false;
 
   // Need at least 2 distinctive keywords (3+ chars)
-  final words =
-      trimmed.split(RegExp(r'\s+')).where((w) => w.length >= 3).toSet();
+  final words = trimmed
+      .split(RegExp(r'\s+'))
+      .where((w) => w.length >= 3)
+      .toSet();
   return words.length >= 2;
 }
 
@@ -108,10 +110,7 @@ class MemoryExtractor {
   final CloudInferenceAgent? dartanticAgent;
   final LlmClient? llmClient;
 
-  const MemoryExtractor({
-    this.dartanticAgent,
-    this.llmClient,
-  });
+  const MemoryExtractor({this.dartanticAgent, this.llmClient});
 
   bool get _hasLlm => dartanticAgent != null || llmClient != null;
 
@@ -192,21 +191,23 @@ class MemoryExtractor {
           if (text.isNotEmpty) out.add(ExtractedMemory(text: text));
         } else if (item is Map) {
           final map = Map<String, dynamic>.from(item);
-          final text = map['text']?.toString().trim() ??
+          final text =
+              map['text']?.toString().trim() ??
               map['memory']?.toString().trim() ??
               '';
           if (text.isEmpty) continue;
           var category = map['category']?.toString().toLowerCase() ?? '';
           if (!validCategories.contains(category)) category = 'general';
-          final importance =
-              ((map['importance'] as num?)?.toDouble() ?? 0.6)
-                  .clamp(0.3, 0.95)
-                  .toDouble();
-          out.add(ExtractedMemory(
-            text: text,
-            category: category,
-            importance: importance,
-          ));
+          final importance = ((map['importance'] as num?)?.toDouble() ?? 0.6)
+              .clamp(0.3, 0.95)
+              .toDouble();
+          out.add(
+            ExtractedMemory(
+              text: text,
+              category: category,
+              importance: importance,
+            ),
+          );
         }
       }
       return out;

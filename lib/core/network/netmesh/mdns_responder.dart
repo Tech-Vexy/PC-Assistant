@@ -91,22 +91,22 @@ class ResponderOptions {
 /// Advertises this agent over multicast DNS.
 class Responder {
   Responder(ResponderOptions options)
-      : opts = options,
-        publishedAddress = options.address ?? '',
-        base = defaultService(
-          options.peerId,
-          options.port,
-          options.address ?? '',
-          options.capabilities,
-          options.protocols,
-        ),
-        service = defaultService(
-          options.peerId,
-          options.port,
-          options.address ?? '',
-          options.capabilities,
-          options.protocols,
-        );
+    : opts = options,
+      publishedAddress = options.address ?? '',
+      base = defaultService(
+        options.peerId,
+        options.port,
+        options.address ?? '',
+        options.capabilities,
+        options.protocols,
+      ),
+      service = defaultService(
+        options.peerId,
+        options.port,
+        options.address ?? '',
+        options.capabilities,
+        options.protocols,
+      );
 
   final ResponderOptions opts;
   final DnsService base;
@@ -310,13 +310,18 @@ class Responder {
     if (_closed) return 'none';
     final start = DateTime.now().millisecondsSinceEpoch;
     for (var i = 0; i < opts.probeCount; i++) {
-      final wait = start + i * opts.probeInterval - DateTime.now().millisecondsSinceEpoch;
+      final wait =
+          start +
+          i * opts.probeInterval -
+          DateTime.now().millisecondsSinceEpoch;
       if (wait > 0) await _sleep(wait);
       if (_closed) return 'none';
       _sendProbes();
     }
     final rest =
-        start + opts.probeCount * opts.probeInterval - DateTime.now().millisecondsSinceEpoch;
+        start +
+        opts.probeCount * opts.probeInterval -
+        DateTime.now().millisecondsSinceEpoch;
     if (rest > 0) await _sleep(rest);
     return _outcome;
   }
@@ -327,11 +332,19 @@ class Responder {
     final instance = serviceInstanceFullName(service);
     final instanceRecords = uniqueRecords(service, instance);
     if (instanceRecords.isNotEmpty) {
-      _send(probeBytes(instance, instanceRecords), multicastPort, multicastGroup);
+      _send(
+        probeBytes(instance, instanceRecords),
+        multicastPort,
+        multicastGroup,
+      );
     }
     final hostRecords = uniqueRecords(service, service.host);
     if (hostRecords.isNotEmpty) {
-      _send(probeBytes(service.host, hostRecords), multicastPort, multicastGroup);
+      _send(
+        probeBytes(service.host, hostRecords),
+        multicastPort,
+        multicastGroup,
+      );
     }
     _probes += 2;
   }
@@ -408,7 +421,12 @@ class Responder {
   }
 
   /// Answers a probe for a name this responder owns.
-  void _defend(String name, DnsMessage parsed, String fromAddress, int fromPort) {
+  void _defend(
+    String name,
+    DnsMessage parsed,
+    String fromAddress,
+    int fromPort,
+  ) {
     final records = uniqueRecords(_currentService(), name);
     if (records.isEmpty) return;
     _defenses += 1;
@@ -485,8 +503,7 @@ class Responder {
         }
       }
       if (a == null || a.rdata.length < 4) continue;
-      final address =
-          '${a.rdata[0]}.${a.rdata[1]}.${a.rdata[2]}.${a.rdata[3]}';
+      final address = '${a.rdata[0]}.${a.rdata[1]}.${a.rdata[2]}.${a.rdata[3]}';
       try {
         hook(peerId, '$address:$port');
       } catch (_) {

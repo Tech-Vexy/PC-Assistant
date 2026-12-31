@@ -35,13 +35,14 @@ class Announcement {
   });
 
   factory Announcement.fromJson(Map<String, dynamic> j) => Announcement(
-        version: j['version'] as String? ?? '',
-        card: AgentCard.fromJson(
-            Map<String, dynamic>.from(j['card'] as Map? ?? const {})),
-        transport: j['transport'] as String? ?? '',
-        address: j['address'] as String? ?? '',
-        signature: j['signature'] as String? ?? '',
-      );
+    version: j['version'] as String? ?? '',
+    card: AgentCard.fromJson(
+      Map<String, dynamic>.from(j['card'] as Map? ?? const {}),
+    ),
+    transport: j['transport'] as String? ?? '',
+    address: j['address'] as String? ?? '',
+    signature: j['signature'] as String? ?? '',
+  );
 
   final String version;
   final AgentCard card;
@@ -50,12 +51,12 @@ class Announcement {
   String signature;
 
   Map<String, dynamic> toJson() => {
-        'version': version,
-        'card': card.toJson(),
-        'transport': transport,
-        'address': address,
-        'signature': signature,
-      };
+    'version': version,
+    'card': card.toJson(),
+    'transport': transport,
+    'address': address,
+    'signature': signature,
+  };
 }
 
 /// The canonical form of an announcement: the fields, with the card
@@ -64,11 +65,11 @@ class Announcement {
 /// The card's canonical form is used rather than its wire form,
 /// because the canonical form is what every SDK agrees on.
 Map<String, Json> announcementCanonicalMap(Announcement a) => {
-      'version': a.version,
-      'transport': a.transport,
-      'address': a.address,
-      'card': cardCanonicalMap(a.card),
-    };
+  'version': a.version,
+  'transport': a.transport,
+  'address': a.address,
+  'card': cardCanonicalMap(a.card),
+};
 
 /// The canonical bytes of an announcement — what gets signed.
 Uint8List announcementCanonicalBytes(Announcement a) =>
@@ -111,17 +112,19 @@ Future<bool> verifyAnnouncement(Announcement a) async {
 }
 
 /// Builds an unsigned announcement.
-Announcement newAnnouncement(AgentCard card, String transport, String address) =>
-    Announcement(
-      version: announceVersion,
-      card: card,
-      transport: transport,
-      address: address,
-    );
+Announcement newAnnouncement(
+  AgentCard card,
+  String transport,
+  String address,
+) => Announcement(
+  version: announceVersion,
+  card: card,
+  transport: transport,
+  address: address,
+);
 
 /// What an announcement says the agent can do.
 List<String> announcementCapabilities(Announcement a) => a.card.capabilities;
 
 /// What an announcement says the agent speaks.
-List<String> announcementProtocols(Announcement a) =>
-    a.card.supportedProtocols;
+List<String> announcementProtocols(Announcement a) => a.card.supportedProtocols;

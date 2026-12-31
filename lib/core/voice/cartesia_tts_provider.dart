@@ -43,11 +43,8 @@ class CartesiaTtsProvider extends StreamingTtsProvider {
   });
 
   Uri get _uri => Uri.parse(baseUrl).replace(
-        queryParameters: {
-          'api_key': apiKey,
-          'cartesia_version': cartesiaVersion,
-        },
-      );
+    queryParameters: {'api_key': apiKey, 'cartesia_version': cartesiaVersion},
+  );
 
   Future<void> _ensureConnected() async {
     if (_channel != null || _closed) return;
@@ -85,8 +82,7 @@ class CartesiaTtsProvider extends StreamingTtsProvider {
       return;
     }
     final contextId = msg['context_id']?.toString();
-    final controller =
-        contextId == null ? null : _contexts[contextId];
+    final controller = contextId == null ? null : _contexts[contextId];
     if (controller == null) return;
 
     switch (msg['type']?.toString()) {
@@ -122,30 +118,34 @@ class CartesiaTtsProvider extends StreamingTtsProvider {
     final contextId =
         'ctx_${DateTime.now().microsecondsSinceEpoch}_${_contextCounter++}';
     late final StreamController<Uint8List> controller;
-    controller = StreamController<Uint8List>(onCancel: () {
-      // Consumer walked away (barge-in / interrupted reply) — stop Cartesia
-      // from streaming audio nobody will play.
-      _contexts.remove(contextId);
-      cancelContext(contextId);
-    });
+    controller = StreamController<Uint8List>(
+      onCancel: () {
+        // Consumer walked away (barge-in / interrupted reply) — stop Cartesia
+        // from streaming audio nobody will play.
+        _contexts.remove(contextId);
+        cancelContext(contextId);
+      },
+    );
     _contexts[contextId] = controller;
 
     () async {
       try {
         await _ensureConnected();
-        _channel?.sink.add(jsonEncode({
-          'model_id': modelId,
-          'transcript': text,
-          'voice': voiceId,
-          'language': language,
-          'context_id': contextId,
-          'output_format': {
-            'container': 'raw',
-            'encoding': 'pcm_s16le',
-            'sample_rate': sampleRate,
-          },
-          'continue': false,
-        }));
+        _channel?.sink.add(
+          jsonEncode({
+            'model_id': modelId,
+            'transcript': text,
+            'voice': voiceId,
+            'language': language,
+            'context_id': contextId,
+            'output_format': {
+              'container': 'raw',
+              'encoding': 'pcm_s16le',
+              'sample_rate': sampleRate,
+            },
+            'continue': false,
+          }),
+        );
       } catch (e) {
         _contexts.remove(contextId);
         if (!controller.isClosed) {
@@ -162,10 +162,7 @@ class CartesiaTtsProvider extends StreamingTtsProvider {
   void cancelContext(String? contextId) {
     if (contextId == null) return;
     try {
-      _channel?.sink.add(jsonEncode({
-        'context_id': contextId,
-        'cancel': true,
-      }));
+      _channel?.sink.add(jsonEncode({'context_id': contextId, 'cancel': true}));
     } catch (_) {}
   }
 

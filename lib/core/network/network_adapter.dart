@@ -63,11 +63,7 @@ class NetworkEvent {
   final String? deviceId;
   final Map<String, dynamic> data;
 
-  const NetworkEvent({
-    required this.type,
-    this.deviceId,
-    this.data = const {},
-  });
+  const NetworkEvent({required this.type, this.deviceId, this.data = const {}});
 }
 
 /// An established session with a remote device node.
@@ -125,7 +121,7 @@ class BridgeNetworkAdapter implements NetworkAdapter {
       StreamController<NetworkEvent>.broadcast();
 
   BridgeNetworkAdapter({DiscoveryService? discovery})
-      : _discovery = discovery ?? DiscoveryService();
+    : _discovery = discovery ?? DiscoveryService();
 
   @override
   Future<List<RemoteDevice>> discoverDevices() async {
@@ -155,10 +151,7 @@ class BridgeNetworkAdapter implements NetworkAdapter {
   static bool _looksLikeUrl(String value) => value.contains('://');
 
   @override
-  Future<RemoteSession> connect(
-    String deviceId, {
-    String? authToken,
-  }) async {
+  Future<RemoteSession> connect(String deviceId, {String? authToken}) async {
     final device = _resolveDevice(deviceId);
     if (device == null) {
       throw StateError('Unknown remote device: $deviceId');

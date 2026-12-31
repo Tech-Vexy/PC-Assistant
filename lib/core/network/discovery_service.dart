@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:http/http.dart' as http;
 
 import 'tls_pinning.dart';
@@ -55,17 +56,17 @@ class DiscoveredPcServer {
   }
 
   Map<String, dynamic> toJson() => {
-        'service': service,
-        'version': version,
-        'hostname': hostname,
-        'platform': platform,
-        'port': port,
-        'ip': ip,
-        'url': url,
-        if (tlsFingerprint != null) 'tls_fingerprint': tlsFingerprint,
-        if (plainUrl != null) 'plain_url': plainUrl,
-        'discoveredAt': discoveredAt.toIso8601String(),
-      };
+    'service': service,
+    'version': version,
+    'hostname': hostname,
+    'platform': platform,
+    'port': port,
+    'ip': ip,
+    'url': url,
+    if (tlsFingerprint != null) 'tls_fingerprint': tlsFingerprint,
+    if (plainUrl != null) 'plain_url': plainUrl,
+    'discoveredAt': discoveredAt.toIso8601String(),
+  };
 }
 
 /// Discovers running PC Assistant desktop servers across the local Wi-Fi / LAN subnet
@@ -77,7 +78,7 @@ class DiscoveryService {
   final http.Client _httpClient;
 
   DiscoveryService({http.Client? httpClient})
-      : _httpClient = httpClient ?? http.Client();
+    : _httpClient = httpClient ?? http.Client();
 
   /// Scans the local network via UDP broadcast on port 35500.
   /// Returns a deduplicated list of discovered PC Assistant instances.
@@ -146,9 +147,7 @@ class DiscoveryService {
       try {
         // Try /api/discovery first
         final discRes = await probeClient
-            .get(
-              Uri.parse('$cleanUrl/api/discovery'),
-            )
+            .get(Uri.parse('$cleanUrl/api/discovery'))
             .timeout(const Duration(seconds: 3));
 
         if (discRes.statusCode == 200) {
@@ -162,9 +161,7 @@ class DiscoveryService {
       // Fallback: try /health
       try {
         final healthRes = await probeClient
-            .get(
-              Uri.parse('$cleanUrl/health'),
-            )
+            .get(Uri.parse('$cleanUrl/health'))
             .timeout(const Duration(seconds: 3));
 
         if (healthRes.statusCode == 200) {

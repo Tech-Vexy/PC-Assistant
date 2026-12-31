@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
+
 import 'package:record/record.dart';
+
 import 'voice_activity_detector.dart';
 
 /// Audio recording service that streams microphone audio in raw PCM16 mono format
@@ -13,11 +15,9 @@ class AudioRecordingService {
   bool _isRecording = false;
   bool _isAssistantSpeaking = false;
 
-  AudioRecordingService({
-    AudioRecorder? recorder,
-    VoiceActivityDetector? vad,
-  })  : _recorder = recorder ?? AudioRecorder(),
-        _vad = vad ?? VoiceActivityDetector();
+  AudioRecordingService({AudioRecorder? recorder, VoiceActivityDetector? vad})
+    : _recorder = recorder ?? AudioRecorder(),
+      _vad = vad ?? VoiceActivityDetector();
 
   bool get isRecording => _isRecording;
   VoiceActivityDetector get vad => _vad;
@@ -70,8 +70,10 @@ class AudioRecordingService {
             return;
           }
 
-          final vadRes =
-              _vad.process(chunk, isAssistantSpeaking: _isAssistantSpeaking);
+          final vadRes = _vad.process(
+            chunk,
+            isAssistantSpeaking: _isAssistantSpeaking,
+          );
           onSpeechStatusChanged?.call(vadRes.isSpeech, vadRes.rms);
 
           if (vadRes.shouldBargeIn) {

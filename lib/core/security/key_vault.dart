@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+
 import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -35,7 +36,7 @@ class KeyVault {
   final bool skipEnvFallback;
 
   KeyVault({FlutterSecureStorage? storage, this.skipEnvFallback = false})
-      : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? const FlutterSecureStorage();
 
   /// Saves the PC Assistant Server URL (e.g. http://localhost:3000 or LAN IP)
   Future<void> setPcServerUrl(String url) async {
@@ -194,7 +195,8 @@ class KeyVault {
     }
     if (!skipEnvFallback) {
       try {
-        final env = Platform.environment['NVIDIA_API_KEY'] ??
+        final env =
+            Platform.environment['NVIDIA_API_KEY'] ??
             Platform.environment['NIM_API_KEY'];
         if (env != null && env.isNotEmpty) {
           return env;
@@ -302,7 +304,8 @@ class KeyVault {
     if (val != null && val.isNotEmpty) return val;
     if (!skipEnvFallback) {
       try {
-        final env = Platform.environment['ACTIVE_LLM_PROVIDER'] ??
+        final env =
+            Platform.environment['ACTIVE_LLM_PROVIDER'] ??
             Platform.environment['PREFERRED_PROVIDER'];
         if (env != null && env.isNotEmpty) return env;
       } catch (_) {}
@@ -350,7 +353,9 @@ class KeyVault {
   /// Saves whether continuous background hotword detection is enabled
   Future<void> setHotwordEnabled(bool enabled) async {
     await _storage.write(
-        key: _hotwordEnabledKey, value: enabled ? 'true' : 'false');
+      key: _hotwordEnabledKey,
+      value: enabled ? 'true' : 'false',
+    );
   }
 
   /// Retrieves whether continuous background hotword detection is enabled (default false)

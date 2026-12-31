@@ -38,19 +38,19 @@ class Envelope implements EnvelopeLike {
   });
 
   factory Envelope.fromJson(Map<String, dynamic> j) => Envelope(
-        type: j['type'] as String? ?? '',
-        version: j['version'] as String? ?? '',
-        from: j['from'] as String? ?? '',
-        to: j['to'] as String? ?? '',
-        sessionId: j['sessionId'] as String?,
-        id: j['id'] as String? ?? '',
-        ts: j['ts'] as String? ?? '',
-        ttl: j['ttl'] is num ? (j['ttl'] as num).toInt() : null,
-        appProtocol: j['appProtocol'] as String?,
-        appVersion: j['appVersion'] as String?,
-        payload: j['payload'],
-        signature: j['signature'] as String?,
-      );
+    type: j['type'] as String? ?? '',
+    version: j['version'] as String? ?? '',
+    from: j['from'] as String? ?? '',
+    to: j['to'] as String? ?? '',
+    sessionId: j['sessionId'] as String?,
+    id: j['id'] as String? ?? '',
+    ts: j['ts'] as String? ?? '',
+    ttl: j['ttl'] is num ? (j['ttl'] as num).toInt() : null,
+    appProtocol: j['appProtocol'] as String?,
+    appVersion: j['appVersion'] as String?,
+    payload: j['payload'],
+    signature: j['signature'] as String?,
+  );
 
   @override
   final String type;
@@ -78,35 +78,35 @@ class Envelope implements EnvelopeLike {
   final String? signature;
 
   Map<String, dynamic> toJson() => {
-        'type': type,
-        'version': version,
-        'from': from,
-        'to': to,
-        if (sessionId != null) 'sessionId': sessionId,
-        'id': id,
-        'ts': ts,
-        if (ttl != null) 'ttl': ttl,
-        if (appProtocol != null) 'appProtocol': appProtocol,
-        if (appVersion != null) 'appVersion': appVersion,
-        'payload': payload,
-        'signature': signature ?? '',
-      };
+    'type': type,
+    'version': version,
+    'from': from,
+    'to': to,
+    if (sessionId != null) 'sessionId': sessionId,
+    'id': id,
+    'ts': ts,
+    if (ttl != null) 'ttl': ttl,
+    if (appProtocol != null) 'appProtocol': appProtocol,
+    if (appVersion != null) 'appVersion': appVersion,
+    'payload': payload,
+    'signature': signature ?? '',
+  };
 
   /// A copy with replaced fields (used when sealing the payload).
   Envelope copyWith({Json? payload, String? signature}) => Envelope(
-        type: type,
-        version: version,
-        from: from,
-        to: to,
-        sessionId: sessionId,
-        id: id,
-        ts: ts,
-        ttl: ttl,
-        appProtocol: appProtocol,
-        appVersion: appVersion,
-        payload: payload ?? this.payload,
-        signature: signature ?? this.signature,
-      );
+    type: type,
+    version: version,
+    from: from,
+    to: to,
+    sessionId: sessionId,
+    id: id,
+    ts: ts,
+    ttl: ttl,
+    appProtocol: appProtocol,
+    appVersion: appVersion,
+    payload: payload ?? this.payload,
+    signature: signature ?? this.signature,
+  );
 }
 
 /// Builds an envelope with a fresh id, timestamp and empty signature.
@@ -120,21 +120,20 @@ Envelope newEnvelope({
   int? ttl,
   String? appProtocol,
   String? appVersion,
-}) =>
-    Envelope(
-      type: type,
-      version: version,
-      from: from,
-      to: to,
-      sessionId: sessionId,
-      id: newId(),
-      ts: newRfc3339(),
-      ttl: ttl,
-      appProtocol: appProtocol,
-      appVersion: appVersion,
-      payload: payload,
-      signature: '',
-    );
+}) => Envelope(
+  type: type,
+  version: version,
+  from: from,
+  to: to,
+  sessionId: sessionId,
+  id: newId(),
+  ts: newRfc3339(),
+  ttl: ttl,
+  appProtocol: appProtocol,
+  appVersion: appVersion,
+  payload: payload,
+  signature: '',
+);
 
 /// A random RFC4122 v4 id.
 String newId() {
@@ -153,7 +152,9 @@ const int maxEnvelopeBytes = 16 * 1024 * 1024;
 Future<void> writeFrame(Envelope env, ByteChannel w) async {
   final bytes = Uint8List.fromList(utf8.encode(jsonEncode(env.toJson())));
   if (bytes.length > maxEnvelopeBytes) {
-    throw ArgumentError('envelope too large: ${bytes.length} bytes (max 16 MiB)');
+    throw ArgumentError(
+      'envelope too large: ${bytes.length} bytes (max 16 MiB)',
+    );
   }
   final len = ByteData(4)..setUint32(0, bytes.length);
   await w.write(len.buffer.asUint8List());

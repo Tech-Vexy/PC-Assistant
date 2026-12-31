@@ -139,14 +139,13 @@ class WorkflowPatternMiner {
     }
 
     // Rank candidates by occurrence count, then recency.
-    final candidates = patterns.values
-        .where((p) => p.runIds.length >= minOccurrences)
-        .toList()
-      ..sort((a, b) {
-        final c = b.runIds.length.compareTo(a.runIds.length);
-        if (c != 0) return c;
-        return (b.latestCreatedAt ?? 0).compareTo(a.latestCreatedAt ?? 0);
-      });
+    final candidates =
+        patterns.values.where((p) => p.runIds.length >= minOccurrences).toList()
+          ..sort((a, b) {
+            final c = b.runIds.length.compareTo(a.runIds.length);
+            if (c != 0) return c;
+            return (b.latestCreatedAt ?? 0).compareTo(a.latestCreatedAt ?? 0);
+          });
 
     final saved = <MinedWorkflow>[];
     for (final pattern in candidates) {
@@ -173,8 +172,7 @@ class WorkflowPatternMiner {
         markdownContent: markdown,
         steps: pattern.steps,
         tags: const ['auto-learned'],
-        changeSummary:
-            'Auto-learned from $occurrences repeated executions',
+        changeSummary: 'Auto-learned from $occurrences repeated executions',
       );
 
       final status = result['status']?.toString();
@@ -184,12 +182,14 @@ class WorkflowPatternMiner {
           workflowName: name,
           occurrences: occurrences,
         );
-        saved.add(MinedWorkflow(
-          name: name,
-          description: description,
-          occurrences: occurrences,
-          steps: pattern.steps,
-        ));
+        saved.add(
+          MinedWorkflow(
+            name: name,
+            description: description,
+            occurrences: occurrences,
+            steps: pattern.steps,
+          ),
+        );
       } else {
         // Guard-blocked or otherwise rejected — record anyway so the
         // pattern is not retried on every mine.
@@ -234,10 +234,7 @@ class WorkflowPatternMiner {
       }
 
       sawToolCall = true;
-      steps.add({
-        'tool': tool,
-        'args': _plainJson(map['args']),
-      });
+      steps.add({'tool': tool, 'args': _plainJson(map['args'])});
     }
 
     return sawToolCall ? steps : null;
@@ -253,14 +250,17 @@ class WorkflowPatternMiner {
   }
 
   static List<Map<String, dynamic>> _normalizeSteps(
-      List<Map<String, dynamic>> steps) {
+    List<Map<String, dynamic>> steps,
+  ) {
     return steps
-        .map((s) => {
-              'tool': s['tool']?.toString() ?? '',
-              'args': s['args'] is Map
-                  ? Map<String, dynamic>.from(s['args'] as Map)
-                  : <String, dynamic>{},
-            })
+        .map(
+          (s) => {
+            'tool': s['tool']?.toString() ?? '',
+            'args': s['args'] is Map
+                ? Map<String, dynamic>.from(s['args'] as Map)
+                : <String, dynamic>{},
+          },
+        )
         .toList();
   }
 
@@ -268,8 +268,7 @@ class WorkflowPatternMiner {
     if (value is Map) {
       final keys = value.keys.map((k) => k.toString()).toList()..sort();
       final entries = keys
-          .map((k) =>
-              '${jsonEncode(k)}:${_canonicalJson(value[k])}')
+          .map((k) => '${jsonEncode(k)}:${_canonicalJson(value[k])}')
           .join(',');
       return '{$entries}';
     }
@@ -329,22 +328,28 @@ class WorkflowPatternMiner {
     return steps.map((s) => s['tool']).join(' → ');
   }
 
-  String _markdown(String name, String description, int occurrences,
-      _Pattern pattern) {
+  String _markdown(
+    String name,
+    String description,
+    int occurrences,
+    _Pattern pattern,
+  ) {
     final buffer = StringBuffer()
       ..writeln('# $name')
       ..writeln()
       ..writeln(
-          '> Auto-learned routine — saved automatically after the same sequence '
-          'of actions was repeated $occurrences times.')
+        '> Auto-learned routine — saved automatically after the same sequence '
+        'of actions was repeated $occurrences times.',
+      )
       ..writeln()
       ..writeln('## Steps')
       ..writeln();
     for (var i = 0; i < pattern.steps.length; i++) {
       final step = pattern.steps[i];
       final argsJson = _canonicalJson(step['args']);
-      final shortArgs =
-          argsJson.length > 120 ? '${argsJson.substring(0, 120)}…' : argsJson;
+      final shortArgs = argsJson.length > 120
+          ? '${argsJson.substring(0, 120)}…'
+          : argsJson;
       buffer.writeln('${i + 1}. `${step['tool']}` — `$shortArgs`');
     }
     buffer.writeln();

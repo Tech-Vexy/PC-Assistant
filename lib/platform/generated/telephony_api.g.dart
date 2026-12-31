@@ -23,13 +23,7 @@ class SmsMessageDto {
   int type;
 
   Object encode() {
-    return <Object?>[
-      id,
-      address,
-      body,
-      date,
-      type,
-    ];
+    return <Object?>[id, address, body, date, type];
   }
 
   static SmsMessageDto decode(Object result) {
@@ -58,12 +52,7 @@ class SmsQueryResultDto {
   String? error;
 
   Object encode() {
-    return <Object?>[
-      status,
-      count,
-      messages,
-      error,
-    ];
+    return <Object?>[status, count, messages, error];
   }
 
   static SmsQueryResultDto decode(Object result) {
@@ -91,12 +80,7 @@ class TelephonyActionResultDto {
   String? error;
 
   Object encode() {
-    return <Object?>[
-      status,
-      phoneNumber,
-      message,
-      error,
-    ];
+    return <Object?>[status, phoneNumber, message, error];
   }
 
   static TelephonyActionResultDto decode(Object result) {
@@ -126,13 +110,7 @@ class NetworkInfoDto {
   String? error;
 
   Object encode() {
-    return <Object?>[
-      status,
-      networkType,
-      carrier,
-      platform,
-      error,
-    ];
+    return <Object?>[status, networkType, carrier, platform, error];
   }
 
   static NetworkInfoDto decode(Object result) {
@@ -190,11 +168,13 @@ class _PigeonCodec extends StandardMessageCodec {
 }
 
 class TelephonyHostApi {
-  TelephonyHostApi(
-      {BinaryMessenger? binaryMessenger, String messageChannelSuffix = ''})
-      : pigeonVar_binaryMessenger = binaryMessenger,
-        pigeonVar_messageChannelSuffix =
-            messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+  TelephonyHostApi({
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
   final BinaryMessenger? pigeonVar_binaryMessenger;
   final String pigeonVar_messageChannelSuffix;
 
@@ -205,10 +185,10 @@ class TelephonyHostApi {
         'dev.flutter.pigeon.device_assistant.TelephonyHostApi.isTelephonyAvailable$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(null) as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -230,17 +210,20 @@ class TelephonyHostApi {
   }
 
   Future<TelephonyActionResultDto> sendSms(
-      String phoneNumber, String message) async {
+    String phoneNumber,
+    String message,
+  ) async {
     final String pigeonVar_channelName =
         'dev.flutter.pigeon.device_assistant.TelephonyHostApi.sendSms$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final List<Object?>? pigeonVar_replyList = await pigeonVar_channel
-        .send(<Object?>[phoneNumber, message]) as List<Object?>?;
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final List<Object?>? pigeonVar_replyList = await pigeonVar_channel.send(
+      <Object?>[phoneNumber, message],
+    ) as List<Object?>?;
     if (pigeonVar_replyList == null) {
       throw _createConnectionError(pigeonVar_channelName);
     } else if (pigeonVar_replyList.length > 1) {
@@ -264,10 +247,10 @@ class TelephonyHostApi {
         'dev.flutter.pigeon.device_assistant.TelephonyHostApi.getSmsMessages$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(<Object?>[limit]) as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -293,10 +276,10 @@ class TelephonyHostApi {
         'dev.flutter.pigeon.device_assistant.TelephonyHostApi.makeCall$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(<Object?>[phoneNumber]) as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -322,10 +305,10 @@ class TelephonyHostApi {
         'dev.flutter.pigeon.device_assistant.TelephonyHostApi.getNetworkInfo$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel =
         BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_channel.send(null) as List<Object?>?;
     if (pigeonVar_replyList == null) {

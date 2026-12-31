@@ -77,7 +77,8 @@ class ApprovalCenter extends ChangeNotifier {
 
   /// Best-effort tool name extraction across bridge/daemon payload shapes.
   static String toolNameOf(Map<String, dynamic> item) {
-    final raw = item['tool'] ??
+    final raw =
+        item['tool'] ??
         item['tool_name'] ??
         item['action'] ??
         item['name'] ??
@@ -88,8 +89,7 @@ class ApprovalCenter extends ChangeNotifier {
   static bool requiresStepUp(Map<String, dynamic> item) =>
       sensitiveApprovalTools.contains(toolNameOf(item));
 
-  static String? idOf(Map<String, dynamic> item) =>
-      item['id']?.toString();
+  static String? idOf(Map<String, dynamic> item) => item['id']?.toString();
 
   /// Adds or replaces an approval (deduplicated by id, newest first).
   void upsert(Map<String, dynamic> item) {
@@ -115,7 +115,8 @@ class ApprovalCenter extends ChangeNotifier {
         .map((e) => Map<String, dynamic>.from(e))
         .where((e) => (idOf(e) ?? '').isNotEmpty)
         .toList();
-    final sameIds = next.length == _pending.length &&
+    final sameIds =
+        next.length == _pending.length &&
         next.every((e) => _pending.any((p) => idOf(p) == idOf(e)));
     if (sameIds) return;
     _pending
@@ -144,9 +145,8 @@ class ApprovalCenter extends ChangeNotifier {
       final verify = stepUp;
       final ok = verify == null
           ? true
-          : await verify(
-              'Approve ${toolNameOf(item)}',
-            ).catchError((_) => false);
+          : await verify('Approve ${toolNameOf(item)}')
+                .catchError((_) => false);
       if (!ok) return ApprovalOutcome.stepUpFailed;
     }
 

@@ -33,8 +33,7 @@ List<String> splitSpeechChunks(String text, {int maxChars = 280}) {
     if (isBoundary) {
       // Consume trailing quotes/brackets with the sentence.
       var j = i + 1;
-      while (j < trimmed.length &&
-          '"\'”’)]}'.contains(trimmed[j])) {
+      while (j < trimmed.length && '"\'”’)]}'.contains(trimmed[j])) {
         buffer.write(trimmed[j]);
         j++;
       }
@@ -63,17 +62,18 @@ List<String> splitSpeechChunks(String text, {int maxChars = 280}) {
     if (sentence.length > maxChars) {
       flush();
       for (var start = 0; start < sentence.length; start += maxChars) {
-        chunks.add(sentence.substring(
-          start,
-          start + maxChars > sentence.length
-              ? sentence.length
-              : start + maxChars,
-        ));
+        chunks.add(
+          sentence.substring(
+            start,
+            start + maxChars > sentence.length
+                ? sentence.length
+                : start + maxChars,
+          ),
+        );
       }
       continue;
     }
-    if (current.isNotEmpty &&
-        current.length + 1 + sentence.length > maxChars) {
+    if (current.isNotEmpty && current.length + 1 + sentence.length > maxChars) {
       flush();
     }
     if (current.isNotEmpty) current.write(' ');

@@ -75,7 +75,8 @@ class MockAccessibilityHostApi implements AccessibilityHostApi {
 
   @override
   Future<SomCaptureResultDto> captureScreenWithSom(
-      bool annotateAllInteractive) async {
+    bool annotateAllInteractive,
+  ) async {
     return somResult ??
         SomCaptureResultDto(
           status: 'ok',
@@ -88,15 +89,17 @@ class MockAccessibilityHostApi implements AccessibilityHostApi {
               'left': 10,
               'top': 20,
               'right': 100,
-              'bottom': 50
-            }
+              'bottom': 50,
+            },
           ],
         );
   }
 
   @override
   Future<UiSettledResultDto> waitForUiSettled(
-      int quietWindowMs, int maxWaitMs) async {
+    int quietWindowMs,
+    int maxWaitMs,
+  ) async {
     return settledResult ??
         UiSettledResultDto(
           settled: true,
@@ -148,14 +151,16 @@ void main() {
       bridge = AndroidBridge(isAndroid: true, accessibilityApi: mockApi);
     });
 
-    test('isAccessibilityEnabled delegates to Pigeon Accessibility Host API',
-        () async {
-      mockApi.accessibilityEnabled = true;
-      expect(await bridge.isAccessibilityEnabled(), isTrue);
+    test(
+      'isAccessibilityEnabled delegates to Pigeon Accessibility Host API',
+      () async {
+        mockApi.accessibilityEnabled = true;
+        expect(await bridge.isAccessibilityEnabled(), isTrue);
 
-      mockApi.accessibilityEnabled = false;
-      expect(await bridge.isAccessibilityEnabled(), isFalse);
-    });
+        mockApi.accessibilityEnabled = false;
+        expect(await bridge.isAccessibilityEnabled(), isFalse);
+      },
+    );
 
     test('clickByText passes text and viewId parameters', () async {
       final res = await bridge.clickByText('Login', viewId: 'btn_login');
@@ -171,17 +176,24 @@ void main() {
       expect(mockApi.lastTap?.y, equals(300.25));
     });
 
-    test('injectSwipe passes coordinates and duration into SwipeRequest DTO',
-        () async {
-      final res =
-          await bridge.injectSwipe(100.0, 500.0, 100.0, 100.0, durationMs: 400);
-      expect(res, isTrue);
-      expect(mockApi.lastSwipe?.startX, equals(100.0));
-      expect(mockApi.lastSwipe?.startY, equals(500.0));
-      expect(mockApi.lastSwipe?.endX, equals(100.0));
-      expect(mockApi.lastSwipe?.endY, equals(100.0));
-      expect(mockApi.lastSwipe?.durationMs, equals(400));
-    });
+    test(
+      'injectSwipe passes coordinates and duration into SwipeRequest DTO',
+      () async {
+        final res = await bridge.injectSwipe(
+          100.0,
+          500.0,
+          100.0,
+          100.0,
+          durationMs: 400,
+        );
+        expect(res, isTrue);
+        expect(mockApi.lastSwipe?.startX, equals(100.0));
+        expect(mockApi.lastSwipe?.startY, equals(500.0));
+        expect(mockApi.lastSwipe?.endX, equals(100.0));
+        expect(mockApi.lastSwipe?.endY, equals(100.0));
+        expect(mockApi.lastSwipe?.durationMs, equals(400));
+      },
+    );
 
     test('takeScreenCapture returns JPEG bytes from Pigeon Host API', () async {
       final bytes = await bridge.takeScreenCapture();
@@ -189,27 +201,33 @@ void main() {
       expect(bytes?.length, equals(4));
     });
 
-    test('captureScreenWithSom returns structured marks and screenshot',
-        () async {
-      final res =
-          await bridge.captureScreenWithSom(annotateAllInteractive: true);
-      expect(res['status'], equals('ok'));
-      expect(res['redacted'], isFalse);
-      expect(res['jpeg_bytes'], isNotNull);
-      final marks = res['som_marks'] as List;
-      expect(marks.length, equals(1));
-      expect(marks.first['label'], equals('Button'));
-    });
+    test(
+      'captureScreenWithSom returns structured marks and screenshot',
+      () async {
+        final res = await bridge.captureScreenWithSom(
+          annotateAllInteractive: true,
+        );
+        expect(res['status'], equals('ok'));
+        expect(res['redacted'], isFalse);
+        expect(res['jpeg_bytes'], isNotNull);
+        final marks = res['som_marks'] as List;
+        expect(marks.length, equals(1));
+        expect(marks.first['label'], equals('Button'));
+      },
+    );
 
     test(
-        'waitForUiSettled delegates to Pigeon Host API and returns settled state',
-        () async {
-      final res =
-          await bridge.waitForUiSettled(quietWindowMs: 150, maxWaitMs: 1000);
-      expect(res['settled'], isTrue);
-      expect(res['waited_ms'], equals(120));
-      expect(res['ui_tree_hash'], equals('hash_abc123'));
-    });
+      'waitForUiSettled delegates to Pigeon Host API and returns settled state',
+      () async {
+        final res = await bridge.waitForUiSettled(
+          quietWindowMs: 150,
+          maxWaitMs: 1000,
+        );
+        expect(res['settled'], isTrue);
+        expect(res['waited_ms'], equals(120));
+        expect(res['ui_tree_hash'], equals('hash_abc123'));
+      },
+    );
 
     test('getSystemInterruptState returns typed interrupt details', () async {
       mockApi.interruptState = SystemInterruptStateDto(
@@ -226,24 +244,30 @@ void main() {
       expect(state['call_state'], equals('ringing'));
     });
 
-    test('resolvePermissionModal delegates decision to Pigeon Host API',
-        () async {
-      final res = await bridge.resolvePermissionModal(allow: true);
-      expect(res, isTrue);
-      expect(mockApi.lastPermissionResolution, isTrue);
-    });
+    test(
+      'resolvePermissionModal delegates decision to Pigeon Host API',
+      () async {
+        final res = await bridge.resolvePermissionModal(allow: true);
+        expect(res, isTrue);
+        expect(mockApi.lastPermissionResolution, isTrue);
+      },
+    );
 
-    test('inputText and scroll delegate correctly to Pigeon Host API',
-        () async {
-      final inputOk =
-          await bridge.inputText('Hello Pigeon', viewId: 'input_field');
-      expect(inputOk, isTrue);
-      expect(mockApi.lastInputText, equals('Hello Pigeon'));
+    test(
+      'inputText and scroll delegate correctly to Pigeon Host API',
+      () async {
+        final inputOk = await bridge.inputText(
+          'Hello Pigeon',
+          viewId: 'input_field',
+        );
+        expect(inputOk, isTrue);
+        expect(mockApi.lastInputText, equals('Hello Pigeon'));
 
-      final scrollOk = await bridge.scroll(forward: true);
-      expect(scrollOk, isTrue);
-      expect(mockApi.lastScrollForward, isTrue);
-    });
+        final scrollOk = await bridge.scroll(forward: true);
+        expect(scrollOk, isTrue);
+        expect(mockApi.lastScrollForward, isTrue);
+      },
+    );
 
     test('DTO round-trip serialization integrity', () {
       final tap = TapRequest(x: 12.3, y: 45.6);

@@ -163,10 +163,7 @@ class LiveStateTracker {
   /// Updates the network type.
   void updateNetwork(String type) {
     final now = DateTime.now().millisecondsSinceEpoch;
-    final updated = _state.copyWith(
-      networkType: type,
-      updatedAt: now,
-    );
+    final updated = _state.copyWith(networkType: type, updatedAt: now);
     _state = updated;
     _stateController.add(updated);
     _db.logContextEvent(
@@ -178,10 +175,7 @@ class LiveStateTracker {
   /// Updates the screen state.
   void updateScreenOn(bool isOn) {
     final now = DateTime.now().millisecondsSinceEpoch;
-    final updated = _state.copyWith(
-      isScreenOn: isOn,
-      updatedAt: now,
-    );
+    final updated = _state.copyWith(isScreenOn: isOn, updatedAt: now);
     _state = updated;
     _stateController.add(updated);
   }

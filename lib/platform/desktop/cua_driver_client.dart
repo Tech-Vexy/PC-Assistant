@@ -103,14 +103,14 @@ class StdioCuaMcpTransport implements CuaMcpTransport {
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .listen((line) {
-      final trimmed = line.trim();
-      if (trimmed.isNotEmpty) {
-        _recentStderr.add(trimmed);
-        if (_recentStderr.length > 20) {
-          _recentStderr.removeAt(0);
-        }
-      }
-    });
+          final trimmed = line.trim();
+          if (trimmed.isNotEmpty) {
+            _recentStderr.add(trimmed);
+            if (_recentStderr.length > 20) {
+              _recentStderr.removeAt(0);
+            }
+          }
+        });
   }
 
   void _onStdoutChunk(List<int> chunk) {
@@ -154,8 +154,10 @@ class StdioCuaMcpTransport implements CuaMcpTransport {
             // Wait for full payload bytes
             return;
           }
-          final payloadBytes =
-              _readBuffer.sublist(bodyStart, bodyStart + contentLength);
+          final payloadBytes = _readBuffer.sublist(
+            bodyStart,
+            bodyStart + contentLength,
+          );
           _readBuffer.removeRange(0, bodyStart + contentLength);
           _handleJsonPayload(utf8.decode(payloadBytes, allowMalformed: true));
           continue;
@@ -195,8 +197,9 @@ class StdioCuaMcpTransport implements CuaMcpTransport {
         return;
       }
       final rawId = decoded['id'];
-      final int? id =
-          rawId is int ? rawId : (rawId is String ? int.tryParse(rawId) : null);
+      final int? id = rawId is int
+          ? rawId
+          : (rawId is String ? int.tryParse(rawId) : null);
       if (id != null && _pending.containsKey(id)) {
         final completer = _pending.remove(id)!;
         if (!completer.isCompleted) {
@@ -309,10 +312,8 @@ class CuaDriverClient {
   String? _resolvedExecutable;
   bool _isConnected = false;
 
-  CuaDriverClient({
-    this.executableOverride,
-    CuaMcpTransport? transport,
-  }) : _injectedTransport = transport;
+  CuaDriverClient({this.executableOverride, CuaMcpTransport? transport})
+    : _injectedTransport = transport;
 
   bool get isConnected => _isConnected && (_transport?.isRunning ?? false);
   String? get resolvedExecutable => _resolvedExecutable;
@@ -405,8 +406,9 @@ class CuaDriverClient {
         _transport = _injectedTransport;
         _resolvedExecutable = executableOverride ?? 'injected-cua-driver';
       } else {
-        final bin =
-            await resolveExecutablePath(overridePath: executableOverride);
+        final bin = await resolveExecutablePath(
+          overridePath: executableOverride,
+        );
         if (bin == null) {
           _isConnected = false;
           return false;
@@ -417,18 +419,11 @@ class CuaDriverClient {
 
       await _transport!.start();
 
-      final initResponse = await _transport!.sendRequest(
-        'initialize',
-        {
-          'protocolVersion': mcpProtocolVersion,
-          'capabilities': <String, dynamic>{},
-          'clientInfo': {
-            'name': 'device_assistant',
-            'version': '1.0.0',
-          },
-        },
-        timeout: const Duration(seconds: 10),
-      );
+      final initResponse = await _transport!.sendRequest('initialize', {
+        'protocolVersion': mcpProtocolVersion,
+        'capabilities': <String, dynamic>{},
+        'clientInfo': {'name': 'device_assistant', 'version': '1.0.0'},
+      }, timeout: const Duration(seconds: 10));
 
       if (initResponse.containsKey('error')) {
         await dispose();
@@ -491,8 +486,7 @@ class CuaDriverClient {
     if (!await _ensureConnected()) {
       return const CuaToolResult(
         isSuccess: false,
-        errorMessage:
-            'CUA Driver is not available. Install cua-driver on Linux/Windows or set CUA_DRIVER_PATH.',
+        errorMessage: 'CUA Driver is not available. Install cua-driver on Linux/Windows or set CUA_DRIVER_PATH.',
       );
     }
 
@@ -505,14 +499,10 @@ class CuaDriverClient {
         }
       });
 
-      final rpcResponse = await _transport!.sendRequest(
-        'tools/call',
-        {
-          'name': toolName,
-          'arguments': cleanArgs,
-        },
-        timeout: timeout,
-      );
+      final rpcResponse = await _transport!.sendRequest('tools/call', {
+        'name': toolName,
+        'arguments': cleanArgs,
+      }, timeout: timeout);
 
       if (rpcResponse['error'] != null) {
         final err = rpcResponse['error'];
@@ -573,7 +563,8 @@ class CuaDriverClient {
 
       // Extract embedded base64 screenshot if returned inside JSON fields
       if (screenshotBytes == null) {
-        final rawB64 = parsedData['screenshot'] ??
+        final rawB64 =
+            parsedData['screenshot'] ??
             parsedData['screenshot_base64'] ??
             parsedData['image'];
         if (rawB64 is String && rawB64.isNotEmpty) {
@@ -582,7 +573,8 @@ class CuaDriverClient {
       }
 
       if (isError || parsedData['error'] != null) {
-        final errMsg = parsedData['error']?.toString() ??
+        final errMsg =
+            parsedData['error']?.toString() ??
             (textMessages.isNotEmpty
                 ? textMessages.join('\n')
                 : 'Tool "$toolName" reported an error');
@@ -609,8 +601,9 @@ class CuaDriverClient {
 
   Uint8List? _tryDecodeBase64Image(String raw) {
     try {
-      final cleaned =
-          raw.contains(',') ? raw.split(',').last.trim() : raw.trim();
+      final cleaned = raw.contains(',')
+          ? raw.split(',').last.trim()
+          : raw.trim();
       return base64Decode(cleaned);
     } catch (_) {
       return null;

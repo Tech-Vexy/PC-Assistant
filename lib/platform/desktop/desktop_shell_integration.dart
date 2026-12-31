@@ -58,9 +58,7 @@ class DesktopShellIntegration {
       final executable = appImage?.isNotEmpty == true
           ? appImage!
           : Platform.resolvedExecutable;
-      final applicationsDirectory = Directory(
-        p.join(dataHome, 'applications'),
-      );
+      final applicationsDirectory = Directory(p.join(dataHome, 'applications'));
       await applicationsDirectory.create(recursive: true);
 
       final iconPath = bundledIconPath;
@@ -99,19 +97,19 @@ class DesktopShellIntegration {
   }
 
   static String buildLinuxLauncherContents(String executablePath) => [
-        '[Desktop Entry]',
-        'Version=1.0',
-        'Type=Application',
-        'Name=Zen',
-        'GenericName=AI Assistant',
-        'Comment=Voice-controlled desktop assistant',
-        'Exec=${_quoteDesktopExecArgument(executablePath)}',
-        'Icon=zen',
-        'Terminal=false',
-        'Categories=Utility;AudioVideo;ArtificialIntelligence;',
-        'StartupWMClass=zen',
-        '',
-      ].join('\n');
+    '[Desktop Entry]',
+    'Version=1.0',
+    'Type=Application',
+    'Name=Zen',
+    'GenericName=AI Assistant',
+    'Comment=Voice-controlled desktop assistant',
+    'Exec=${_quoteDesktopExecArgument(executablePath)}',
+    'Icon=zen',
+    'Terminal=false',
+    'Categories=Utility;AudioVideo;ArtificialIntelligence;',
+    'StartupWMClass=zen',
+    '',
+  ].join('\n');
 
   static String _quoteDesktopExecArgument(String value) {
     final escaped = value

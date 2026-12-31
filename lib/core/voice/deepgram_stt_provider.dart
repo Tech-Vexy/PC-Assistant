@@ -37,18 +37,18 @@ class DeepgramSttProvider extends StreamingSttProvider {
   bool get isConnected => _channel != null;
 
   Uri get _uri => Uri.parse(baseUrl).replace(
-        queryParameters: {
-          'model': model,
-          'encoding': 'linear16',
-          'sample_rate': '$sampleRate',
-          'channels': '1',
-          'interim_results': 'true',
-          'punctuate': 'true',
-          'smart_format': 'true',
-          'utterance_end_ms': '1000',
-          'endpointing': '300',
-        },
-      );
+    queryParameters: {
+      'model': model,
+      'encoding': 'linear16',
+      'sample_rate': '$sampleRate',
+      'channels': '1',
+      'interim_results': 'true',
+      'punctuate': 'true',
+      'smart_format': 'true',
+      'utterance_end_ms': '1000',
+      'endpointing': '300',
+    },
+  );
 
   @override
   Future<void> connect() async {
@@ -104,12 +104,12 @@ class DeepgramSttProvider extends StreamingSttProvider {
     switch (msg['type']?.toString()) {
       case 'Results':
         final channel = msg['channel'];
-        final alternatives =
-            channel is Map ? channel['alternatives'] : null;
+        final alternatives = channel is Map ? channel['alternatives'] : null;
         if (alternatives is List && alternatives.isNotEmpty) {
           final alt = alternatives.first;
-          final transcript =
-              alt is Map ? alt['transcript']?.toString() ?? '' : '';
+          final transcript = alt is Map
+              ? alt['transcript']?.toString() ?? ''
+              : '';
           if (transcript.isNotEmpty) {
             if (msg['is_final'] == true) {
               _emit(SttEvent(SttEventKind.finalTranscript, transcript));
@@ -126,10 +126,12 @@ class DeepgramSttProvider extends StreamingSttProvider {
         _emit(const SttEvent(SttEventKind.utteranceEnd));
         return;
       case 'Error':
-        _emit(SttEvent(
-          SttEventKind.error,
-          msg['message']?.toString() ?? 'Deepgram error',
-        ));
+        _emit(
+          SttEvent(
+            SttEventKind.error,
+            msg['message']?.toString() ?? 'Deepgram error',
+          ),
+        );
         return;
     }
   }

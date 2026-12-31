@@ -171,14 +171,14 @@ class CloudInferenceAgent implements AgentEngine {
     this.llmClient,
     String? modelName,
     String? flashModelName,
-  })  : thoughtBus = thoughtBus ?? AgentThoughtBus.instance,
-        modelName = (modelName != null && modelName.trim().isNotEmpty)
-            ? modelName.trim()
-            : (llmClient?.model ?? defaultPrimaryModel),
-        flashModelName =
-            (flashModelName != null && flashModelName.trim().isNotEmpty)
-                ? flashModelName.trim()
-                : (llmClient?.effectiveFastModel ?? defaultFastModel);
+  }) : thoughtBus = thoughtBus ?? AgentThoughtBus.instance,
+       modelName = (modelName != null && modelName.trim().isNotEmpty)
+           ? modelName.trim()
+           : (llmClient?.model ?? defaultPrimaryModel),
+       flashModelName =
+           (flashModelName != null && flashModelName.trim().isNotEmpty)
+           ? flashModelName.trim()
+           : (llmClient?.effectiveFastModel ?? defaultFastModel);
 
   @override
   bool get isReady => _isReady;
@@ -210,9 +210,7 @@ class CloudInferenceAgent implements AgentEngine {
         'flash: $flashModelName, cloud: ${cloudProvider != null}',
       );
     } catch (e) {
-      debugPrint(
-        '[CloudInferenceAgent] Init warning (fallback active): $e',
-      );
+      debugPrint('[CloudInferenceAgent] Init warning (fallback active): $e');
       _isReady = false;
     }
   }
@@ -294,7 +292,8 @@ class CloudInferenceAgent implements AgentEngine {
         completed = event.finalResult;
       }
     }
-    final fallback = completed ??
+    final fallback =
+        completed ??
         InferenceResult(
           output: '',
           modelUsed: modelName,
@@ -328,18 +327,23 @@ class CloudInferenceAgent implements AgentEngine {
   }) async* {
     final hasTools = toolDeclarations != null && toolDeclarations.isNotEmpty;
     final hasImage = imageBytes != null && imageBytes.isNotEmpty;
-    final needsAgenticCloud = isUiRecovery ||
+    final needsAgenticCloud =
+        isUiRecovery ||
         hasImage ||
         (hasTools && _promptLikelyNeedsTools(prompt)) ||
         isComplexTask(
-            taskDescription: prompt, toolCount: toolDeclarations?.length ?? 0);
+          taskDescription: prompt,
+          toolCount: toolDeclarations?.length ?? 0,
+        );
 
     // Select primary cloud model: agentic model for CUA/tools/vision/
     // deep reasoning, fast model for simple turns.
-    final primaryModel =
-        (preferFastFlash && !needsAgenticCloud) ? flashModelName : modelName;
-    final secondaryModel =
-        primaryModel == modelName ? flashModelName : modelName;
+    final primaryModel = (preferFastFlash && !needsAgenticCloud)
+        ? flashModelName
+        : modelName;
+    final secondaryModel = primaryModel == modelName
+        ? flashModelName
+        : modelName;
 
     // Ordered, de-duplicated model candidates: the selected primary/secondary
     // pair first, then any provider-level fallback chain (e.g. the NIM model
@@ -360,9 +364,11 @@ class CloudInferenceAgent implements AgentEngine {
     // Journal this turn for trajectory inspection/replay. Thought and text
     // deltas are aggregated and flushed once at the end to keep the event
     // table bounded; tool calls and errors are recorded as they happen.
-    final journal =
-        database.isInitialized ? TrajectoryJournal(db: database) : null;
-    final runId = journal?.beginRun(
+    final journal = database.isInitialized
+        ? TrajectoryJournal(db: database)
+        : null;
+    final runId =
+        journal?.beginRun(
           agentId: agentId,
           role: agentRole,
           model: primaryModel,
@@ -450,7 +456,8 @@ class CloudInferenceAgent implements AgentEngine {
 
     // Cloud inference failed on every attempted model — surface the error
     // instead of silently returning an empty response.
-    final message = cloudError ??
+    final message =
+        cloudError ??
         'Cloud inference is unavailable. Configure an NVIDIA NIM API key '
             'in Settings → Configure models.';
     final errRes = InferenceResult(
@@ -518,7 +525,8 @@ class CloudInferenceAgent implements AgentEngine {
       final provider = cloudProvider;
       if (provider == null) {
         yield InferenceStreamEvent(
-          error: 'No cloud inference provider configured. Set an NVIDIA NIM '
+          error:
+              'No cloud inference provider configured. Set an NVIDIA NIM '
               'API key in Settings → Configure models.',
           modelUsed: cleanTarget,
           agentRole: agentRole,
@@ -532,7 +540,8 @@ class CloudInferenceAgent implements AgentEngine {
           chatModelName: cleanTarget,
           tools: tools,
           temperature: temperature,
-          enableThinking: thinkingLevel != null &&
+          enableThinking:
+              thinkingLevel != null &&
               thinkingLevel.trim().isNotEmpty &&
               _supportsExtendedThinking(provider),
         ),
@@ -674,8 +683,9 @@ class CloudInferenceAgent implements AgentEngine {
         if (!controller.isClosed) {
           controller.add(
             InferenceStreamEvent(
-              error:
-                  detail.length > 300 ? '${detail.substring(0, 300)}…' : detail,
+              error: detail.length > 300
+                  ? '${detail.substring(0, 300)}…'
+                  : detail,
               modelUsed: cleanTarget,
               agentRole: agentRole,
             ),
@@ -742,10 +752,7 @@ class CloudInferenceAgent implements AgentEngine {
           inputFromJson: (json) => json,
           onCall: (args) async {
             onToolStarting?.call(name);
-            final res = await dispatcher.dispatch(
-              toolName: name,
-              args: args,
-            );
+            final res = await dispatcher.dispatch(toolName: name, args: args);
             final record = <String, dynamic>{
               'tool': name,
               'args': args,
@@ -779,8 +786,9 @@ class CloudInferenceAgent implements AgentEngine {
       result['enum'] = (raw['enum'] as List).map((e) => e.toString()).toList();
     }
     if (raw['required'] is List) {
-      result['required'] =
-          (raw['required'] as List).map((e) => e.toString()).toList();
+      result['required'] = (raw['required'] as List)
+          .map((e) => e.toString())
+          .toList();
     }
 
     if (type == 'object') {
@@ -886,18 +894,20 @@ class CloudInferenceAgent implements AgentEngine {
     //    Declarations are merged from the Android and Desktop sets; dedupe by
     //    name so shared tools (e.g. `remember`) aren't registered twice.
     final seenNames = <String>{};
-    final allDecls = <Map<String, dynamic>>[
-      ...ToolDefinitions.getAllDeclarations(isAndroid: true),
-      ...ToolDefinitions.getAllDeclarations(isAndroid: false),
-    ].where((d) {
-      final name = d['name']?.toString();
-      return name != null &&
-          seenNames.add(name) &&
-          allowedToolNames.contains(name);
-    }).toList();
+    final allDecls =
+        <Map<String, dynamic>>[
+          ...ToolDefinitions.getAllDeclarations(isAndroid: true),
+          ...ToolDefinitions.getAllDeclarations(isAndroid: false),
+        ].where((d) {
+          final name = d['name']?.toString();
+          return name != null &&
+              seenNames.add(name) &&
+              allowedToolNames.contains(name);
+        }).toList();
 
     final executedLog = onBuildToolLog();
-    final dispatcherTools = _buildDartanticTools(
+    final dispatcherTools =
+        _buildDartanticTools(
           allDecls,
           executedLog,
           onToolStarting: onToolStarting,
@@ -960,8 +970,9 @@ class CloudInferenceAgent implements AgentEngine {
 
     final allTools = [...dispatcherTools, ...mcpTools];
 
-    final cleanModel =
-        targetModel.trim().isNotEmpty ? targetModel.trim() : modelName;
+    final cleanModel = targetModel.trim().isNotEmpty
+        ? targetModel.trim()
+        : modelName;
 
     final provider = cloudProvider;
     if (provider == null) {

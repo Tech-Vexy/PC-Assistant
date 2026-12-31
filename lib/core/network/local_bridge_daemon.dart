@@ -168,8 +168,7 @@ class LocalBridgeDaemon {
       <String, _PendingApproval>{};
   String? _lanIp;
   DateTime? _startedAt;
-  final Map<String, List<DateTime>> _authFailures =
-      <String, List<DateTime>>{};
+  final Map<String, List<DateTime>> _authFailures = <String, List<DateTime>>{};
 
   LocalBridgeDaemon({
     required this.database,
@@ -191,50 +190,46 @@ class LocalBridgeDaemon {
   }) {
     syncHost = SyncLayerHost(onEvent: _onSyncLayerEvent)
       ..register(MemorySyncHostLayer(database, keyVault: keyVault))
-      ..register(NotificationSyncHostLayer(
-        database,
-        keyVault: keyVault,
-        scrubber: guard == null
-            ? null
-            : ({
-                required String packageName,
-                required String title,
-                required String text,
-              }) =>
-                guard!.scrubNotification(
+      ..register(
+        NotificationSyncHostLayer(
+          database,
+          keyVault: keyVault,
+          scrubber: guard == null
+              ? null
+              : ({
+                  required String packageName,
+                  required String title,
+                  required String text,
+                }) => guard!.scrubNotification(
                   packageName: packageName,
                   title: title,
                   text: text,
                 ),
-        onNotification: (n) => _broadcast({
-          'type': 'sync_event',
-          'layer': 'notifications',
-          'op': 'posted',
-          'data': {'notification': n},
-        }),
-      ))
-      ..register(ClipboardSyncHostLayer(
-        keyVault: keyVault,
-        readClipboard: () async => clipboardReader?.call(),
-        writeClipboard: (text) async => clipboardWriter?.call(text),
-      ))
-      ..register(FileSyncHostLayer(
-        keyVault: keyVault,
-        approvalRequester: (tool, args) => _requestApproval(tool, args),
-      ));
+          onNotification: (n) => _broadcast({
+            'type': 'sync_event',
+            'layer': 'notifications',
+            'op': 'posted',
+            'data': {'notification': n},
+          }),
+        ),
+      )
+      ..register(
+        ClipboardSyncHostLayer(
+          keyVault: keyVault,
+          readClipboard: () async => clipboardReader?.call(),
+          writeClipboard: (text) async => clipboardWriter?.call(text),
+        ),
+      )
+      ..register(
+        FileSyncHostLayer(
+          keyVault: keyVault,
+          approvalRequester: (tool, args) => _requestApproval(tool, args),
+        ),
+      );
   }
 
-  void _onSyncLayerEvent(
-    String layer,
-    String op,
-    Map<String, dynamic> data,
-  ) {
-    _broadcast({
-      'type': 'sync_event',
-      'layer': layer,
-      'op': op,
-      'data': data,
-    });
+  void _onSyncLayerEvent(String layer, String op, Map<String, dynamic> data) {
+    _broadcast({'type': 'sync_event', 'layer': layer, 'op': op, 'data': data});
   }
 
   bool get isRunning => _tlsServer != null || _plainServer != null;
@@ -275,10 +270,9 @@ class LocalBridgeDaemon {
   }
 
   /// Plaintext LAN URL (compat endpoint).
-  String? get plainLanUrl =>
-      _plainPort == null || _lanIp == null
-          ? null
-          : 'http://$_lanIp:$_plainPort';
+  String? get plainLanUrl => _plainPort == null || _lanIp == null
+      ? null
+      : 'http://$_lanIp:$_plainPort';
 
   String get hostname =>
       hostnameOverride ??
@@ -289,15 +283,14 @@ class LocalBridgeDaemon {
   String get platform => Platform.isWindows
       ? 'windows'
       : Platform.isLinux
-          ? 'linux'
-          : Platform.isMacOS
-              ? 'macos'
-              : 'desktop';
+      ? 'linux'
+      : Platform.isMacOS
+      ? 'macos'
+      : 'desktop';
 
   /// Public view of pending remote approvals (matches `/api/approvals`).
-  List<Map<String, dynamic>> get pendingApprovals => _pendingApprovals.values
-      .map((a) => a.toJson())
-      .toList(growable: false);
+  List<Map<String, dynamic>> get pendingApprovals =>
+      _pendingApprovals.values.map((a) => a.toJson()).toList(growable: false);
 
   /// Starts the HTTP(S) bridge and the UDP discovery responder.
   ///
@@ -314,12 +307,12 @@ class LocalBridgeDaemon {
 
     _tlsMaterial = enableTls
         ? await TlsCertificateManager.resolve(
-            directory: tlsDirectory ??
-                await TlsCertificateManager.defaultDirectory(),
-            certificatePath: tlsCertificatePath ??
-                Platform.environment['ZEN_TLS_CERT_PATH'],
-            privateKeyPath: tlsPrivateKeyPath ??
-                Platform.environment['ZEN_TLS_KEY_PATH'],
+            directory:
+                tlsDirectory ?? await TlsCertificateManager.defaultDirectory(),
+            certificatePath:
+                tlsCertificatePath ?? Platform.environment['ZEN_TLS_CERT_PATH'],
+            privateKeyPath:
+                tlsPrivateKeyPath ?? Platform.environment['ZEN_TLS_KEY_PATH'],
             ipAddresses: lanIps,
           )
         : null;
@@ -373,11 +366,7 @@ class LocalBridgeDaemon {
               context,
               shared: true,
             )
-          : await HttpServer.bind(
-              InternetAddress.anyIPv4,
-              port,
-              shared: true,
-            );
+          : await HttpServer.bind(InternetAddress.anyIPv4, port, shared: true);
     } catch (_) {
       try {
         return context != null
@@ -387,11 +376,7 @@ class LocalBridgeDaemon {
                 context,
                 shared: true,
               )
-            : await HttpServer.bind(
-                InternetAddress.anyIPv4,
-                0,
-                shared: true,
-              );
+            : await HttpServer.bind(InternetAddress.anyIPv4, 0, shared: true);
       } catch (_) {
         return null;
       }
@@ -593,7 +578,8 @@ class LocalBridgeDaemon {
 
   void _applyCors(HttpRequest request, HttpResponse response) {
     final origin = request.headers.value('origin');
-    final isLoopback = origin != null &&
+    final isLoopback =
+        origin != null &&
         (origin.startsWith('http://127.0.0.1') ||
             origin.startsWith('http://localhost') ||
             origin.startsWith('https://127.0.0.1') ||
@@ -611,7 +597,7 @@ class LocalBridgeDaemon {
     response.headers.set(
       'Access-Control-Allow-Headers',
       'Content-Type, X-Requested-With, X-Zen-Timestamp, X-Zen-Signature, '
-      'X-Zen-Auth-Token',
+          'X-Zen-Auth-Token',
     );
   }
 
@@ -664,11 +650,13 @@ class LocalBridgeDaemon {
   Map<String, dynamic> _memoryPayload() {
     final memories = database
         .listMemories()
-        .map((row) => {
-              'key': row['key'],
-              'value': row['value'],
-              'category': row['category'] ?? 'general',
-            })
+        .map(
+          (row) => {
+            'key': row['key'],
+            'value': row['value'],
+            'category': row['category'] ?? 'general',
+          },
+        )
         .toList();
     return {'memories': memories};
   }
@@ -754,9 +742,7 @@ class LocalBridgeDaemon {
     try {
       final raw = await utf8.decoder.bind(request).join();
       final decoded = jsonDecode(raw.isEmpty ? '{}' : raw);
-      body = decoded is Map<String, dynamic>
-          ? decoded
-          : <String, dynamic>{};
+      body = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
     } catch (e) {
       _json(request, HttpStatus.badRequest, {
         'status': 'error',
@@ -775,8 +761,8 @@ class LocalBridgeDaemon {
     final args = rawArgs is Map<String, dynamic>
         ? rawArgs
         : rawArgs is Map
-            ? Map<String, dynamic>.from(rawArgs)
-            : <String, dynamic>{};
+        ? Map<String, dynamic>.from(rawArgs)
+        : <String, dynamic>{};
 
     if (tool.isEmpty) {
       _json(request, HttpStatus.badRequest, {
@@ -852,10 +838,7 @@ class LocalBridgeDaemon {
     return result;
   }
 
-  Future<bool> _requestApproval(
-    String tool,
-    Map<String, dynamic> args,
-  ) async {
+  Future<bool> _requestApproval(String tool, Map<String, dynamic> args) async {
     final id = 'appr_${DateTime.now().microsecondsSinceEpoch}';
     final approval = _PendingApproval(
       id: id,
@@ -884,9 +867,7 @@ class LocalBridgeDaemon {
     try {
       final raw = await utf8.decoder.bind(request).join();
       final decoded = jsonDecode(raw.isEmpty ? '{}' : raw);
-      body = decoded is Map<String, dynamic>
-          ? decoded
-          : <String, dynamic>{};
+      body = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
     } catch (_) {
       body = <String, dynamic>{};
     }
@@ -929,14 +910,12 @@ class LocalBridgeDaemon {
       return;
     }
     _sessionSockets.add(socket);
-    socket.add(jsonEncode({
-      'type': 'session_info',
-      'data': {
-        'hostname': hostname,
-        'platform': platform,
-        'port': boundPort,
-      },
-    }));
+    socket.add(
+      jsonEncode({
+        'type': 'session_info',
+        'data': {'hostname': hostname, 'platform': platform, 'port': boundPort},
+      }),
+    );
 
     try {
       await for (final message in socket) {
@@ -944,9 +923,7 @@ class LocalBridgeDaemon {
         Map<String, dynamic> msg;
         try {
           final decoded = jsonDecode(message);
-          msg = decoded is Map<String, dynamic>
-              ? decoded
-              : <String, dynamic>{};
+          msg = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
         } catch (_) {
           continue;
         }
@@ -979,18 +956,22 @@ class LocalBridgeDaemon {
         }
         if (!_screenSubscribers.contains(socket) &&
             _screenSubscribers.length >= maxScreenSubscribers) {
-          socket.add(jsonEncode({
-            'type': 'error',
-            'error': 'Too many screen subscribers',
-          }));
+          socket.add(
+            jsonEncode({
+              'type': 'error',
+              'error': 'Too many screen subscribers',
+            }),
+          );
           break;
         }
         _screenSubscribers.add(socket);
         _ensureFramePump();
-        socket.add(jsonEncode({
-          'type': 'session_info',
-          'data': {'screen_subscribed': true, 'fps': _sessionFps},
-        }));
+        socket.add(
+          jsonEncode({
+            'type': 'session_info',
+            'data': {'screen_subscribed': true, 'fps': _sessionFps},
+          }),
+        );
         break;
       case 'unsubscribe_screen':
         _screenSubscribers.remove(socket);
@@ -1003,38 +984,40 @@ class LocalBridgeDaemon {
         final args = rawArgs is Map<String, dynamic>
             ? rawArgs
             : rawArgs is Map
-                ? Map<String, dynamic>.from(rawArgs)
-                : <String, dynamic>{};
+            ? Map<String, dynamic>.from(rawArgs)
+            : <String, dynamic>{};
 
         if (action.isEmpty) {
-          socket.add(jsonEncode({
-            'type': 'input_result',
-            'id': ?id,
-            'success': false,
-          }));
+          socket.add(
+            jsonEncode({'type': 'input_result', 'id': ?id, 'success': false}),
+          );
           break;
         }
 
         final privacyDecision = await _evaluateRemoteInputPrivacy(args);
         if (privacyDecision != null) {
-          socket.add(jsonEncode({
-            'type': 'input_result',
-            'id': ?id,
-            'success': false,
-            'security_alert': privacyDecision,
-          }));
+          socket.add(
+            jsonEncode({
+              'type': 'input_result',
+              'id': ?id,
+              'success': false,
+              'security_alert': privacyDecision,
+            }),
+          );
           break;
         }
 
         final remoteArgs = <String, dynamic>{'action': action, ...args};
         final approved = await _requestApproval('remote_input', remoteArgs);
         if (!approved) {
-          socket.add(jsonEncode({
-            'type': 'input_result',
-            'id': ?id,
-            'success': false,
-            'denied': true,
-          }));
+          socket.add(
+            jsonEncode({
+              'type': 'input_result',
+              'id': ?id,
+              'success': false,
+              'denied': true,
+            }),
+          );
           break;
         }
 
@@ -1044,19 +1027,13 @@ class LocalBridgeDaemon {
           try {
             success = await handler(action, args);
           } catch (e, st) {
-            _log.warning(
-              'Remote input handler failed for "$action"',
-              e,
-              st,
-            );
+            _log.warning('Remote input handler failed for "$action"', e, st);
             success = false;
           }
         }
-        socket.add(jsonEncode({
-          'type': 'input_result',
-          'id': ?id,
-          'success': success,
-        }));
+        socket.add(
+          jsonEncode({'type': 'input_result', 'id': ?id, 'success': success}),
+        );
         break;
       case 'command':
         final id = msg['id']?.toString();
@@ -1065,27 +1042,27 @@ class LocalBridgeDaemon {
         final args = rawArgs is Map<String, dynamic>
             ? rawArgs
             : rawArgs is Map
-                ? Map<String, dynamic>.from(rawArgs)
-                : <String, dynamic>{};
+            ? Map<String, dynamic>.from(rawArgs)
+            : <String, dynamic>{};
         if (tool.isEmpty || tool == 'delegate_to_pc') {
-          socket.add(jsonEncode({
-            'type': 'command_result',
-            'id': ?id,
-            'result': {
-              'status': 'error',
-              'error': tool.isEmpty
-                  ? 'Tool name is required'
-                  : 'delegate_to_pc cannot be delegated to the local bridge',
-            },
-          }));
+          socket.add(
+            jsonEncode({
+              'type': 'command_result',
+              'id': ?id,
+              'result': {
+                'status': 'error',
+                'error': tool.isEmpty
+                    ? 'Tool name is required'
+                    : 'delegate_to_pc cannot be delegated to the local bridge',
+              },
+            }),
+          );
           break;
         }
         final result = await _executeRemoteTool(tool, args);
-        socket.add(jsonEncode({
-          'type': 'command_result',
-          'id': ?id,
-          'result': result,
-        }));
+        socket.add(
+          jsonEncode({'type': 'command_result', 'id': ?id, 'result': result}),
+        );
         break;
       case 'ping':
         socket.add(jsonEncode({'type': 'pong'}));
@@ -1093,10 +1070,12 @@ class LocalBridgeDaemon {
       default:
         // Sync-layer protocol messages (sync.hello, sync.<layer>.<op>).
         if (await syncHost.handleMessage(socket, msg)) break;
-        socket.add(jsonEncode({
-          'type': 'error',
-          'error': 'Unknown session message type: $type',
-        }));
+        socket.add(
+          jsonEncode({
+            'type': 'error',
+            'error': 'Unknown session message type: $type',
+          }),
+        );
     }
   }
 
@@ -1116,9 +1095,7 @@ class LocalBridgeDaemon {
     }
   }
 
-  Future<String?> _evaluateRemoteInputPrivacy(
-    Map<String, dynamic> args,
-  ) async {
+  Future<String?> _evaluateRemoteInputPrivacy(Map<String, dynamic> args) async {
     final privacyGuard = guard;
     if (privacyGuard == null) return null;
     final windowsProvider = desktopWindowsProvider;
@@ -1151,8 +1128,9 @@ class LocalBridgeDaemon {
       var bytes = await screenFrameProvider!();
       if (bytes == null || bytes.isEmpty) return;
       final windowsProvider = desktopWindowsProvider;
-      final desktopWindows =
-          windowsProvider == null ? null : await windowsProvider();
+      final desktopWindows = windowsProvider == null
+          ? null
+          : await windowsProvider();
       final privacyGuard = guard;
       if (privacyGuard != null) {
         final decision = desktopWindows == null
@@ -1247,10 +1225,10 @@ class _PendingApproval {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'tool': tool,
-        'args': args,
-        'created_at': createdAt.millisecondsSinceEpoch,
-        'requested_by': 'remote',
-      };
+    'id': id,
+    'tool': tool,
+    'args': args,
+    'created_at': createdAt.millisecondsSinceEpoch,
+    'requested_by': 'remote',
+  };
 }

@@ -30,9 +30,7 @@ Uint8List? derFromPem(String pem) {
   ).firstMatch(pem);
   if (match == null) return null;
   try {
-    return base64.decode(
-      match.group(1)!.replaceAll(RegExp(r'\s'), ''),
-    );
+    return base64.decode(match.group(1)!.replaceAll(RegExp(r'\s'), ''));
   } catch (_) {
     return null;
   }

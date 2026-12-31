@@ -123,8 +123,8 @@ class _ApprovalRequestDialogState extends State<ApprovalRequestDialog> {
   Map<String, dynamic> get _item => widget.item;
 
   bool get _itemStillPending => widget.center.pending.any(
-        (e) => ApprovalCenter.idOf(e) == ApprovalCenter.idOf(widget.item),
-      );
+    (e) => ApprovalCenter.idOf(e) == ApprovalCenter.idOf(widget.item),
+  );
 
   Future<void> _decide(bool approved) async {
     if (_busy) return;
@@ -255,8 +255,9 @@ class _ApprovalRequestDialogState extends State<ApprovalRequestDialog> {
                             width: double.infinity,
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: scheme.surfaceContainerHighest
-                                  .withValues(alpha: 0.5),
+                              color: scheme.surfaceContainerHighest.withValues(
+                                alpha: 0.5,
+                              ),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
@@ -320,8 +321,7 @@ class _ApprovalRequestDialogState extends State<ApprovalRequestDialog> {
                         ? const SizedBox(
                             width: 14,
                             height: 14,
-                            child:
-                                CircularProgressIndicator(strokeWidth: 2),
+                            child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : Icon(
                             sensitive

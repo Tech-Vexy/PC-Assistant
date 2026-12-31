@@ -169,245 +169,321 @@ class CapabilityRegistry {
     _discoverCommonCapabilities();
 
     // Android-specific capabilities
-    _registerIfNew(const CapabilityEntry(
-      id: 'device.set_ringer_mode',
-      description: 'Set the device ringer mode (silent, vibrate, normal)',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'device.flashlight.toggle',
-      description: 'Toggle the device flashlight',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'device.alarm.set',
-      description: 'Set a device alarm',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'device.timer.set',
-      description: 'Set a device timer',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'device.calendar.create_event',
-      description: 'Create a calendar event',
-      executor: 'native_api',
-      requiredPermissions: ['CALENDAR'],
-      securityClass: SecurityClass.confirmation,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'device.share',
-      description: 'Share content via Android share sheet',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'app.launch',
-      description: 'Launch an installed application by package name',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'app.list_installed',
-      description: 'List all installed applications',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'device.set_ringer_mode',
+        description: 'Set the device ringer mode (silent, vibrate, normal)',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'device.flashlight.toggle',
+        description: 'Toggle the device flashlight',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'device.alarm.set',
+        description: 'Set a device alarm',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'device.timer.set',
+        description: 'Set a device timer',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'device.calendar.create_event',
+        description: 'Create a calendar event',
+        executor: 'native_api',
+        requiredPermissions: ['CALENDAR'],
+        securityClass: SecurityClass.confirmation,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'device.share',
+        description: 'Share content via Android share sheet',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'app.launch',
+        description: 'Launch an installed application by package name',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'app.list_installed',
+        description: 'List all installed applications',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
   }
 
   void _discoverDesktopCapabilities() {
     _discoverCommonCapabilities();
 
     // Desktop-specific capabilities
-    _registerIfNew(const CapabilityEntry(
-      id: 'desktop.file.open',
-      description: 'Open a file with the default application',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'desktop.file.search',
-      description: 'Search for files on the filesystem',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'desktop.window.list',
-      description: 'List open windows',
-      executor: 'computer_use',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'desktop.window.focus',
-      description: 'Focus a specific window',
-      executor: 'computer_use',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'desktop.screenshot',
-      description: 'Take a screenshot of the current screen',
-      executor: 'computer_use',
-      securityClass: SecurityClass.confirmation,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'desktop.keyboard.type',
-      description: 'Type text using synthetic keyboard input',
-      executor: 'computer_use',
-      securityClass: SecurityClass.confirmation,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'desktop.mouse.click',
-      description: 'Click at a specific screen coordinate',
-      executor: 'computer_use',
-      securityClass: SecurityClass.confirmation,
-    ));
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'desktop.file.open',
+        description: 'Open a file with the default application',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'desktop.file.search',
+        description: 'Search for files on the filesystem',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'desktop.window.list',
+        description: 'List open windows',
+        executor: 'computer_use',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'desktop.window.focus',
+        description: 'Focus a specific window',
+        executor: 'computer_use',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'desktop.screenshot',
+        description: 'Take a screenshot of the current screen',
+        executor: 'computer_use',
+        securityClass: SecurityClass.confirmation,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'desktop.keyboard.type',
+        description: 'Type text using synthetic keyboard input',
+        executor: 'computer_use',
+        securityClass: SecurityClass.confirmation,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'desktop.mouse.click',
+        description: 'Click at a specific screen coordinate',
+        executor: 'computer_use',
+        securityClass: SecurityClass.confirmation,
+      ),
+    );
   }
 
   void _discoverCommonCapabilities() {
     // Common capabilities available on all platforms
-    _registerIfNew(const CapabilityEntry(
-      id: 'bluetooth.enable',
-      description: 'Enable Bluetooth',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'bluetooth.disable',
-      description: 'Disable Bluetooth',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'bluetooth.get_state',
-      description: 'Get the current Bluetooth state',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'wifi.enable',
-      description: 'Enable Wi-Fi',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'wifi.disable',
-      description: 'Disable Wi-Fi',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'wifi.get_state',
-      description: 'Get the current Wi-Fi state',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'clipboard.get',
-      description: 'Get the current clipboard content',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'clipboard.set',
-      description: 'Set the clipboard content',
-      executor: 'native_api',
-      securityClass: SecurityClass.confirmation,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'volume.get',
-      description: 'Get the current audio volume',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'volume.set',
-      description: 'Set the audio volume',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'brightness.get',
-      description: 'Get the current screen brightness',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'brightness.set',
-      description: 'Set the screen brightness',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'media.play',
-      description: 'Play media',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'media.pause',
-      description: 'Pause media playback',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'media.next',
-      description: 'Skip to the next media track',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'media.previous',
-      description: 'Go back to the previous media track',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'url.open',
-      description: 'Open a URL in the default browser',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'settings.open',
-      description: 'Open system settings',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'device.get_battery',
-      description: 'Get the current battery level and status',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'device.get_network',
-      description: 'Get the current network details',
-      executor: 'native_api',
-      securityClass: SecurityClass.safe,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'device.lock_screen',
-      description: 'Lock the device screen',
-      executor: 'native_api',
-      securityClass: SecurityClass.confirmation,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'file.delete',
-      description: 'Delete a file from the filesystem',
-      executor: 'native_api',
-      securityClass: SecurityClass.confirmation,
-    ));
-    _registerIfNew(const CapabilityEntry(
-      id: 'shell.execute',
-      description: 'Execute a shell command',
-      executor: 'native_api',
-      securityClass: SecurityClass.blocked,
-    ));
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'bluetooth.enable',
+        description: 'Enable Bluetooth',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'bluetooth.disable',
+        description: 'Disable Bluetooth',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'bluetooth.get_state',
+        description: 'Get the current Bluetooth state',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'wifi.enable',
+        description: 'Enable Wi-Fi',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'wifi.disable',
+        description: 'Disable Wi-Fi',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'wifi.get_state',
+        description: 'Get the current Wi-Fi state',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'clipboard.get',
+        description: 'Get the current clipboard content',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'clipboard.set',
+        description: 'Set the clipboard content',
+        executor: 'native_api',
+        securityClass: SecurityClass.confirmation,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'volume.get',
+        description: 'Get the current audio volume',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'volume.set',
+        description: 'Set the audio volume',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'brightness.get',
+        description: 'Get the current screen brightness',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'brightness.set',
+        description: 'Set the screen brightness',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'media.play',
+        description: 'Play media',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'media.pause',
+        description: 'Pause media playback',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'media.next',
+        description: 'Skip to the next media track',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'media.previous',
+        description: 'Go back to the previous media track',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'url.open',
+        description: 'Open a URL in the default browser',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'settings.open',
+        description: 'Open system settings',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'device.get_battery',
+        description: 'Get the current battery level and status',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'device.get_network',
+        description: 'Get the current network details',
+        executor: 'native_api',
+        securityClass: SecurityClass.safe,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'device.lock_screen',
+        description: 'Lock the device screen',
+        executor: 'native_api',
+        securityClass: SecurityClass.confirmation,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'file.delete',
+        description: 'Delete a file from the filesystem',
+        executor: 'native_api',
+        securityClass: SecurityClass.confirmation,
+      ),
+    );
+    _registerIfNew(
+      const CapabilityEntry(
+        id: 'shell.execute',
+        description: 'Execute a shell command',
+        executor: 'native_api',
+        securityClass: SecurityClass.blocked,
+      ),
+    );
   }
 
   void _registerIfNew(CapabilityEntry entry) {
@@ -426,9 +502,11 @@ class CapabilityRegistry {
     if (query.isEmpty) return _cache.values.toList();
     final lower = query.toLowerCase();
     return _cache.values
-        .where((e) =>
-            e.id.toLowerCase().contains(lower) ||
-            e.description.toLowerCase().contains(lower))
+        .where(
+          (e) =>
+              e.id.toLowerCase().contains(lower) ||
+              e.description.toLowerCase().contains(lower),
+        )
         .toList();
   }
 
@@ -471,11 +549,13 @@ class CapabilityRegistry {
       'availableCapabilities': available.length,
       'executors': _cache.values.map((e) => e.executor).toSet().toList(),
       'capabilities': available
-          .map((e) => {
-                'id': e.id,
-                'description': e.description,
-                'executor': e.executor
-              })
+          .map(
+            (e) => {
+              'id': e.id,
+              'description': e.description,
+              'executor': e.executor,
+            },
+          )
           .toList(),
     };
   }

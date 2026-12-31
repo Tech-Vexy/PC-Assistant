@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:device_assistant/core/database/local_database.dart';
 import 'package:device_assistant/core/memory/memory_vector.dart';
@@ -14,7 +15,8 @@ void main() {
   group('Memory Vector Engine Tests', () {
     test('generateEmbedding creates 128-D normalized vectors', () {
       final vec = MemoryVectorEngine.generateEmbedding(
-          'User loves Flutter and mobile development');
+        'User loves Flutter and mobile development',
+      );
       expect(vec.length, equals(128));
 
       // Check unit-norm: dot with self ~ 1.0
@@ -24,11 +26,14 @@ void main() {
 
     test('semantically similar texts score higher than dissimilar', () {
       final v1 = MemoryVectorEngine.generateEmbedding(
-          'user prefers dark mode theme in ide');
+        'user prefers dark mode theme in ide',
+      );
       final v2 = MemoryVectorEngine.generateEmbedding(
-          'user likes dark ui themes and night mode');
+        'user likes dark ui themes and night mode',
+      );
       final v3 = MemoryVectorEngine.generateEmbedding(
-          'recipe for homemade chocolate chip cookies');
+        'recipe for homemade chocolate chip cookies',
+      );
 
       final simClose = MemoryVectorEngine.cosineSimilarity(v1, v2);
       final simFar = MemoryVectorEngine.cosineSimilarity(v1, v3);
@@ -37,8 +42,9 @@ void main() {
     });
 
     test('serialization and deserialization roundtrip preserves values', () {
-      final vec =
-          MemoryVectorEngine.generateEmbedding('test memory serialization');
+      final vec = MemoryVectorEngine.generateEmbedding(
+        'test memory serialization',
+      );
       final serialized = MemoryVectorEngine.serializeEmbedding(vec);
       final deserialized = MemoryVectorEngine.deserializeEmbedding(serialized);
 
@@ -66,16 +72,15 @@ void main() {
       }
     });
 
-    test(
-        'saveMemory deduplicates exact duplicates and performs FTS/vector indexing',
-        () {
+    test('saveMemory deduplicates exact duplicates and performs FTS/vector indexing', () {
       final id1 = db.saveMemory(
         content: 'User is building an AI assistant for Android in Flutter',
         category: 'project',
         importance: 0.8,
         embedding: MemoryVectorEngine.serializeEmbedding(
           MemoryVectorEngine.generateEmbedding(
-              'User is building an AI assistant for Android in Flutter'),
+            'User is building an AI assistant for Android in Flutter',
+          ),
         ),
       );
       expect(id1, greaterThan(0));
@@ -88,8 +93,9 @@ void main() {
       expect(id2, equals(-1)); // Duplicate rejected
 
       // Recall via hybrid search
-      final results =
-          recallEngine.hybridRecall('What project is the user working on?');
+      final results = recallEngine.hybridRecall(
+        'What project is the user working on?',
+      );
       expect(results, isNotEmpty);
       expect(results.first.content, contains('AI assistant'));
     });
@@ -108,10 +114,14 @@ void main() {
       expect(count, greaterThan(0));
 
       final remaining = db.listRichMemories();
-      expect(remaining.any((m) => m['content'].toString().contains('Nairobi')),
-          isFalse);
-      expect(remaining.any((m) => m['content'].toString().contains('coffee')),
-          isTrue);
+      expect(
+        remaining.any((m) => m['content'].toString().contains('Nairobi')),
+        isFalse,
+      );
+      expect(
+        remaining.any((m) => m['content'].toString().contains('coffee')),
+        isTrue,
+      );
     });
 
     test('repetition guard flags previous user queries across sessions', () {
@@ -124,8 +134,7 @@ void main() {
       db.addConversationMessage(
         sessionId: sessionId,
         role: 'assistant',
-        content:
-            'Here is your sales report summary: Total revenue was \$5,400 with 42 units sold.',
+        content: 'Here is your sales report summary: Total revenue was \$5,400 with 42 units sold.',
       );
 
       final candidates = recallEngine.findPriorDeliverables(
@@ -148,7 +157,7 @@ void main() {
         {
           'tool': 'open_application',
           'args': {'app_name': '{{app}}'},
-        }
+        },
       ];
 
       final parameterized = DynamicSkillGenerator.applyParameters(steps, {
@@ -156,8 +165,10 @@ void main() {
         'app': 'Google Calendar',
       });
 
-      expect(parameterized[0]['args']['query'],
-          equals('weather forecast for Nairobi today'));
+      expect(
+        parameterized[0]['args']['query'],
+        equals('weather forecast for Nairobi today'),
+      );
       expect(parameterized[1]['args']['app_name'], equals('Google Calendar'));
     });
   });
@@ -168,8 +179,9 @@ void main() {
     late HermesWorkflowManager workflowMgr;
 
     setUp(() async {
-      tempDir =
-          await Directory.systemTemp.createTemp('assistant_workflow_test_');
+      tempDir = await Directory.systemTemp.createTemp(
+        'assistant_workflow_test_',
+      );
       db = LocalDatabase();
       await db.initialize(baseDirectory: tempDir);
       workflowMgr = HermesWorkflowManager(db);
@@ -187,7 +199,7 @@ void main() {
         name: 'clean_cache',
         markdownContent: '# Clean Cache\nDeletes temporary app logs safely.',
         steps: [
-          {'tool': 'system_status', 'args': <String, dynamic>{}}
+          {'tool': 'system_status', 'args': <String, dynamic>{}},
         ],
       );
       expect(safeScan.isSafe, isTrue);
@@ -200,9 +212,7 @@ void main() {
       expect(dangerousScan.violationReason, contains('failed security guard'));
     });
 
-    test(
-        'HermesWorkflowManager creates skills with frontmatter & progressive disclosure',
-        () {
+    test('HermesWorkflowManager creates skills with frontmatter & progressive disclosure', () {
       final res = workflowMgr.saveSkill(
         name: 'morning_routine',
         description: 'Checks morning weather and agenda',
@@ -216,8 +226,10 @@ void main() {
       final summaries = workflowMgr.listSkillsSummary();
       expect(summaries.length, equals(1));
       expect(summaries.first['name'], equals('morning_routine'));
-      expect(summaries.first['description'],
-          equals('Checks morning weather and agenda'));
+      expect(
+        summaries.first['description'],
+        equals('Checks morning weather and agenda'),
+      );
 
       // Progressive disclosure L2 (full view)
       final view = workflowMgr.viewSkill('morning_routine');
@@ -225,33 +237,37 @@ void main() {
       expect(view!['content_markdown'], contains('name: morning_routine'));
     });
 
-    test('patchSkill surgically modifies workflows and tracks version ledger',
-        () {
-      workflowMgr.saveSkill(
-        name: 'audio_brief',
-        description: 'Speaks notifications',
-        markdownContent: '## Action\nPlay sound at volume 50%',
-        version: '1.0.0',
-      );
+    test(
+      'patchSkill surgically modifies workflows and tracks version ledger',
+      () {
+        workflowMgr.saveSkill(
+          name: 'audio_brief',
+          description: 'Speaks notifications',
+          markdownContent: '## Action\nPlay sound at volume 50%',
+          version: '1.0.0',
+        );
 
-      final patchRes = workflowMgr.patchSkill(
-        name: 'audio_brief',
-        searchTarget: 'volume 50%',
-        replacement: 'volume 80%',
-        changeSummary: 'Increased audio alert volume',
-      );
-      expect(patchRes['status'], equals('patched'));
-      expect(patchRes['new_version'], equals('1.0.1'));
+        final patchRes = workflowMgr.patchSkill(
+          name: 'audio_brief',
+          searchTarget: 'volume 50%',
+          replacement: 'volume 80%',
+          changeSummary: 'Increased audio alert volume',
+        );
+        expect(patchRes['status'], equals('patched'));
+        expect(patchRes['new_version'], equals('1.0.1'));
 
-      final view = workflowMgr.viewSkill('audio_brief');
-      expect(view!['content_markdown'], contains('volume 80%'));
+        final view = workflowMgr.viewSkill('audio_brief');
+        expect(view!['content_markdown'], contains('volume 80%'));
 
-      // Check version ledger
-      final history = db.getWorkflowVersions('audio_brief');
-      expect(history.length, equals(2));
-      expect(history.first['change_summary'],
-          contains('Increased audio alert volume'));
-    });
+        // Check version ledger
+        final history = db.getWorkflowVersions('audio_brief');
+        expect(history.length, equals(2));
+        expect(
+          history.first['change_summary'],
+          contains('Increased audio alert volume'),
+        );
+      },
+    );
 
     test('rollbackSkill reverts workflow to previous ledger state', () {
       workflowMgr.saveSkill(
@@ -270,8 +286,10 @@ void main() {
       final history = db.getWorkflowVersions('data_sync');
       final originalVersionId = history.last['id'] as int;
 
-      final rollbackRes =
-          workflowMgr.rollbackSkill('data_sync', originalVersionId);
+      final rollbackRes = workflowMgr.rollbackSkill(
+        'data_sync',
+        originalVersionId,
+      );
       expect(rollbackRes['status'], equals('rolled_back'));
 
       final current = workflowMgr.viewSkill('data_sync');
@@ -285,14 +303,12 @@ void main() {
     late ToolDispatcher dispatcher;
 
     setUp(() async {
-      tempDir =
-          await Directory.systemTemp.createTemp('assistant_dartantic_test_');
+      tempDir = await Directory.systemTemp.createTemp(
+        'assistant_dartantic_test_',
+      );
       db = LocalDatabase();
       await db.initialize(baseDirectory: tempDir);
-      dispatcher = ToolDispatcher(
-        db: db,
-        guard: SensitiveAppGuard(),
-      );
+      dispatcher = ToolDispatcher(db: db, guard: SensitiveAppGuard());
     });
 
     tearDown(() async {
@@ -302,8 +318,7 @@ void main() {
       }
     });
 
-    test('CloudInferenceAgent surfaces an error when no provider is configured',
-        () async {
+    test('CloudInferenceAgent surfaces an error when no provider is configured', () async {
       final agent = CloudInferenceAgent(
         dispatcher: dispatcher,
         database: db,
@@ -329,14 +344,12 @@ void main() {
     late ToolDispatcher dispatcher;
 
     setUp(() async {
-      tempDir =
-          await Directory.systemTemp.createTemp('assistant_telephony_test_');
+      tempDir = await Directory.systemTemp.createTemp(
+        'assistant_telephony_test_',
+      );
       db = LocalDatabase();
       await db.initialize(baseDirectory: tempDir);
-      dispatcher = ToolDispatcher(
-        db: db,
-        guard: SensitiveAppGuard(),
-      );
+      dispatcher = ToolDispatcher(db: db, guard: SensitiveAppGuard());
     });
 
     tearDown(() async {
@@ -347,58 +360,63 @@ void main() {
     });
 
     test(
-        'Telephony and contact tool dispatches gracefully handle missing bridge',
-        () async {
-      final contactsRes = await dispatcher.dispatch(
-        toolName: 'get_contacts',
-        args: {'query': 'Alice'},
-      );
-      expect(contactsRes.containsKey('error'), isTrue);
+      'Telephony and contact tool dispatches gracefully handle missing bridge',
+      () async {
+        final contactsRes = await dispatcher.dispatch(
+          toolName: 'get_contacts',
+          args: {'query': 'Alice'},
+        );
+        expect(contactsRes.containsKey('error'), isTrue);
 
-      final lockRes = await dispatcher.dispatch(
-        toolName: 'lock_device',
-        args: {},
-      );
-      expect(lockRes.containsKey('error'), isTrue);
+        final lockRes = await dispatcher.dispatch(
+          toolName: 'lock_device',
+          args: {},
+        );
+        expect(lockRes.containsKey('error'), isTrue);
 
-      final callRes = await dispatcher.dispatch(
-        toolName: 'call_contact',
-        args: {'contact_name': 'Dad', 'sim_slot': 2},
-      );
-      expect(callRes.containsKey('error'), isTrue);
-    });
+        final callRes = await dispatcher.dispatch(
+          toolName: 'call_contact',
+          args: {'contact_name': 'Dad', 'sim_slot': 2},
+        );
+        expect(callRes.containsKey('error'), isTrue);
+      },
+    );
 
     test('call_contact requires contact_name or phone_number', () async {
-      final res = await dispatcher.dispatch(
-        toolName: 'call_contact',
-        args: {},
-      );
+      final res = await dispatcher.dispatch(toolName: 'call_contact', args: {});
       expect(
-          res['error'],
-          equals(
-              'Either contact_name or phone_number is required to initiate a call.'));
-    });
-
-    test('operate_device replays cached workflow and substitutes parameters',
-        () async {
-      db.saveWorkflow('workflow_phone_call_contact', steps: [
-        {
-          'tool': 'remember',
-          'args': {'key': 'last_called', 'value': '{{contact_name}}'}
-        },
-      ]);
-
-      final res = await dispatcher.dispatch(
-        toolName: 'operate_device',
-        args: {
-          'app_name': 'Phone',
-          'goal': 'call contact',
-          'parameters': {'contact_name': 'Dad', 'sim_slot': 1},
-        },
+        res['error'],
+        equals(
+          'Either contact_name or phone_number is required to initiate a call.',
+        ),
       );
-
-      expect(res['mode'], equals('replayed_workflow'));
-      expect(db.recall('last_called'), equals('Dad'));
     });
+
+    test(
+      'operate_device replays cached workflow and substitutes parameters',
+      () async {
+        db.saveWorkflow(
+          'workflow_phone_call_contact',
+          steps: [
+            {
+              'tool': 'remember',
+              'args': {'key': 'last_called', 'value': '{{contact_name}}'},
+            },
+          ],
+        );
+
+        final res = await dispatcher.dispatch(
+          toolName: 'operate_device',
+          args: {
+            'app_name': 'Phone',
+            'goal': 'call contact',
+            'parameters': {'contact_name': 'Dad', 'sim_slot': 1},
+          },
+        );
+
+        expect(res['mode'], equals('replayed_workflow'));
+        expect(db.recall('last_called'), equals('Dad'));
+      },
+    );
   });
 }

@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
+
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
+
 import '../database/local_database.dart';
 import '../security/sensitive_app_guard.dart';
 import 'tls_pinning.dart';
@@ -41,7 +43,7 @@ class PcBridgeClient {
     http.Client? httpClient,
     this._wsConnector,
   }) : _httpClient =
-            httpClient ?? _defaultHttpClient(serverUrl, serverCertFingerprint);
+           httpClient ?? _defaultHttpClient(serverUrl, serverCertFingerprint);
 
   /// Default HTTP client: plain [http.Client] for `http://` URLs; for
   /// `https://` with a pinned fingerprint, an [IOClient] that only accepts
@@ -87,9 +89,10 @@ class PcBridgeClient {
     final secret = signingSecret;
     if (secret != null && secret.isNotEmpty) {
       final ts = DateTime.now().millisecondsSinceEpoch.toString();
-      final mac = Hmac(sha256, utf8.encode(secret))
-          .convert(utf8.encode('$ts.$bodyPayload'))
-          .toString();
+      final mac = Hmac(
+        sha256,
+        utf8.encode(secret),
+      ).convert(utf8.encode('$ts.$bodyPayload')).toString();
       headers['X-Zen-Timestamp'] = ts;
       headers['X-Zen-Signature'] = mac;
     }
@@ -109,9 +112,10 @@ class PcBridgeClient {
     final resolvedNonce = nonce ?? _generateNonce();
     final canonicalPayload = jsonEncode(payload);
     final secret = signingSecret ?? '';
-    final signature = Hmac(sha256, utf8.encode(secret))
-        .convert(utf8.encode('$ts.$resolvedNonce.$canonicalPayload'))
-        .toString();
+    final signature = Hmac(
+      sha256,
+      utf8.encode(secret),
+    ).convert(utf8.encode('$ts.$resolvedNonce.$canonicalPayload')).toString();
     return {
       'timestamp': ts,
       'nonce': resolvedNonce,
@@ -154,9 +158,10 @@ class PcBridgeClient {
       return false; // replayed nonce
     }
     final canonicalPayload = jsonEncode(payload);
-    final expected = Hmac(sha256, utf8.encode(secret))
-        .convert(utf8.encode('$ts.$nonce.$canonicalPayload'))
-        .toString();
+    final expected = Hmac(
+      sha256,
+      utf8.encode(secret),
+    ).convert(utf8.encode('$ts.$nonce.$canonicalPayload')).toString();
     if (!_constantTimeEquals(sig, expected)) {
       return false;
     }
@@ -255,7 +260,8 @@ class PcBridgeClient {
 
   Map<String, dynamic> _sanitizeApprovalItem(Map<String, dynamic> raw) {
     final copy = Map<String, dynamic>.from(raw);
-    final thumb = copy['thumbnail_base64'] ??
+    final thumb =
+        copy['thumbnail_base64'] ??
         copy['element_thumbnail_base64'] ??
         copy['screenshot_crop_base64'];
     if (thumb is String && thumb.isNotEmpty) {
@@ -282,10 +288,7 @@ class PcBridgeClient {
   Future<Map<String, dynamic>> checkHealth() async {
     try {
       final res = await _httpClient
-          .get(
-            Uri.parse('$serverUrl/health'),
-            headers: _headers,
-          )
+          .get(Uri.parse('$serverUrl/health'), headers: _headers)
           .timeout(const Duration(seconds: 4));
 
       if (res.statusCode == 200) {
@@ -315,10 +318,7 @@ class PcBridgeClient {
     required Map<String, dynamic> args,
   }) async {
     try {
-      final bodyStr = jsonEncode({
-        'tool': tool,
-        'args': args,
-      });
+      final bodyStr = jsonEncode({'tool': tool, 'args': args});
       final res = await _httpClient
           .post(
             Uri.parse('$serverUrl/test-tool'),
@@ -346,10 +346,7 @@ class PcBridgeClient {
   Future<List<Map<String, dynamic>>> fetchPendingApprovals() async {
     try {
       final res = await _httpClient
-          .get(
-            Uri.parse('$serverUrl/api/approvals'),
-            headers: _headers,
-          )
+          .get(Uri.parse('$serverUrl/api/approvals'), headers: _headers)
           .timeout(const Duration(seconds: 4));
 
       if (res.statusCode == 200) {
@@ -388,8 +385,9 @@ class PcBridgeClient {
         return;
       }
 
-      await for (final line
-          in response.stream.toStringStream().transform(const LineSplitter())) {
+      await for (final line in response.stream.toStringStream().transform(
+        const LineSplitter(),
+      )) {
         final trimmed = line.trim();
         if (trimmed.startsWith('data:')) {
           final jsonStr = trimmed.substring(5).trim();
@@ -419,10 +417,7 @@ class PcBridgeClient {
     String note = 'via ZenAI companion',
   }) async {
     try {
-      final bodyStr = jsonEncode({
-        'approved': approved,
-        'note': note,
-      });
+      final bodyStr = jsonEncode({'approved': approved, 'note': note});
       final res = await _httpClient
           .post(
             Uri.parse('$serverUrl/api/approvals/$approvalId/decision'),
@@ -452,16 +447,13 @@ class PcBridgeClient {
   Future<Map<String, dynamic>> syncMemories(LocalDatabase localDb) async {
     try {
       final res = await _httpClient
-          .get(
-            Uri.parse('$serverUrl/api/store/memory'),
-            headers: _headers,
-          )
+          .get(Uri.parse('$serverUrl/api/store/memory'), headers: _headers)
           .timeout(const Duration(seconds: 8));
 
       if (res.statusCode != 200) {
         return {
           'status': 'error',
-          'error': 'Server responded ${res.statusCode}'
+          'error': 'Server responded ${res.statusCode}',
         };
       }
 
@@ -496,16 +488,13 @@ class PcBridgeClient {
   Future<Map<String, dynamic>> syncWorkflows(LocalDatabase localDb) async {
     try {
       final res = await _httpClient
-          .get(
-            Uri.parse('$serverUrl/api/store/workflows'),
-            headers: _headers,
-          )
+          .get(Uri.parse('$serverUrl/api/store/workflows'), headers: _headers)
           .timeout(const Duration(seconds: 8));
 
       if (res.statusCode != 200) {
         return {
           'status': 'error',
-          'error': 'Server responded ${res.statusCode}'
+          'error': 'Server responded ${res.statusCode}',
         };
       }
 
@@ -524,8 +513,8 @@ class PcBridgeClient {
             steps = stepsRaw.cast<Map<String, dynamic>>();
           } else if (stepsRaw is String) {
             try {
-              steps =
-                  (jsonDecode(stepsRaw) as List).cast<Map<String, dynamic>>();
+              steps = (jsonDecode(stepsRaw) as List)
+                  .cast<Map<String, dynamic>>();
             } catch (_) {}
           }
 
@@ -564,13 +553,14 @@ class PcBridgeClient {
       if (response.statusCode != 200) {
         yield {
           'type': 'error',
-          'error': 'Failed to connect: HTTP ${response.statusCode}'
+          'error': 'Failed to connect: HTTP ${response.statusCode}',
         };
         return;
       }
 
-      await for (final line
-          in response.stream.toStringStream().transform(const LineSplitter())) {
+      await for (final line in response.stream.toStringStream().transform(
+        const LineSplitter(),
+      )) {
         final trimmed = line.trim();
         if (trimmed.startsWith('data:')) {
           final payload = trimmed.substring(5).trim();
@@ -601,10 +591,7 @@ class PcBridgeClient {
   Future<List<Map<String, dynamic>>> getPendingApprovals() async {
     try {
       final res = await _httpClient
-          .get(
-            Uri.parse('$serverUrl/api/approvals'),
-            headers: _headers,
-          )
+          .get(Uri.parse('$serverUrl/api/approvals'), headers: _headers)
           .timeout(const Duration(seconds: 4));
 
       if (res.statusCode == 200) {

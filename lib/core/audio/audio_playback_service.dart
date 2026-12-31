@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:logging/logging.dart';
+
 import '../../platform/android/android_bridge.dart';
 
 /// Cross-platform low-latency streaming audio playback engine for 24kHz PCM16 audio.
@@ -45,21 +47,17 @@ class AudioPlaybackService {
 
   Future<void> _startDesktopPipeline() async {
     try {
-      final proc = await Process.start(
-        'ffplay',
-        [
-          '-f',
-          's16le',
-          '-ar',
-          '24000',
-          '-ac',
-          '1',
-          '-nodisp',
-          '-autoexit',
-          '-',
-        ],
-        mode: ProcessStartMode.normal,
-      );
+      final proc = await Process.start('ffplay', [
+        '-f',
+        's16le',
+        '-ar',
+        '24000',
+        '-ac',
+        '1',
+        '-nodisp',
+        '-autoexit',
+        '-',
+      ], mode: ProcessStartMode.normal);
       // Drain stdout/stderr so pipe buffers cannot stall ffplay.
       proc.stdout.drain<void>();
       proc.stderr

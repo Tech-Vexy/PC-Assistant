@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'android/android_bridge.dart';
 import 'desktop/desktop_driver.dart';
 
@@ -9,10 +10,7 @@ class DeviceOperations {
   final AndroidBridge? androidBridge;
   final DesktopDriver? desktopDriver;
 
-  DeviceOperations({
-    this.androidBridge,
-    this.desktopDriver,
-  });
+  DeviceOperations({this.androidBridge, this.desktopDriver});
 
   // --- PLATFORM DETECTION ---
 
@@ -98,8 +96,10 @@ class DeviceOperations {
       }
     } else if (isAndroid && androidBridge != null) {
       if (text != null || viewId != null) {
-        final success =
-            await androidBridge!.clickByText(text ?? '', viewId: viewId);
+        final success = await androidBridge!.clickByText(
+          text ?? '',
+          viewId: viewId,
+        );
         return {
           'status': success ? 'done' : 'error',
           'text': text,
@@ -119,7 +119,7 @@ class DeviceOperations {
       }
     }
     return {
-      'error': 'Click operation requires appropriate parameters for platform'
+      'error': 'Click operation requires appropriate parameters for platform',
     };
   }
 
@@ -130,8 +130,10 @@ class DeviceOperations {
     int deltaY = 0,
   }) async {
     if (isDesktop && desktopDriver != null) {
-      final success =
-          await desktopDriver!.scrollMouse(deltaX: deltaX, deltaY: deltaY);
+      final success = await desktopDriver!.scrollMouse(
+        deltaX: deltaX,
+        deltaY: deltaY,
+      );
       return {
         'status': success ? 'done' : 'error',
         'deltaX': deltaX,
@@ -190,9 +192,7 @@ class DeviceOperations {
   }
 
   /// Press a key (desktop only)
-  Future<Map<String, dynamic>> pressKey({
-    required String key,
-  }) async {
+  Future<Map<String, dynamic>> pressKey({required String key}) async {
     if (isDesktop && desktopDriver != null) {
       final success = await desktopDriver!.pressKey(key);
       return {
@@ -206,9 +206,7 @@ class DeviceOperations {
   }
 
   /// Execute hotkey combination (desktop only)
-  Future<Map<String, dynamic>> hotkey({
-    required String keys,
-  }) async {
+  Future<Map<String, dynamic>> hotkey({required String keys}) async {
     if (isDesktop && desktopDriver != null) {
       final success = await desktopDriver!.hotkey(keys);
       return {
@@ -224,9 +222,7 @@ class DeviceOperations {
   // --- APPLICATION CONTROL ---
 
   /// Launch an application
-  Future<Map<String, dynamic>> launchApp({
-    required String identifier,
-  }) async {
+  Future<Map<String, dynamic>> launchApp({required String identifier}) async {
     if (isDesktop && desktopDriver != null) {
       final success = await desktopDriver!.launchApp(identifier);
       return {
@@ -248,21 +244,20 @@ class DeviceOperations {
   }
 
   /// List installed/running applications
-  Future<Map<String, dynamic>> listApps({
-    String? filter,
-  }) async {
+  Future<Map<String, dynamic>> listApps({String? filter}) async {
     if (isDesktop && desktopDriver != null) {
       final apps = await desktopDriver!.getRunningApps();
       final filtered = filter == null
           ? apps
           : apps
-              .where((app) =>
-                  app['name']
-                      ?.toString()
-                      .toLowerCase()
-                      .contains(filter.toLowerCase()) ??
-                  false)
-              .toList();
+                .where(
+                  (app) =>
+                      app['name']?.toString().toLowerCase().contains(
+                        filter.toLowerCase(),
+                      ) ??
+                      false,
+                )
+                .toList();
       return {
         'status': 'done',
         'count': filtered.length,
@@ -274,18 +269,18 @@ class DeviceOperations {
       final filtered = filter == null
           ? apps
           : apps
-              .where((app) =>
-                  (app['appName']
-                          ?.toString()
-                          .toLowerCase()
-                          .contains(filter.toLowerCase()) ??
-                      false) ||
-                  (app['packageName']
-                          ?.toString()
-                          .toLowerCase()
-                          .contains(filter.toLowerCase()) ??
-                      false))
-              .toList();
+                .where(
+                  (app) =>
+                      (app['appName']?.toString().toLowerCase().contains(
+                            filter.toLowerCase(),
+                          ) ??
+                          false) ||
+                      (app['packageName']?.toString().toLowerCase().contains(
+                            filter.toLowerCase(),
+                          ) ??
+                          false),
+                )
+                .toList();
       return {
         'status': 'done',
         'count': filtered.length,
@@ -297,9 +292,7 @@ class DeviceOperations {
   }
 
   /// Close an application
-  Future<Map<String, dynamic>> closeApp({
-    required String identifier,
-  }) async {
+  Future<Map<String, dynamic>> closeApp({required String identifier}) async {
     if (isDesktop && desktopDriver != null) {
       final success = await desktopDriver!.closeApp(identifier);
       return {
@@ -351,9 +344,7 @@ class DeviceOperations {
   // --- NAVIGATION ---
 
   /// Perform system navigation (Android only)
-  Future<Map<String, dynamic>> navigate({
-    required int action,
-  }) async {
+  Future<Map<String, dynamic>> navigate({required int action}) async {
     if (isAndroid && androidBridge != null) {
       final success = await androidBridge!.performNavigation(action);
       return {
@@ -394,9 +385,7 @@ class DeviceOperations {
   }
 
   /// Make phone call
-  Future<Map<String, dynamic>> makeCall({
-    required String phoneNumber,
-  }) async {
+  Future<Map<String, dynamic>> makeCall({required String phoneNumber}) async {
     if (isAndroid && androidBridge != null) {
       return await androidBridge!.makeCall(phoneNumber);
     }

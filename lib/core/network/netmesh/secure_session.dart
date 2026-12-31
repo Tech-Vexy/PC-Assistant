@@ -36,7 +36,8 @@ class HelloCapabilities {
     this.skillExchange = false,
   });
 
-  factory HelloCapabilities.fromJson(Map<String, dynamic>? j) => HelloCapabilities(
+  factory HelloCapabilities.fromJson(Map<String, dynamic>? j) =>
+      HelloCapabilities(
         storeAndForward: j?['storeAndForward'] == true,
         relay: j?['relay'] == true,
         delegation: j?['delegation'] == true,
@@ -49,11 +50,11 @@ class HelloCapabilities {
   bool skillExchange;
 
   Map<String, dynamic> toJson() => {
-        'storeAndForward': storeAndForward,
-        'relay': relay,
-        'delegation': delegation,
-        'skillExchange': skillExchange,
-      };
+    'storeAndForward': storeAndForward,
+    'relay': relay,
+    'delegation': delegation,
+    'skillExchange': skillExchange,
+  };
 }
 
 /// Options for a session.
@@ -256,7 +257,9 @@ class Session {
   Future<Envelope> recv() async {
     var env = await _ch.read();
     // The envelope has to come from the peer this session is with.
-    if (_remotePeer.isNotEmpty && env.from.isNotEmpty && env.from != _remotePeer) {
+    if (_remotePeer.isNotEmpty &&
+        env.from.isNotEmpty &&
+        env.from != _remotePeer) {
       throw StateError(
         'secure: envelope from "${env.from}", session peer is "$_remotePeer"',
       );
@@ -321,12 +324,14 @@ class Agent {
     KeyPair kp,
     String peer,
     SessionOpts opts,
-  ) async =>
-      Agent._(await Session.dial(stream, kp, peer, opts));
+  ) async => Agent._(await Session.dial(stream, kp, peer, opts));
 
   /// Starts an agent on a connection the caller already has.
-  static Future<Agent> accept(NetStream stream, KeyPair kp, SessionOpts opts) async =>
-      Agent._(await Session.accept(stream, kp, opts));
+  static Future<Agent> accept(
+    NetStream stream,
+    KeyPair kp,
+    SessionOpts opts,
+  ) async => Agent._(await Session.accept(stream, kp, opts));
 
   /// The reader task: reads envelopes and files them in the inbox.
   Future<void> _pump() async {
@@ -356,7 +361,9 @@ class Agent {
     if (_inbox.isNotEmpty) return Future.value(_inbox.removeAt(0));
     if (_failure != null) return Future.error(_failure!);
     if (_closed) {
-      return Future.error(StateError('secure: the agent\'s peer closed the connection'));
+      return Future.error(
+        StateError('secure: the agent\'s peer closed the connection'),
+      );
     }
     final c = Completer<Envelope>();
     _waiters.add(c);
@@ -475,10 +482,7 @@ Future<({String sessionId, AgentCard? card, Uint8List? key})> _runInitiator(
       type: typeChallenge,
       from: self,
       to: welcomeCard.agentId,
-      payload: {
-        'payload': chal,
-        'issuedAt': newRfc3339(),
-      },
+      payload: {'payload': chal, 'issuedAt': newRfc3339()},
     ),
     kp,
   );
@@ -529,13 +533,13 @@ Future<({String sessionId, AgentCard? card, Uint8List? key})> _runInitiator(
 
 class _WelcomePayload {
   _WelcomePayload.fromJson(Map<String, dynamic> j)
-      : status = j['status'] as String? ?? '',
-        reason = j['reason'] as String?,
-        peerNonce = j['peerNonce'] as String? ?? '',
-        ephemeral = j['ephemeral'] as String?,
-        cardJson = j['card'] is Map<String, dynamic>
-            ? j['card'] as Map<String, dynamic>
-            : null;
+    : status = j['status'] as String? ?? '',
+      reason = j['reason'] as String?,
+      peerNonce = j['peerNonce'] as String? ?? '',
+      ephemeral = j['ephemeral'] as String?,
+      cardJson = j['card'] is Map<String, dynamic>
+          ? j['card'] as Map<String, dynamic>
+          : null;
 
   final String status;
   final String? reason;
@@ -574,13 +578,25 @@ Future<({String sessionId, AgentCard? card, Uint8List? key})> _runResponder(
   final helloEphemeral = helloRaw['ephemeral'] as String?;
 
   if (!await verifyCard(helloCard)) {
-    await _sendRejected(ch, kp, peer, 'bad_card', 'the peer card did not verify');
+    await _sendRejected(
+      ch,
+      kp,
+      peer,
+      'bad_card',
+      'the peer card did not verify',
+    );
     throw StateError('handshake: peer card did not verify');
   }
   try {
     await _verifyPeerEnvelope(helloEnv);
   } catch (e) {
-    await _sendRejected(ch, kp, peer, 'bad_signature', 'the HELLO did not verify');
+    await _sendRejected(
+      ch,
+      kp,
+      peer,
+      'bad_signature',
+      'the HELLO did not verify',
+    );
     rethrow;
   }
   if (helloEnv.to.isNotEmpty && helloEnv.to != self) {
@@ -595,14 +611,10 @@ Future<({String sessionId, AgentCard? card, Uint8List? key})> _runResponder(
       'handshake: HELLO addressed to "${helloEnv.to}", expected "$self"',
     );
   }
-  if (opts.expectedPeer != null && opts.expectedPeer!.isNotEmpty && peer != opts.expectedPeer) {
-    await _sendRejected(
-      ch,
-      kp,
-      peer,
-      'unexpected_peer',
-      'HELLO from "$peer"',
-    );
+  if (opts.expectedPeer != null &&
+      opts.expectedPeer!.isNotEmpty &&
+      peer != opts.expectedPeer) {
+    await _sendRejected(ch, kp, peer, 'unexpected_peer', 'HELLO from "$peer"');
     throw StateError(
       'handshake: HELLO from "$peer", expected peer "${opts.expectedPeer}"',
     );
@@ -649,7 +661,9 @@ Future<({String sessionId, AgentCard? card, Uint8List? key})> _runResponder(
   // 3. receive CHALLENGE.
   final challengeEnv = await ch.read();
   if (challengeEnv.type != typeChallenge) {
-    throw StateError('handshake: expected CHALLENGE, got "${challengeEnv.type}"');
+    throw StateError(
+      'handshake: expected CHALLENGE, got "${challengeEnv.type}"',
+    );
   }
   final challengeRaw = challengeEnv.payload;
   if (challengeRaw is! Map<String, dynamic>) {
@@ -658,7 +672,9 @@ Future<({String sessionId, AgentCard? card, Uint8List? key})> _runResponder(
   final challenge = challengeRaw['payload'] as String? ?? '';
 
   // 4. send RESPONSE — sha256(self + challenge).
-  final digest = crypto.sha256.convert(utf8.encode('$self$challenge')).toString();
+  final digest = crypto.sha256
+      .convert(utf8.encode('$self$challenge'))
+      .toString();
   await ch.write(
     newEnvelope(
       type: typeResponse,

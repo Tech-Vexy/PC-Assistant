@@ -87,10 +87,12 @@ void main() {
       await db.initialize(baseDirectory: tempDir);
       host = SyncLayerHost()
         ..register(MemorySyncHostLayer(db))
-        ..register(FileSyncHostLayer(
-          allowedRoots: [tempDir],
-          approvalRequester: (_, _) async => true,
-        ));
+        ..register(
+          FileSyncHostLayer(
+            allowedRoots: [tempDir],
+            approvalRequester: (_, _) async => true,
+          ),
+        );
     });
 
     tearDown(() async {
@@ -108,8 +110,9 @@ void main() {
         'id': 'h1',
         'layers': ['memory', 'files', 'bogus'],
       });
-      final ack = socket.messages
-          .firstWhere((m) => m['type'] == 'sync.hello_ack');
+      final ack = socket.messages.firstWhere(
+        (m) => m['type'] == 'sync.hello_ack',
+      );
       expect(ack['id'], 'h1');
       // MemorySyncHostLayer defaults enabled; FileSyncHostLayer is opt-in
       // (no vault pref → disabled); unregistered 'bogus' is dropped.
@@ -160,10 +163,7 @@ void main() {
         'layers': ['memory'],
       });
       socket.sent.clear();
-      await host.handleMessage(socket, {
-        'type': 'sync.files.list',
-        'id': 'r9',
-      });
+      await host.handleMessage(socket, {'type': 'sync.files.list', 'id': 'r9'});
       final result = socket.messages.last;
       expect(result['type'], 'sync.files.result');
       expect(result['ok'], false);
@@ -175,39 +175,37 @@ void main() {
         'type': 'sync.hello',
         'layers': ['files'],
       });
-      final ack = socket.messages
-          .firstWhere((m) => m['type'] == 'sync.hello_ack');
+      final ack = socket.messages.firstWhere(
+        (m) => m['type'] == 'sync.hello_ack',
+      );
       expect(ack['layers'], isEmpty);
     });
   });
 
   group('MemorySyncClientLayer', () {
     test('applies pushed state and deltas into local db', () async {
-      final tempDir =
-          await Directory.systemTemp.createTemp('sync_client_test_');
+      final tempDir = await Directory.systemTemp.createTemp(
+        'sync_client_test_',
+      );
       final db = LocalDatabase();
       await db.initialize(baseDirectory: tempDir);
       try {
         final layer = MemorySyncClientLayer(database: db);
         // handleEvent does not touch the channel for state/delta events.
-        await layer.handleEvent(
-          _NullChannel(),
-          'state',
-          {
-            'memories': [
-              {'key': 'k1', 'value': 'v1', 'category': 'general'},
-            ],
-            'workflows': [
-              {
-                'name': 'wf1',
-                'description': 'd',
-                'steps': [
-                  {'tool': 'x'},
-                ],
-              },
-            ],
-          },
-        );
+        await layer.handleEvent(_NullChannel(), 'state', {
+          'memories': [
+            {'key': 'k1', 'value': 'v1', 'category': 'general'},
+          ],
+          'workflows': [
+            {
+              'name': 'wf1',
+              'description': 'd',
+              'steps': [
+                {'tool': 'x'},
+              ],
+            },
+          ],
+        });
         expect(db.recall('k1'), 'v1');
         expect(db.getWorkflow('wf1'), isNotNull);
 
@@ -251,24 +249,26 @@ void main() {
       }
     });
 
-    test('journal records mutations and hello without cursor gets snapshot',
-        () async {
-      db.remember('a', '1');
-      db.remember('b', '2');
-      expect(db.latestSyncSeq('memory'), 2);
-      expect(db.syncJournalSince('memory', 0), hasLength(2));
+    test(
+      'journal records mutations and hello without cursor gets snapshot',
+      () async {
+        db.remember('a', '1');
+        db.remember('b', '2');
+        expect(db.latestSyncSeq('memory'), 2);
+        expect(db.syncJournalSince('memory', 0), hasLength(2));
 
-      final socket = _FakeSocket();
-      await host.handleMessage(socket, {
-        'type': 'sync.hello',
-        'layers': ['memory'],
-      });
-      final state = socket.messages.firstWhere(
-        (m) => m['type'] == 'sync.memory.state',
-      );
-      expect(state['cursor'], 2);
-      expect((state['memories'] as List), hasLength(2));
-    });
+        final socket = _FakeSocket();
+        await host.handleMessage(socket, {
+          'type': 'sync.hello',
+          'layers': ['memory'],
+        });
+        final state = socket.messages.firstWhere(
+          (m) => m['type'] == 'sync.memory.state',
+        );
+        expect(state['cursor'], 2);
+        expect((state['memories'] as List), hasLength(2));
+      },
+    );
 
     test('hello with cursor replays only missed deltas then synced', () async {
       db.remember('a', '1'); // seq 1
@@ -360,8 +360,7 @@ void main() {
 
   group('NotificationSyncHostLayer', () {
     test('archives remote posts and broadcasts to other sessions', () async {
-      final tempDir =
-          await Directory.systemTemp.createTemp('sync_notif_test_');
+      final tempDir = await Directory.systemTemp.createTemp('sync_notif_test_');
       final db = LocalDatabase();
       await db.initialize(baseDirectory: tempDir);
       final host = SyncLayerHost()..register(NotificationSyncHostLayer(db));
@@ -413,11 +412,13 @@ void main() {
       final db = LocalDatabase();
       await db.initialize(baseDirectory: rootDir);
       final host = SyncLayerHost()
-        ..register(FileSyncHostLayer(
-          allowedRoots: [rootDir],
-          keyVault: _EnabledKeyVault(),
-          approvalRequester: (_, _) async => true,
-        ));
+        ..register(
+          FileSyncHostLayer(
+            allowedRoots: [rootDir],
+            keyVault: _EnabledKeyVault(),
+            approvalRequester: (_, _) async => true,
+          ),
+        );
       try {
         final socket = _FakeSocket();
         await host.handleMessage(socket, {
@@ -445,23 +446,23 @@ void main() {
       }
     });
 
-    test('denies ../ traversal and absolute paths outside the root',
-        () async {
+    test('denies ../ traversal and absolute paths outside the root', () async {
       final rootDir = await Directory.systemTemp.createTemp('sync_root_');
       final outsideDir = await Directory.systemTemp.createTemp('sync_out_');
-      final outsideName =
-          outsideDir.path.split(Platform.pathSeparator).last;
+      final outsideName = outsideDir.path.split(Platform.pathSeparator).last;
       File('${outsideDir.path}/secret.txt').writeAsStringSync('top-secret');
       File('${rootDir.path}/inside.txt').writeAsStringSync('hello');
 
       final db = LocalDatabase();
       await db.initialize(baseDirectory: rootDir);
       final host = SyncLayerHost()
-        ..register(FileSyncHostLayer(
-          allowedRoots: [rootDir],
-          keyVault: _EnabledKeyVault(),
-          approvalRequester: (_, _) async => true,
-        ));
+        ..register(
+          FileSyncHostLayer(
+            allowedRoots: [rootDir],
+            keyVault: _EnabledKeyVault(),
+            approvalRequester: (_, _) async => true,
+          ),
+        );
       try {
         final socket = _FakeSocket();
         await host.handleMessage(socket, {
@@ -512,12 +513,17 @@ class _EnabledKeyVault extends KeyVault {
 
 class _NullChannel implements SyncChannel {
   @override
-  void sendEvent(String layer, String op,
-          [Map<String, dynamic> data = const {}]) =>
-      throw UnimplementedError();
+  void sendEvent(
+    String layer,
+    String op, [
+    Map<String, dynamic> data = const {},
+  ]) => throw UnimplementedError();
 
   @override
-  Future<Map<String, dynamic>> request(String layer, String op,
-          [Map<String, dynamic> data = const {}, Duration? timeout]) =>
-      throw UnimplementedError();
+  Future<Map<String, dynamic>> request(
+    String layer,
+    String op, [
+    Map<String, dynamic> data = const {},
+    Duration? timeout,
+  ]) => throw UnimplementedError();
 }
