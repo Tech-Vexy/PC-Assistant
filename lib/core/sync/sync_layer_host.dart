@@ -315,7 +315,7 @@ class SyncLayerHost {
       'type': 'sync.hello_ack',
       if (msg['id'] != null) 'id': msg['id'],
       'layers': granted,
-      'server': 'device-assistant',
+      'server': 'zenai',
     });
 
     for (final id in granted) {

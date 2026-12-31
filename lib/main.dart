@@ -48,7 +48,7 @@ void main() async {
       center: true,
       backgroundColor: Colors.transparent,
       skipTaskbar: false,
-      title: 'Zen',
+      title: 'ZenAI',
     );
     await windowManager.waitUntilReadyToShow(windowOptions, () async {
       await windowManager.show();
@@ -102,7 +102,7 @@ class _DeviceAssistantAppState extends State<DeviceAssistantApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: _navigatorKey,
-      title: 'Zen',
+      title: 'ZenAI',
       debugShowCheckedModeBanner: false,
       themeMode: ThemeMode.system,
       theme: ZenTheme.light(),

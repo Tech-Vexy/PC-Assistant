@@ -1,4 +1,4 @@
-# Device Assistant
+# ZenAI
 
 Cross-platform intelligent assistant for **Android** and **Desktop** (Linux / Windows), built with **Flutter / Dart**. The Dart code also contains macOS desktop branches, but the repo has no `macos/` runner folder, so macOS builds are not available yet.
 
@@ -135,6 +135,6 @@ Do not run full platform builds (`flutter build apk`, `flutter build linux`, etc
 ## CI/CD
 
 - `resolve-version` takes the version from `v*` tags (`v1.2.3` becomes `1.2.3`); other builds use the `pubspec.yaml` version.
-- Build artifacts are named `device-assistant-<version>-<platform>`.
+- Build artifacts are named `zenai-<version>-<platform>`.
 - Tagged builds publish a GitHub Release with all platform assets.
 - The cloud key comes from the `NVIDIA_API_KEY` repository secret (also `--dart-define=NVIDIA_API_KEY`); `KeyVault` also reads `NIM_API_KEY` and `OPENROUTER_API_KEY` from the environment.

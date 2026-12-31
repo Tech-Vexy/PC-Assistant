@@ -1,7 +1,7 @@
 # Agent Development Notes
 
 ## Project Overview
-**Device Assistant** is a cross-platform intelligent assistant for **Android** and **Desktop** (Linux / Windows) built with **Flutter / Dart**. The Dart code has macOS branches, but the repo has no `macos/` runner folder, so macOS does not build yet. It uses **NVIDIA NIM** (OpenAI-compatible `chat/completions`) as the default cloud inference provider, on-device `SpeechRecognizer` + `TextToSpeech` for voice (optional cloud LiveTalk providers in Settings), local encrypted SQLite persistence, scheduled routines, privacy-shielded automation, bidirectional PC bridging, and an Android floating overlay button.
+**ZenAI** (formerly Device Assistant) is a cross-platform intelligent assistant for **Android** and **Desktop** (Linux / Windows) built with **Flutter / Dart**. The Dart code has macOS branches, but the repo has no `macos/` runner folder, so macOS does not build yet. It uses **NVIDIA NIM** (OpenAI-compatible `chat/completions`) as the default cloud inference provider, on-device `SpeechRecognizer` + `TextToSpeech` for voice (optional cloud LiveTalk providers in Settings), local encrypted SQLite persistence, scheduled routines, privacy-shielded automation, bidirectional PC bridging, and an Android floating overlay button.
 
 > There is **no hybrid/on-device inference tier** — all model calls go through the configured cloud provider (NVIDIA NIM by default; OpenRouter/BYOK alternatives in Settings).
 
@@ -98,6 +98,6 @@ flutter test test/agentic_features_test.dart
 
 ## CI/CD (`.github/workflows/ci_cd.yml`)
 - `resolve-version` job derives `app_version` from `v*` tags (`v1.2.3` → `1.2.3`); non-tag builds use the `pubspec.yaml` version.
-- Build jobs pass `--build-name`/`--build-number`; artifacts are named `device-assistant-<version>-<platform>`.
+- Build jobs pass `--build-name`/`--build-number`; artifacts are named `zenai-<version>-<platform>`.
 - `create-release` publishes a GitHub Release with all platform assets when `is_release == 'true'`.
 - Cloud key is injected as `--dart-define=NVIDIA_API_KEY` from the `NVIDIA_API_KEY` repo secret (also `NIM_API_KEY`/`OPENROUTER_API_KEY` env fallbacks in `KeyVault`).

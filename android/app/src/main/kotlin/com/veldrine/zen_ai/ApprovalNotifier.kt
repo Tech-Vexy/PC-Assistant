@@ -237,7 +237,7 @@ object ApprovalNotifier {
         val b = backend ?: return
         thread {
             try {
-                val body = """{"approved":$approved,"note":"via Device Assistant notification"}"""
+                val body = """{"approved":$approved,"note":"via ZenAI notification"}"""
                 val ts = System.currentTimeMillis().toString()
                 val url = URL("${b.serverUrl}/api/approvals/$approvalId/decision")
                 val conn = url.openConnection() as HttpURLConnection

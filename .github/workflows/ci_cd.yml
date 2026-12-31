@@ -114,23 +114,23 @@ jobs:
           flutter build apk --release --target-platform android-arm \
             --build-name="${{ needs.resolve-version.outputs.app_version }}" \
             --build-number="${{ github.run_number }}"
-          mv build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm.apk"
+          mv build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/zenai-${{ needs.resolve-version.outputs.app_version }}-android-arm.apk"
       - name: Build Android ARM64 Release APK
         run: |
           flutter build apk --release --target-platform android-arm64 \
             --build-name="${{ needs.resolve-version.outputs.app_version }}" \
             --build-number="${{ github.run_number }}"
-          mv build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm64.apk"
+          mv build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/zenai-${{ needs.resolve-version.outputs.app_version }}-android-arm64.apk"
       - name: Upload ARM Release APK
         uses: actions/upload-artifact@v7
         with:
-          name: device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm-apk
-          path: build/app/outputs/flutter-apk/device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm.apk
+          name: zenai-${{ needs.resolve-version.outputs.app_version }}-android-arm-apk
+          path: build/app/outputs/flutter-apk/zenai-${{ needs.resolve-version.outputs.app_version }}-android-arm.apk
       - name: Upload ARM64 Release APK
         uses: actions/upload-artifact@v7
         with:
-          name: device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm64-apk
-          path: build/app/outputs/flutter-apk/device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm64.apk
+          name: zenai-${{ needs.resolve-version.outputs.app_version }}-android-arm64-apk
+          path: build/app/outputs/flutter-apk/zenai-${{ needs.resolve-version.outputs.app_version }}-android-arm64.apk
   build-linux:
     name: Build Linux Desktop Bundle
     needs: [analyze-and-test, resolve-version]
@@ -179,12 +179,12 @@ jobs:
             --build-number="${{ github.run_number }}"
       - name: Compress Linux Bundle
         run: |
-          tar -czvf "device-assistant-${{ needs.resolve-version.outputs.app_version }}-linux-x64.tar.gz" -C build/linux/x64/release/bundle .
+          tar -czvf "zenai-${{ needs.resolve-version.outputs.app_version }}-linux-x64.tar.gz" -C build/linux/x64/release/bundle .
       - name: Upload Linux Bundle
         uses: actions/upload-artifact@v7
         with:
-          name: device-assistant-${{ needs.resolve-version.outputs.app_version }}-linux-x64
-          path: device-assistant-${{ needs.resolve-version.outputs.app_version }}-linux-x64.tar.gz
+          name: zenai-${{ needs.resolve-version.outputs.app_version }}-linux-x64
+          path: zenai-${{ needs.resolve-version.outputs.app_version }}-linux-x64.tar.gz
   build-windows:
     name: Build Windows Desktop Executable
     needs: [analyze-and-test, resolve-version]
@@ -218,12 +218,12 @@ jobs:
       - name: Compress Windows Release Bundle
         shell: pwsh
         run: |
-          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath "device-assistant-${{ needs.resolve-version.outputs.app_version }}-windows-x64.zip"
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath "zenai-${{ needs.resolve-version.outputs.app_version }}-windows-x64.zip"
       - name: Upload Windows Bundle
         uses: actions/upload-artifact@v7
         with:
-          name: device-assistant-${{ needs.resolve-version.outputs.app_version }}-windows-x64
-          path: device-assistant-${{ needs.resolve-version.outputs.app_version }}-windows-x64.zip
+          name: zenai-${{ needs.resolve-version.outputs.app_version }}-windows-x64
+          path: zenai-${{ needs.resolve-version.outputs.app_version }}-windows-x64.zip
   create-release:
     name: Create GitHub Release
     needs: [build-android, build-linux, build-windows, resolve-version]
@@ -237,33 +237,33 @@ jobs:
       - name: Download Android ARM APK
         uses: actions/download-artifact@v8
         with:
-          name: device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm-apk
+          name: zenai-${{ needs.resolve-version.outputs.app_version }}-android-arm-apk
           path: release-assets/
       - name: Download Android ARM64 APK
         uses: actions/download-artifact@v8
         with:
-          name: device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm64-apk
+          name: zenai-${{ needs.resolve-version.outputs.app_version }}-android-arm64-apk
           path: release-assets/
       - name: Download Linux Bundle
         uses: actions/download-artifact@v8
         with:
-          name: device-assistant-${{ needs.resolve-version.outputs.app_version }}-linux-x64
+          name: zenai-${{ needs.resolve-version.outputs.app_version }}-linux-x64
           path: release-assets/
       - name: Download Windows Bundle
         uses: actions/download-artifact@v8
         with:
-          name: device-assistant-${{ needs.resolve-version.outputs.app_version }}-windows-x64
+          name: zenai-${{ needs.resolve-version.outputs.app_version }}-windows-x64
           path: release-assets/
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
-          name: Device Assistant ${{ github.ref_name }}
+          name: ZenAI ${{ github.ref_name }}
           files: |
-            release-assets/device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm.apk
-            release-assets/device-assistant-${{ needs.resolve-version.outputs.app_version }}-android-arm64.apk
-            release-assets/device-assistant-${{ needs.resolve-version.outputs.app_version }}-linux-x64.tar.gz
-            release-assets/device-assistant-${{ needs.resolve-version.outputs.app_version }}-windows-x64.zip
+            release-assets/zenai-${{ needs.resolve-version.outputs.app_version }}-android-arm.apk
+            release-assets/zenai-${{ needs.resolve-version.outputs.app_version }}-android-arm64.apk
+            release-assets/zenai-${{ needs.resolve-version.outputs.app_version }}-linux-x64.tar.gz
+            release-assets/zenai-${{ needs.resolve-version.outputs.app_version }}-windows-x64.zip
           generate_release_notes: true
           draft: false
           prerelease: false

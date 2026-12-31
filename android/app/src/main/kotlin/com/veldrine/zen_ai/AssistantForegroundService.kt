@@ -414,7 +414,7 @@ class AssistantForegroundService : Service() {
         val subtitle = statusText ?: if (isActive) "Voice Assistant Listening (Shield Active)" else "Idle - Tap to summon voice"
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Device Assistant")
+            .setContentTitle("ZenAI")
             .setContentText(subtitle)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(openAppPendingIntent)
@@ -477,7 +477,7 @@ class AssistantForegroundService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Device Assistant Top Bar & Tray",
+                "ZenAI Top Bar & Tray",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "Status bar tray controller for the voice assistant and Sensitive App Guard"

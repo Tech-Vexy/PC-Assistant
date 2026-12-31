@@ -1268,7 +1268,7 @@ class ToolDefinitions {
         {
           'name': 'revoke_device_admin',
           'description':
-              'Deactivates Zen Device Administrator privileges on Android '
+              'Deactivates ZenAI Device Administrator privileges on Android '
                   'after verifying the owner via Biometric / Device Credential.',
           'parameters': {
             'type': 'object',

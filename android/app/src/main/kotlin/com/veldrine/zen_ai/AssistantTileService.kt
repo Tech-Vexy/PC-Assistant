@@ -8,7 +8,7 @@ import androidx.annotation.RequiresApi
 
 /**
  * Android Quick Settings Top Bar Tile allowing quick access to
- * Device Assistant directly from the top pull-down system bar,
+ * ZenAI directly from the top pull-down system bar,
  * mirroring the system tray experience on Windows and Linux.
  */
 @RequiresApi(Build.VERSION_CODES.N)
@@ -46,7 +46,7 @@ class AssistantTileService : TileService() {
         val isActive = AssistantForegroundService.isVoiceActive
 
         tile.state = if (isActive) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = "Device Assistant"
+        tile.label = "ZenAI"
         tile.subtitle = if (isActive) "Listening" else "Tap to Speak"
         tile.updateTile()
     }

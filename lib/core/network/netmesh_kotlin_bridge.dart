@@ -81,7 +81,7 @@ class NetMeshKotlinBridge {
   /// inbound calls. [advertise] enables the DNS-SD responder
   /// (disabled by default: Android Doze drops multicast).
   static Future<Map<String, dynamic>> start({
-    String displayName = 'device-assistant',
+    String displayName = 'zenai',
     List<String> capabilities = const [],
     int port = 0,
     bool advertise = false,

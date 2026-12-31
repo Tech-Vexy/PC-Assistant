@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-# Build .deb package for Zen
+# Build .deb package for ZenAI
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 BUNDLE_DIR="${ROOT_DIR}/build/linux/x64/release/bundle"
@@ -43,17 +43,17 @@ if [ -n "${CUA_BIN}" ] && [ -f "${CUA_BIN}" ]; then
     chmod +x "${DEB_BUILD_DIR}/usr/lib/${PKG_NAME}/cua-driver"
 fi
 
-# 2. Create launcher script in /usr/bin/zen
-cat << 'EOF' > "${DEB_BUILD_DIR}/usr/bin/zen"
+# 2. Create launcher script in /usr/bin/zenai
+cat << 'EOF' > "${DEB_BUILD_DIR}/usr/bin/zenai"
 #!/bin/sh
-exec /usr/lib/zen-ai/zen "$@"
+exec /usr/lib/zen-ai/zenai "$@"
 EOF
-chmod +x "${DEB_BUILD_DIR}/usr/bin/zen"
+chmod +x "${DEB_BUILD_DIR}/usr/bin/zenai"
 
 # 3. Copy desktop entry & icons
 cp "${SCRIPT_DIR}/com.veldrine.zen_ai.desktop" "${DEB_BUILD_DIR}/usr/share/applications/com.veldrine.zen_ai.desktop"
 if [ -f "${ROOT_DIR}/assets/images/icon.png" ]; then
-    cp "${ROOT_DIR}/assets/images/icon.png" "${DEB_BUILD_DIR}/usr/share/icons/hicolor/256x256/apps/zen.png"
+    cp "${ROOT_DIR}/assets/images/icon.png" "${DEB_BUILD_DIR}/usr/share/icons/hicolor/256x256/apps/zenai.png"
 fi
 
 # 4. Generate DEBIAN/control file
@@ -66,10 +66,10 @@ Architecture: ${ARCH}
 Depends: libc6, libgtk-3-0, libsqlite3-0, libglib2.0-0
 Recommends: libatspi2.0-0, at-spi2-core, xdotool, wmctrl
 Maintainer: Veldrine <dev@zen.ai>
-Description: Zen - Cross-Platform On-Device AI Assistant
- Zen is an on-device intelligent assistant integrating low-latency multimodal
- speech-to-speech with Gemini Live, scheduled routines, privacy-shielded
- automation, and bidirectional PC bridging.
+Description: ZenAI - Cross-Platform AI Assistant
+ ZenAI is a cross-platform intelligent assistant with cloud inference,
+ voice sessions, scheduled routines, privacy-shielded automation,
+ and bidirectional PC bridging.
 EOF
 
 # 5. Build .deb package

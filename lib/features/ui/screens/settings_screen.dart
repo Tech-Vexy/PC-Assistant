@@ -950,7 +950,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
             ),
             subtitle: const Text(
-              'Invoke Zen from long-press power or assistant gesture',
+              'Invoke ZenAI from long-press power or assistant gesture',
               style: TextStyle(fontSize: 12),
             ),
             trailing: FilledButton.tonal(
@@ -971,7 +971,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: Text(
               _isDeviceAdminActive
                   ? 'Least-privilege active: screen lock & 3-strike freeze.'
-                  : 'Allow Zen to lock the screen and guard unlock attempts.',
+                  : 'Allow ZenAI to lock the screen and guard unlock attempts.',
               style: const TextStyle(fontSize: 12),
             ),
             trailing: _isDeviceAdminActive

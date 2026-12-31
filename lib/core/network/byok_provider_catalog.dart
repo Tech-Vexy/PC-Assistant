@@ -93,7 +93,7 @@ class ByokProviderCatalog {
       'openai/gpt-4o-mini',
     ],
     fastFallbackModel: 'meta-llama/llama-3.3-70b-instruct:free',
-    extraHeaders: {'X-Title': 'Zen Device Assistant'},
+    extraHeaders: {'X-Title': 'ZenAI'},
     modelsCatalogUrl: 'https://openrouter.ai/models',
   );
 

@@ -1,4 +1,4 @@
-# Release Keystore Configuration for Device Assistant
+# Release Keystore Configuration for ZenAI
 # Copy this file to `android/key.properties` and fill in your keystore credentials:
 #
 # To generate a new release keystore, run:

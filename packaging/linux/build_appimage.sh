@@ -1,13 +1,13 @@
 #!/bin/bash
 set -e
 
-# Build AppImage for Zen
+# Build AppImage for ZenAI
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 BUNDLE_DIR="${ROOT_DIR}/build/linux/x64/release/bundle"
 DIST_DIR="${ROOT_DIR}/dist"
 APP_DIR="${ROOT_DIR}/build/AppDir"
-APP_NAME="Zen"
+APP_NAME="zenai"
 ARCH="x86_64"
 
 echo "=== Packaging ${APP_NAME} AppImage (${ARCH}) ==="
@@ -50,12 +50,12 @@ cp "${SCRIPT_DIR}/AppRun" "${APP_DIR}/AppRun"
 chmod +x "${APP_DIR}/AppRun"
 
 cp "${SCRIPT_DIR}/com.veldrine.zen_ai.desktop" "${APP_DIR}/com.veldrine.zen_ai.desktop"
-cp "${SCRIPT_DIR}/com.veldrine.zen_ai.desktop" "${APP_DIR}/zen.desktop"
+cp "${SCRIPT_DIR}/com.veldrine.zen_ai.desktop" "${APP_DIR}/zenai.desktop"
 
 if [ -f "${ROOT_DIR}/assets/images/icon.png" ]; then
-    cp "${ROOT_DIR}/assets/images/icon.png" "${APP_DIR}/zen.png"
+    cp "${ROOT_DIR}/assets/images/icon.png" "${APP_DIR}/zenai.png"
     cp "${ROOT_DIR}/assets/images/icon.png" "${APP_DIR}/.DirIcon"
-    cp "${ROOT_DIR}/assets/images/icon.png" "${APP_DIR}/usr/share/icons/hicolor/256x256/apps/zen.png"
+    cp "${ROOT_DIR}/assets/images/icon.png" "${APP_DIR}/usr/share/icons/hicolor/256x256/apps/zenai.png"
 fi
 
 # 3. Check for appimagetool or download if missing

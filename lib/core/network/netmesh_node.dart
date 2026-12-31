@@ -39,7 +39,7 @@ class NetMeshNode {
       String skill,
       Map<String, dynamic> args,
     ) executor,
-    String displayName = 'device-assistant',
+    String displayName = 'zenai',
     List<String>? capabilities,
     List<String>? protocols,
     FutureOr<void> Function(String peerId, String skill)? authorize,

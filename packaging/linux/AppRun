@@ -9,5 +9,5 @@ export PATH="${HERE}/usr/bin:${PATH}"
 export LD_LIBRARY_PATH="${HERE}/usr/lib:${HERE}/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH}"
 export XDG_DATA_DIRS="${HERE}/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 
-# Run Zen binary
-exec "${HERE}/usr/bin/zen" "$@"
+# Run ZenAI binary
+exec "${HERE}/usr/bin/zenai" "$@"

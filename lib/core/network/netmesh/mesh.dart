@@ -17,6 +17,8 @@
 // a pinned peer is refused; the mesh does not swallow errors.
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'admission.dart';
 import 'dnssd.dart' show multicastPort;
@@ -124,7 +126,9 @@ class MeshOptions {
   /// The keypair to use. A fresh one is generated without it.
   final KeyPair? key;
 
-  /// Reserved: a keypair loaded from secure storage by the caller.
+  /// A keypair loaded from a file when [key] is null. The file holds
+  /// the 64-byte wire form (seed || pub), a bare 32-byte seed, or
+  /// either hex-encoded as text.
   final String? keyPath;
 
   /// The TCP port to listen on. Zero means the OS picks one.
@@ -356,12 +360,9 @@ class Mesh {
     deadline = options.deadline ?? defaultDeadlineMs;
     _gate = options.gate ?? CapabilityGate();
 
-    final kp = options.key ??
-        (options.keyPath != null
-            ? throw UnimplementedError('keyPath loading is not supported; pass key:')
-            : null);
-    // KeyPair.generate is async; construction is deferred to [start].
-    _pendingKey = kp;
+    // KeyPair generation and keyPath loading are async; construction
+    // is deferred to [_init] via [start]/[serve].
+    _pendingKey = options.key;
 
     _pool = _ConnPool(
       dial: (peer, deadlineAt) => _connect(peer, deadlineAt),
@@ -408,7 +409,7 @@ class Mesh {
   Future<void> _init() async {
     if (_started) return;
     _started = true;
-    kp = _pendingKey ?? await KeyPair.generate();
+    kp = _pendingKey ?? await _loadKey();
     _pendingKey = null;
     peerId = peerIdFromPublicKey(kp.pub);
     card = await newAgentCard(
@@ -423,6 +424,21 @@ class Mesh {
       const Duration(milliseconds: janitorIntervalMs),
       (_) => unawaited(_pool.sweep(DateTime.now().millisecondsSinceEpoch)),
     );
+  }
+
+  /// Loads the identity: an explicit key, else the file at
+  /// [MeshOptions.keyPath], else a freshly generated keypair.
+  Future<KeyPair> _loadKey() async {
+    final path = _opts.keyPath;
+    if (path == null) return KeyPair.generate();
+    final raw = await File(path).readAsBytes();
+    try {
+      return await KeyPair.fromBytes(raw);
+    } on ArgumentError {
+      // Fall through: the file may hold hex text, not raw bytes.
+    }
+    final text = utf8.decode(raw, allowMalformed: true).trim();
+    return KeyPair.fromBytes(hexToBytes(text));
   }
 
   // ----- the peer table ------------------------------------------------------

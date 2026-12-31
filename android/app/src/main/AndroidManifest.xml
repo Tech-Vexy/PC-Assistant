@@ -45,7 +45,7 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <application
-        android:label="Zen"
+        android:label="ZenAI"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -95,7 +95,7 @@
         <!-- Quick Settings Top Bar Tile (Android System Tray Equivalent) -->
         <service
             android:name=".AssistantTileService"
-            android:label="Device Assistant"
+            android:label="ZenAI"
             android:icon="@android:drawable/ic_btn_speak_now"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">
@@ -107,7 +107,7 @@
         <!-- Notification Listener Service for Ambient Notification Triage & Messaging -->
         <service
             android:name=".AssistantNotificationListenerService"
-            android:label="Device Assistant Notification Service"
+            android:label="ZenAI Notification Service"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">
             <intent-filter>
@@ -129,7 +129,7 @@
         <!-- Least-Privilege Device Administration Receiver -->
         <receiver
             android:name=".AssistantDeviceAdminReceiver"
-            android:label="Zen Security &amp; Lock Guard"
+            android:label="ZenAI Security &amp; Lock Guard"
             android:description="@string/device_admin_description"
             android:permission="android.permission.BIND_DEVICE_ADMIN"
             android:exported="true">

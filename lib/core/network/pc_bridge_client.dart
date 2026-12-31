@@ -417,7 +417,7 @@ class PcBridgeClient {
   Future<bool> resolveApproval({
     required String approvalId,
     required bool approved,
-    String note = 'via Device Assistant companion',
+    String note = 'via ZenAI companion',
   }) async {
     try {
       final bodyStr = jsonEncode({

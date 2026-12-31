@@ -185,7 +185,7 @@ class SensitiveAppGuard {
       return SecurityDecision(
         isBlocked: true,
         reason:
-            'SIM Toolkit ($pkg) is protected. Device Assistant cannot view or automate SIM operations.',
+            'SIM Toolkit ($pkg) is protected. ZenAI cannot view or automate SIM operations.',
       );
     }
 

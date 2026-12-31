@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.veldrine.zen_ai" "\0"
-            VALUE "FileDescription", "zen" "\0"
+            VALUE "FileDescription", "ZenAI" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "zen" "\0"
+            VALUE "InternalName", "zenai" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.veldrine.zen_ai. All rights reserved." "\0"
-            VALUE "OriginalFilename", "zen.exe" "\0"
-            VALUE "ProductName", "zen" "\0"
+            VALUE "OriginalFilename", "zenai.exe" "\0"
+            VALUE "ProductName", "ZenAI" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

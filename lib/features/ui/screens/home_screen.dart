@@ -597,7 +597,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await _netMeshNode?.stop();
       _netMeshNode = NetMeshNode(
         keyVault: widget.keyVault,
-        displayName: 'device-assistant',
+        displayName: 'zenai',
         executor: (tool, args) =>
             _dispatcher!.dispatch(toolName: tool, args: args),
       );
@@ -717,7 +717,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await _netMeshNode?.stop();
     _netMeshNode = NetMeshNode(
       keyVault: widget.keyVault,
-      displayName: 'device-assistant',
+      displayName: 'zenai',
       executor: (tool, args) =>
           _dispatcher!.dispatch(toolName: tool, args: args),
     );
@@ -1604,7 +1604,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                     const SizedBox(height: 4),
                     Text(
                       'Enable Android services for hands-free controls and '
-                      'the Zen accessibility button.',
+                      'the ZenAI accessibility button.',
                       style: TextStyle(
                         fontSize: 12.5,
                         color: scheme.onSurfaceVariant,
@@ -1615,7 +1615,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                       ctx,
                       icon: Icons.battery_charging_full_rounded,
                       title: 'Unrestricted Background Voice',
-                      subtitle: 'Exempt Zen from Doze battery optimization',
+                      subtitle: 'Exempt ZenAI from Doze battery optimization',
                       granted: _isBatteryOptimizationIgnored,
                       actionLabel: 'Allow',
                       onTap: () async {
@@ -1634,11 +1634,11 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                     _buildPermissionRow(
                       ctx,
                       icon: Icons.accessibility_new_rounded,
-                      title: 'Zen Accessibility Button',
+                      title: 'ZenAI Accessibility Button',
                       subtitle: _isAccessibilityEnabled
                           ? 'Enabled. Tap Android’s Accessibility button to '
                               'toggle voice listening.'
-                          : 'Enable Zen in Android Accessibility settings to '
+                          : 'Enable ZenAI in Android Accessibility settings to '
                               'add the voice button.',
                       granted: _isAccessibilityEnabled,
                       actionLabel: 'Enable',
@@ -1816,7 +1816,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                'Zen',
+                                'ZenAI',
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontWeight: FontWeight.w700,

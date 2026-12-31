@@ -15,7 +15,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
-  // Give the taskbar a stable identity so Windows can group and pin Zen.
+  // Give the taskbar a stable identity so Windows can group and pin ZenAI.
   ::SetCurrentProcessExplicitAppUserModelID(L"com.veldrine.zen_ai");
 
   // Initialize COM and the Windows Runtime for native desktop integrations.
@@ -31,7 +31,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"device_assistant", origin, size)) {
+  if (!window.Create(L"ZenAI", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

@@ -1,13 +1,13 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Zen
+Name=ZenAI
 GenericName=AI Assistant
-Comment=On-Device Multimodal AI Assistant with Gemini Live & Hybrid AI
-Exec=zen %u
-Icon=zen
+Comment=Intelligent assistant with cloud inference, voice, scheduled routines, privacy-shielded automation, and PC bridging
+Exec=zenai %u
+Icon=zenai
 Terminal=false
 Categories=Utility;AudioVideo;ArtificialIntelligence;Network;
-StartupWMClass=zen
-Keywords=zen;ai;assistant;voice;gemini;multimodal;
-MimeType=x-scheme-handler/zen;
+StartupWMClass=com.veldrine.zen_ai
+Keywords=zenai;ai;assistant;voice;
+MimeType=x-scheme-handler/zenai;

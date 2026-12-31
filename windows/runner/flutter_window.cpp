@@ -33,7 +33,7 @@ void RequestTaskbarPin(
   } catch (const winrt::hresult_error& error) {
     result->Error("taskbar_pin_unavailable", winrt::to_string(error.message()));
   } catch (...) {
-    result->Error("taskbar_pin_unavailable", "Windows could not pin Zen.");
+    result->Error("taskbar_pin_unavailable", "Windows could not pin ZenAI.");
   }
 }
 
