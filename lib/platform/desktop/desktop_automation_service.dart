@@ -151,8 +151,8 @@ class DesktopAutomationService {
           if (label != null) 'text': label.toString(),
           if (map['value'] != null) 'value': map['value'],
           if (map['bounds'] != null) 'bounds': map['bounds'],
-          if (currentPid != null) 'pid': currentPid,
-          if (currentWindowId != null) 'window_id': currentWindowId,
+          'pid': ?currentPid,
+          'window_id': ?currentWindowId,
         });
       }
 

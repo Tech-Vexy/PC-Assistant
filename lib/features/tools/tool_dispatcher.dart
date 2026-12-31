@@ -2011,7 +2011,7 @@ Return ONLY a JSON array:
           (visibleNodes.isNotEmpty
               ? 'Found ${visibleNodes.length} visible elements on screen.'
               : 'Screen perception processed under security policy.'),
-      if (visualAnalysis != null) 'visual_analysis': visualAnalysis,
+      'visual_analysis': ?visualAnalysis,
       'active_package': activePackageName,
       'elements_found': visibleNodes.length,
       if (visibleNodes.isNotEmpty) 'visible_nodes': visibleNodes,
@@ -2744,8 +2744,8 @@ Return ONLY a JSON array:
         db.logAudit(
           toolName: 'cua_desktop_shield',
           args: {
-            if (targetPid != null) 'pid': targetPid,
-            if (targetWindowId != null) 'window_id': targetWindowId,
+            'pid': ?targetPid,
+            'window_id': ?targetWindowId,
           },
           isBlocked: true,
           blockReason: decision.reason,
@@ -2840,7 +2840,7 @@ Return ONLY a JSON array:
       'status': 'done',
       'engine': 'cua-driver',
       'pid': pid,
-      if (windowId != null) 'window_id': windowId,
+      'window_id': ?windowId,
       'state': res.data,
       if (res.screenshotBytes != null)
         'screenshot_bytes_length': res.screenshotBytes!.length,
@@ -3330,10 +3330,10 @@ Return ONLY a JSON array:
       appName: 'Phone',
       goal: goal,
       parameters: {
-        if (contactName != null) 'contact_name': contactName,
-        if (phoneNumber != null) 'phone_number': phoneNumber,
+        'contact_name': ?contactName,
+        'phone_number': ?phoneNumber,
         'sim_slot': simSlot,
-        if (simName != null) 'sim_name': simName,
+        'sim_name': ?simName,
       },
     );
   }
@@ -3363,10 +3363,10 @@ Return ONLY a JSON array:
       appName: appName,
       goal: goal,
       parameters: {
-        if (contactName != null) 'contact_name': contactName,
-        if (phoneNumber != null) 'phone_number': phoneNumber,
+        'contact_name': ?contactName,
+        'phone_number': ?phoneNumber,
         'sim_slot': simSlot,
-        if (simName != null) 'sim_name': simName,
+        'sim_name': ?simName,
         ...args,
       },
     );

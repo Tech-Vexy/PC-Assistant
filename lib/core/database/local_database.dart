@@ -1850,7 +1850,7 @@ class LocalDatabase {
   /// Lists missions, optionally filtered by status, newest first.
   List<Map<String, dynamic>> listMissions({String? status, int limit = 100}) {
     final where = status == null ? '' : 'WHERE status = ?';
-    final params = <Object?>[if (status != null) status, limit];
+    final params = <Object?>[?status, limit];
     final result = _db!.select('''
       SELECT * FROM missions $where
       ORDER BY created_at DESC LIMIT ?

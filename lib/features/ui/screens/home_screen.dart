@@ -365,12 +365,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Sensitive tools additionally require biometric / device-credential
     // step-up (Android); other platforms fall back to the explicit tap.
     widget.approvalCenter
-      ..resolver = (id, approved) async =>
+      ..resolver = ((id, approved) async =>
           await _pcBridgeClient?.resolveApproval(
                 approvalId: id,
                 approved: approved,
               ) ??
-          false
+          false)
       ..stepUp = (reason) async {
         final bridge = _androidBridge;
         if (bridge == null) return true;

@@ -248,8 +248,8 @@ class DeviceOperationsPigeonService {
           'setVolume',
           {
             'stream': stream,
-            if (level != null) 'level': level,
-            if (action != null) 'action': action,
+            'level': ?level,
+            'action': ?action,
           },
         );
         if (res != null) {
@@ -436,8 +436,8 @@ class DeviceOperationsPigeonService {
         final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
           'setBrightness',
           {
-            if (level != null) 'level': level,
-            if (auto != null) 'auto': auto,
+            'level': ?level,
+            'auto': ?auto,
           },
         );
         if (res != null) {
@@ -673,7 +673,7 @@ class DeviceOperationsPigeonService {
       try {
         final success = await _channel.invokeMethod<bool>(
           'openSystemSettings',
-          {if (panel != null) 'panel': panel},
+          {'panel': ?panel},
         );
         return success ?? false;
       } catch (_) {

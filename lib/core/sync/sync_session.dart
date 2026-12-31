@@ -76,10 +76,9 @@ class SyncSession {
 
   SyncSession._({
     required PcRemoteSession session,
-    required List<SyncLayer> layers,
+    required this._layers,
     required this.clientName,
   })  : _session = session,
-        _layers = layers,
         _channel = ClientSyncChannel(session) {
     for (final layer in _layers) {
       _byId[layer.id] = layer;

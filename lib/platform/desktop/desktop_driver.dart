@@ -28,20 +28,18 @@ class DesktopDriver with TrayListener, WindowListener {
   DesktopDriver({
     required this.onToggleVoice,
     this.onMessage,
-    DesktopAutomationService? automationService,
+    this._automationService,
     DesktopShellIntegration? shellIntegration,
-  })  : _automationService = automationService,
-        _shellIntegration = shellIntegration ?? DesktopShellIntegration();
+  }) : _shellIntegration = shellIntegration ?? DesktopShellIntegration();
 
   /// Creates a headless `DesktopDriver` wired to a specific [DesktopAutomationService]
   /// without initializing native Flutter tray/window plugins (for unit testing or CLI runners).
   DesktopDriver.headless({
-    required DesktopAutomationService automationService,
+    required this._automationService,
     VoidCallback? onToggleVoice,
     this.onMessage,
     DesktopShellIntegration? shellIntegration,
-  })  : _automationService = automationService,
-        _shellIntegration = shellIntegration ?? DesktopShellIntegration(),
+  }) : _shellIntegration = shellIntegration ?? DesktopShellIntegration(),
         onToggleVoice = onToggleVoice ?? (() {});
 
   /// Initializes system tray, hotkeys, window listeners, and CUA Driver sidecar.

@@ -39,12 +39,10 @@ class AndroidBridge {
 
   AndroidBridge({
     bool? isAndroid,
-    Future<dynamic> Function(String method, Map<String, dynamic>? args)?
-        mockMethodHandler,
+    this._mockMethodHandler,
     AccessibilityHostApi? accessibilityApi,
     DeviceOperationsHostApi? deviceOpsApi,
   })  : _isAndroid = isAndroid ?? Platform.isAndroid,
-        _mockMethodHandler = mockMethodHandler,
         _accessibilityApi = accessibilityApi ?? AccessibilityHostApi() {
     _initHandler();
     if (_isAndroid && _mockMethodHandler == null) {
@@ -877,7 +875,7 @@ class AndroidBridge {
         await requestMicrophonePermission();
       }
       final bool? result = await _invoke<bool>('startHotwordListening', {
-        if (hotwords != null) 'hotwords': hotwords,
+        'hotwords': ?hotwords,
       });
       return result ?? false;
     } catch (_) {
@@ -973,8 +971,8 @@ class AndroidBridge {
     try {
       final bool? ok = await _invoke<bool>('launchSystemIntent', {
         'action': action,
-        if (uri != null) 'uri': uri,
-        if (extras != null) 'extras': extras,
+        'uri': ?uri,
+        'extras': ?extras,
       });
       return ok ?? false;
     } catch (_) {
@@ -1022,7 +1020,7 @@ class AndroidBridge {
         'contactName': contactName ?? '',
         'phoneNumber': phoneNumber ?? '',
         'simSlot': simSlot,
-        if (simName != null) 'simName': simName,
+        'simName': ?simName,
       });
 
       return res != null
@@ -1164,7 +1162,7 @@ class AndroidBridge {
     try {
       final raw = await _invoke<Map<dynamic, dynamic>>(
         'verifyOwnerCredential',
-        {if (reason != null) 'reason': reason},
+        {'reason': ?reason},
       );
       return raw != null
           ? Map<String, dynamic>.from(raw)
@@ -1425,7 +1423,7 @@ class AndroidBridge {
         {
           'hour': hour,
           'minutes': minutes,
-          if (message != null) 'message': message,
+          'message': ?message,
           'skipUi': skipUi,
         },
       );
@@ -1451,7 +1449,7 @@ class AndroidBridge {
         'setTimer',
         {
           'seconds': seconds,
-          if (message != null) 'message': message,
+          'message': ?message,
           'skipUi': skipUi,
         },
       );
@@ -1480,10 +1478,10 @@ class AndroidBridge {
         'createCalendarEvent',
         {
           'title': title,
-          if (description != null) 'description': description,
-          if (location != null) 'location': location,
-          if (beginMs != null) 'beginMs': beginMs,
-          if (endMs != null) 'endMs': endMs,
+          'description': ?description,
+          'location': ?location,
+          'beginMs': ?beginMs,
+          'endMs': ?endMs,
           'allDay': allDay,
         },
       );
@@ -1508,7 +1506,7 @@ class AndroidBridge {
         'shareContent',
         {
           'text': text,
-          if (subject != null) 'subject': subject,
+          'subject': ?subject,
         },
       );
       return raw != null
@@ -1538,7 +1536,7 @@ class AndroidBridge {
     try {
       final raw = await _invoke<List<dynamic>>(
         'getAppShortcuts',
-        {if (packageName != null) 'packageName': packageName},
+        {'packageName': ?packageName},
       );
       if (raw == null) return [];
       return raw

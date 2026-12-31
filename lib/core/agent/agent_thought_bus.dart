@@ -185,7 +185,7 @@ class ThoughtSession {
   int _seq = 0;
 
   ThoughtSession({
-    required AgentThoughtBus bus,
+    required this._bus,
     required this.sessionId,
     required this.agentId,
     required this.agentRole,
@@ -193,7 +193,7 @@ class ThoughtSession {
     required this.phase,
     this.depth = 0,
     this.silent = false,
-  }) : _bus = bus;
+  });
 
   String get accumulatedThought => _accumulated.toString();
 

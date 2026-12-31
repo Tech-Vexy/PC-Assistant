@@ -17,7 +17,6 @@ void main() {
     final cardA = await newAgentCard(kpA);
     final cardB = await newAgentCard(kpB);
 
-    Session? serverSession;
     final serverReady = Completer<Session>();
     final listener = await TcpListener.bind(
       host: '127.0.0.1',
@@ -27,7 +26,6 @@ void main() {
         unawaited(
           Session.accept(stream, kpB, SessionOpts(card: cardB))
               .then((s) {
-                serverSession = s;
                 if (!serverReady.isCompleted) serverReady.complete(s);
               })
               .catchError((_) {}),

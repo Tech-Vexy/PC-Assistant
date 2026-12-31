@@ -37,12 +37,11 @@ class PcBridgeClient {
     this.signingSecret,
     this.authToken,
     this.serverCertFingerprint,
-    SensitiveAppGuard? guard,
+    this._guard,
     http.Client? httpClient,
-    WebSocketChannel Function(Uri uri)? wsConnector,
-  })  : _guard = guard,
-        _httpClient = httpClient ?? _defaultHttpClient(serverUrl, serverCertFingerprint),
-        _wsConnector = wsConnector;
+    this._wsConnector,
+  }) : _httpClient =
+            httpClient ?? _defaultHttpClient(serverUrl, serverCertFingerprint);
 
   /// Default HTTP client: plain [http.Client] for `http://` URLs; for
   /// `https://` with a pinned fingerprint, an [IOClient] that only accepts

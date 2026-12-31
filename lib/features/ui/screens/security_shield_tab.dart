@@ -854,7 +854,7 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
       key: const ValueKey('packages_list'),
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
       itemCount: filtered.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (ctx, idx) {
         final pkg = filtered[idx];
         return Dismissible(
@@ -965,7 +965,7 @@ class _SecurityShieldTabState extends State<SecurityShieldTab> {
       key: const ValueKey('audits_list'),
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
       itemCount: filtered.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (ctx, idx) {
         final log = filtered[idx];
         final toolName = log['tool_name'] as String? ?? 'tool';

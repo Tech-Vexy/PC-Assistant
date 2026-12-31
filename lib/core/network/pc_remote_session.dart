@@ -162,7 +162,7 @@ class PcRemoteSession {
       'type': 'input',
       'action': action,
       'args': args,
-      if (id != null) 'id': id,
+      'id': ?id,
     });
   }
 

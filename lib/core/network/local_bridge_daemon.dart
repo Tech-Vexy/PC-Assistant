@@ -458,7 +458,7 @@ class LocalBridgeDaemon {
   bool _authRateLimited(HttpRequest request) {
     final token = authToken;
     if (token == null || token.isEmpty) return false;
-    final ip = request.connectionInfo?.address.address ?? '';
+    final ip = request.connectionInfo?.remoteAddress.address ?? '';
     if (ip.isEmpty) return false;
     final cutoff = DateTime.now().subtract(_authFailureWindow);
     final failures = _authFailures[ip];
@@ -474,7 +474,7 @@ class LocalBridgeDaemon {
   void _recordAuthFailure(HttpRequest request) {
     final token = authToken;
     if (token == null || token.isEmpty) return;
-    final ip = request.connectionInfo?.address.address ?? '';
+    final ip = request.connectionInfo?.remoteAddress.address ?? '';
     if (ip.isEmpty) return;
     final failures = _authFailures.putIfAbsent(ip, () => <DateTime>[]);
     final cutoff = DateTime.now().subtract(_authFailureWindow);
@@ -486,7 +486,7 @@ class LocalBridgeDaemon {
   }
 
   void _clearAuthFailures(HttpRequest request) {
-    final ip = request.connectionInfo?.address.address ?? '';
+    final ip = request.connectionInfo?.remoteAddress.address ?? '';
     if (ip.isNotEmpty) _authFailures.remove(ip);
   }
 
@@ -1009,7 +1009,7 @@ class LocalBridgeDaemon {
         if (action.isEmpty) {
           socket.add(jsonEncode({
             'type': 'input_result',
-            if (id != null) 'id': id,
+            'id': ?id,
             'success': false,
           }));
           break;
@@ -1019,7 +1019,7 @@ class LocalBridgeDaemon {
         if (privacyDecision != null) {
           socket.add(jsonEncode({
             'type': 'input_result',
-            if (id != null) 'id': id,
+            'id': ?id,
             'success': false,
             'security_alert': privacyDecision,
           }));
@@ -1031,7 +1031,7 @@ class LocalBridgeDaemon {
         if (!approved) {
           socket.add(jsonEncode({
             'type': 'input_result',
-            if (id != null) 'id': id,
+            'id': ?id,
             'success': false,
             'denied': true,
           }));
@@ -1054,7 +1054,7 @@ class LocalBridgeDaemon {
         }
         socket.add(jsonEncode({
           'type': 'input_result',
-          if (id != null) 'id': id,
+          'id': ?id,
           'success': success,
         }));
         break;
@@ -1070,7 +1070,7 @@ class LocalBridgeDaemon {
         if (tool.isEmpty || tool == 'delegate_to_pc') {
           socket.add(jsonEncode({
             'type': 'command_result',
-            if (id != null) 'id': id,
+            'id': ?id,
             'result': {
               'status': 'error',
               'error': tool.isEmpty
@@ -1083,7 +1083,7 @@ class LocalBridgeDaemon {
         final result = await _executeRemoteTool(tool, args);
         socket.add(jsonEncode({
           'type': 'command_result',
-          if (id != null) 'id': id,
+          'id': ?id,
           'result': result,
         }));
         break;

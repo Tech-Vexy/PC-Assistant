@@ -643,7 +643,7 @@ class CuaDriverClient {
   }) {
     return callTool('get_window_state', {
       'pid': pid,
-      if (windowId != null) 'window_id': windowId,
+      'window_id': ?windowId,
       'include_screenshot': includeScreenshot,
     });
   }
@@ -674,8 +674,8 @@ class CuaDriverClient {
       'y1': y1,
       'x2': x2,
       'y2': y2,
-      if (pid != null) 'pid': pid,
-      if (windowId != null) 'window_id': windowId,
+      'pid': ?pid,
+      'window_id': ?windowId,
     });
   }
 
@@ -696,12 +696,12 @@ class CuaDriverClient {
     return callTool(toolName, {
       if (elementToken != null && elementToken.isNotEmpty)
         'element_token': elementToken,
-      if (x != null) 'x': x,
-      if (y != null) 'y': y,
+      'x': ?x,
+      'y': ?y,
       if (normalizedBtn == 'middle') 'button': 'middle',
       if (modifier != null && modifier.isNotEmpty) 'modifier': modifier,
-      if (pid != null) 'pid': pid,
-      if (windowId != null) 'window_id': windowId,
+      'pid': ?pid,
+      'window_id': ?windowId,
     });
   }
 
@@ -716,10 +716,10 @@ class CuaDriverClient {
     return callTool('double_click', {
       if (elementToken != null && elementToken.isNotEmpty)
         'element_token': elementToken,
-      if (x != null) 'x': x,
-      if (y != null) 'y': y,
-      if (pid != null) 'pid': pid,
-      if (windowId != null) 'window_id': windowId,
+      'x': ?x,
+      'y': ?y,
+      'pid': ?pid,
+      'window_id': ?windowId,
     });
   }
 
@@ -733,8 +733,8 @@ class CuaDriverClient {
     return callTool('move', {
       'x': x,
       'y': y,
-      if (pid != null) 'pid': pid,
-      if (windowId != null) 'window_id': windowId,
+      'pid': ?pid,
+      'window_id': ?windowId,
     });
   }
 
@@ -756,8 +756,8 @@ class CuaDriverClient {
       'y1': startY,
       'x2': endX,
       'y2': endY,
-      if (pid != null) 'pid': pid,
-      if (windowId != null) 'window_id': windowId,
+      'pid': ?pid,
+      'window_id': ?windowId,
     });
   }
 
@@ -776,10 +776,10 @@ class CuaDriverClient {
       'delta_y': deltaY,
       if (elementToken != null && elementToken.isNotEmpty)
         'element_token': elementToken,
-      if (x != null) 'x': x,
-      if (y != null) 'y': y,
-      if (pid != null) 'pid': pid,
-      if (windowId != null) 'window_id': windowId,
+      'x': ?x,
+      'y': ?y,
+      'pid': ?pid,
+      'window_id': ?windowId,
     });
   }
 
@@ -794,8 +794,8 @@ class CuaDriverClient {
       'text': text,
       if (elementToken != null && elementToken.isNotEmpty)
         'element_token': elementToken,
-      if (pid != null) 'pid': pid,
-      if (windowId != null) 'window_id': windowId,
+      'pid': ?pid,
+      'window_id': ?windowId,
     });
   }
 
@@ -809,8 +809,8 @@ class CuaDriverClient {
     return callTool('set_value', {
       'element_token': elementToken,
       'value': value,
-      if (pid != null) 'pid': pid,
-      if (windowId != null) 'window_id': windowId,
+      'pid': ?pid,
+      'window_id': ?windowId,
     });
   }
 
@@ -824,8 +824,8 @@ class CuaDriverClient {
     return callTool('press_key', {
       'key': key,
       if (modifier != null && modifier.isNotEmpty) 'modifier': modifier,
-      if (pid != null) 'pid': pid,
-      if (windowId != null) 'window_id': windowId,
+      'pid': ?pid,
+      'window_id': ?windowId,
     });
   }
 
@@ -837,8 +837,8 @@ class CuaDriverClient {
   }) {
     return callTool('hotkey', {
       'keys': keys,
-      if (pid != null) 'pid': pid,
-      if (windowId != null) 'window_id': windowId,
+      'pid': ?pid,
+      'window_id': ?windowId,
     });
   }
 

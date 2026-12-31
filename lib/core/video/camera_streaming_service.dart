@@ -22,14 +22,11 @@ class CameraStreamingService {
   final _frameEmittedController = StreamController<Uint8List>.broadcast();
 
   CameraStreamingService({
-    SensitiveAppGuard? guard,
-    Future<Uint8List?> Function()? frameProvider,
-    Future<Uint8List?> Function()? rawPixelBufferProvider,
-    Uint8List Function(Uint8List rawPixels)? jpegEncoder,
-  })  : _guard = guard,
-        _frameProvider = frameProvider,
-        _rawPixelBufferProvider = rawPixelBufferProvider,
-        _jpegEncoder = jpegEncoder;
+    this._guard,
+    this._frameProvider,
+    this._rawPixelBufferProvider,
+    this._jpegEncoder,
+  });
 
   bool get isStreaming => _isStreaming;
   int get fps => _fps;

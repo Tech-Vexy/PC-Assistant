@@ -69,8 +69,8 @@ class LlmClient {
     this.fastModel,
     this.modelFallbacks = const [],
     this.extraHeaders = const {},
-    http.Client? httpClient,
-  }) : _httpClient = httpClient;
+    this._httpClient,
+  });
 
   /// Fast-tier model when configured, otherwise the primary [model].
   String get effectiveFastModel =>

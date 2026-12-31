@@ -192,12 +192,11 @@ class _PooledConn {
 /// The pool of connections to the peers.
 class _ConnPool {
   _ConnPool({
-    required Future<Session> Function(String peer, int deadlineAt) dial,
+    required this._dial,
     required int maxConnsPerPeer,
     required int idleTimeout,
     required bool disablePool,
-  })  : _dial = dial,
-        _maxConns = maxConnsPerPeer > 0 ? maxConnsPerPeer : defaultMaxConnsPerPeer,
+  })  : _maxConns = maxConnsPerPeer > 0 ? maxConnsPerPeer : defaultMaxConnsPerPeer,
         _idleTimeout = idleTimeout > 0 ? idleTimeout : defaultIdleTimeoutMs,
         _disabled = disablePool;
 

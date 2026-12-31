@@ -335,7 +335,7 @@ class FileSyncClientLayer extends SyncLayer {
     final channel = _channel;
     if (channel == null) return const [];
     final res = await channel.request('files', 'list', {
-      if (path != null) 'path': path,
+      'path': ?path,
     });
     final entries = res['entries'];
     if (entries is! List) return const [];

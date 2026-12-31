@@ -231,11 +231,10 @@ class _BridgeRemoteSession implements RemoteSession {
 
   _BridgeRemoteSession._({
     required this.device,
-    required PcRemoteSession ws,
-    required PcBridgeClient rest,
+    required this._ws,
+    required this._rest,
     this.onEvent,
-  })  : _ws = ws,
-        _rest = rest {
+  }) {
     _frames = _ws.screenFrames;
     _messages = _ws.messages.map((m) {
       final type = m['type']?.toString() ?? 'message';

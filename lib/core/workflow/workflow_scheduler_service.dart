@@ -16,10 +16,9 @@ class WorkflowSchedulerService {
       StreamController<Map<String, dynamic>>.broadcast();
 
   WorkflowSchedulerService({
-    required LocalDatabase database,
-    required ToolDispatcher dispatcher,
-  })  : _database = database,
-        _dispatcher = dispatcher;
+    required this._database,
+    required this._dispatcher,
+  });
 
   bool get isRunning => _isRunning;
   Stream<Map<String, dynamic>> get executionStream =>

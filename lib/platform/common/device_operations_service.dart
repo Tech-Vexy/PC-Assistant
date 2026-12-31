@@ -26,12 +26,11 @@ class DeviceOperationsService {
     CommandRunner? commandRunner,
     Future<String?> Function()? readClipboard,
     Future<void> Function(String text)? writeClipboard,
-    Future<bool> Function()? lockStateProbe,
+    this._lockStateProbe,
     String? operatingSystem,
   })  : _runCommand = commandRunner ?? _defaultCommandRunner,
         _readClipboard = readClipboard ?? _defaultReadClipboard,
         _writeClipboard = writeClipboard ?? _defaultWriteClipboard,
-        _lockStateProbe = lockStateProbe,
         _operatingSystem = operatingSystem ?? Platform.operatingSystem;
 
   bool get _isAndroid =>
@@ -406,9 +405,9 @@ class DeviceOperationsService {
         return {
           'status': 'done',
           'stream': stream,
-          if (prevLevel != null) 'previous_level_percent': prevLevel,
-          if (clamped != null) 'level_percent': clamped,
-          if (act != null) 'action': act,
+          'previous_level_percent': ?prevLevel,
+          'level_percent': ?clamped,
+          'action': ?act,
           'platform': 'linux',
         };
       }

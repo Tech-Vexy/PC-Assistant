@@ -89,7 +89,7 @@ void main() {
         ..register(MemorySyncHostLayer(db))
         ..register(FileSyncHostLayer(
           allowedRoots: [tempDir],
-          approvalRequester: (_, __) async => true,
+          approvalRequester: (_, _) async => true,
         ));
     });
 
@@ -416,7 +416,7 @@ void main() {
         ..register(FileSyncHostLayer(
           allowedRoots: [rootDir],
           keyVault: _EnabledKeyVault(),
-          approvalRequester: (_, __) async => true,
+          approvalRequester: (_, _) async => true,
         ));
       try {
         final socket = _FakeSocket();
@@ -460,7 +460,7 @@ void main() {
         ..register(FileSyncHostLayer(
           allowedRoots: [rootDir],
           keyVault: _EnabledKeyVault(),
-          approvalRequester: (_, __) async => true,
+          approvalRequester: (_, _) async => true,
         ));
       try {
         final socket = _FakeSocket();

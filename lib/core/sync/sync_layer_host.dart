@@ -106,7 +106,7 @@ class SyncSocketChannel implements SyncChannel {
     if (id != null) _respondedIds.add(id);
     _send({
       'type': syncMessageType(layer, 'result'),
-      if (id != null) 'id': id,
+      'id': ?id,
       'ok': ok,
       if (ok) 'data': data ?? <String, dynamic>{} else 'error': error ?? 'error',
     });
@@ -260,7 +260,7 @@ class SyncLayerHost {
     try {
       socket.add(jsonEncode({
         'type': syncMessageType(layer, 'result'),
-        if (id != null) 'id': id,
+        'id': ?id,
         'ok': false,
         'error': error,
       }));

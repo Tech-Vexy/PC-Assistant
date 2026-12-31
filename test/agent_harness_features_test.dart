@@ -101,7 +101,7 @@ void main() {
       expect(await ctx.writeFile('evil.sh', 'rm -rf /'), isNull);
       final path = await ctx.writeFile('MEMORY.md', 'fact');
       expect(path, isNotNull);
-      expect(await ctx.contentOf('MEMORY.md'), 'fact');
+      expect(ctx.contentOf('MEMORY.md'), 'fact');
     });
   });
 

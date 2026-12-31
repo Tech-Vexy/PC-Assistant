@@ -71,8 +71,8 @@ class DeviceOperations {
         );
         return {
           'status': res.isSuccess ? 'done' : 'error',
-          if (elementToken != null) 'element_token': elementToken,
-          if (text != null) 'text': text,
+          'element_token': ?elementToken,
+          'text': ?text,
           'platform': 'desktop',
           'engine': 'cua-driver',
           'success': res.isSuccess,
@@ -171,7 +171,7 @@ class DeviceOperations {
       return {
         'status': success ? 'done' : 'error',
         'text': text,
-        if (elementToken != null) 'element_token': elementToken,
+        'element_token': ?elementToken,
         'platform': 'desktop',
         'engine': 'cua-driver',
         'success': success,

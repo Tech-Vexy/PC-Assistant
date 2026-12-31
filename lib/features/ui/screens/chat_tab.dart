@@ -278,7 +278,7 @@ class _ChatTabState extends State<ChatTab> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               scrollDirection: Axis.horizontal,
               itemCount: _quickSuggestions.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemBuilder: (ctx, idx) {
                 final suggestion = _quickSuggestions[idx];
                 return ActionChip(

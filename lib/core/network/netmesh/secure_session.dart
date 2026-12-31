@@ -632,7 +632,7 @@ Future<({String sessionId, AgentCard? card, Uint8List? key})> _runResponder(
         'status': 'accepted',
         'peerNonce': helloNonce,
         'nonce': myNonce,
-        if (ephB64 != null) 'ephemeral': ephB64,
+        'ephemeral': ?ephB64,
       },
     ),
     kp,

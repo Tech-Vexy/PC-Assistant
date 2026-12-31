@@ -235,7 +235,7 @@ class _ApprovalRequestDialogState extends State<ApprovalRequestDialog> {
                         width: 56,
                         height: 56,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       ),
                     ),
                   if (thumbBytes != null) const SizedBox(width: 12),

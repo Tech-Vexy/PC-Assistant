@@ -41,18 +41,13 @@ enum VoiceMode {
 /// through [onUtterance]; replies go back in through [speak].
 class VoiceSessionManager extends ChangeNotifier {
   VoiceSessionManager({
-    required KeyVault keyVault,
-    required AudioRecordingService recorder,
-    required AudioPlaybackService? Function() playbackResolver,
-    required void Function(String text) onUtterance,
-    void Function(String message)? onError,
-    void Function(bool sessionActive)? onSessionActiveChanged,
-  })  : _keyVault = keyVault,
-        _recorder = recorder,
-        _playbackResolver = playbackResolver,
-        _onUtterance = onUtterance,
-        _onError = onError,
-        _onSessionActiveChanged = onSessionActiveChanged;
+    required this._keyVault,
+    required this._recorder,
+    required this._playbackResolver,
+    required this._onUtterance,
+    this._onError,
+    this._onSessionActiveChanged,
+  });
 
   final KeyVault _keyVault;
   final AudioRecordingService _recorder;

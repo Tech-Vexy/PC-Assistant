@@ -34,21 +34,13 @@ class NetMeshNode {
       AgentPolicyEngine.dangerousRemoteTools;
 
   NetMeshNode({
-    required KeyVault keyVault,
-    required Future<Map<String, dynamic>> Function(
-      String skill,
-      Map<String, dynamic> args,
-    ) executor,
-    String displayName = 'zenai',
-    List<String>? capabilities,
-    List<String>? protocols,
-    FutureOr<void> Function(String peerId, String skill)? authorize,
-  })  : _keyVault = keyVault,
-        _executor = executor,
-        _displayName = displayName,
-        _capabilities = capabilities,
-        _protocols = protocols,
-        _authorize = authorize;
+    required this._keyVault,
+    required this._executor,
+    this._displayName = 'zenai',
+    this._capabilities,
+    this._protocols,
+    this._authorize,
+  });
 
   final KeyVault _keyVault;
   final Future<Map<String, dynamic>> Function(
