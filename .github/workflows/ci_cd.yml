@@ -51,7 +51,7 @@ jobs:
           flutter-version: '3.50.4'
           cache: true
       - name: Cache pub dependencies
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: |
             ~/.pub-cache
@@ -163,7 +163,7 @@ jobs:
       - name: Enable Linux Desktop
         run: flutter config --enable-linux-desktop
       - name: Cache pub dependencies
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: |
             ~/.pub-cache
@@ -200,7 +200,7 @@ jobs:
       - name: Enable Windows Desktop
         run: flutter config --enable-windows-desktop
       - name: Cache pub dependencies
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: |
             ~\AppData\Local\Pub\Cache
