@@ -76,7 +76,8 @@ String instanceName(String peerId) => 'netmesh-${_shortPeerId(peerId)}';
 String hostName(String peerId) => 'netmesh-${_shortPeerId(peerId)}.$domain';
 
 /// The instance name with the service type and the domain.
-String instanceFullName(String peerId) => '$instanceName(peerId).$fullServiceType';
+String instanceFullName(String peerId) =>
+    '${instanceName(peerId)}.$fullServiceType';
 
 /// The TXT records an agent advertises, in the pinned order.
 List<String> txtRecords(

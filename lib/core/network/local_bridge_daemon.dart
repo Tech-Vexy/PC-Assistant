@@ -401,13 +401,13 @@ class LocalBridgeDaemon {
   Future<void> stop() async {
     _frameTimer?.cancel();
     _frameTimer = null;
-    for (final client in _sseClients) {
+    for (final client in List<HttpResponse>.of(_sseClients)) {
       try {
         await client.close();
       } catch (_) {}
     }
     _sseClients.clear();
-    for (final socket in _sessionSockets) {
+    for (final socket in List<WebSocket>.of(_sessionSockets)) {
       try {
         await socket.close();
       } catch (_) {}
