@@ -305,8 +305,9 @@ Uint8List encodeName(String name) {
 ({String name, int off}) decodeName(Uint8List msg, int off) {
   final labels = <String>[];
   for (;;) {
-    if (off >= msg.length)
+    if (off >= msg.length) {
       throw FormatException('dnssd: the name runs off the end');
+    }
     final length = msg[off];
     if (length == 0) {
       off += 1;
@@ -334,8 +335,9 @@ Uint8List encodeName(String name) {
   final labels = <String>[];
   var hops = 0;
   for (;;) {
-    if (off >= msg.length)
+    if (off >= msg.length) {
       throw FormatException('dnssd: the name runs off the end');
+    }
     final length = msg[off];
     if (length == 0) {
       off += 1;
@@ -347,8 +349,9 @@ Uint8List encodeName(String name) {
       }
       final ptr = ((msg[off] << 8) | msg[off + 1]) & 0x3fff;
       hops += 1;
-      if (hops > 16)
+      if (hops > 16) {
         throw FormatException('dnssd: too many compression pointers');
+      }
       if (ptr >= msg.length) {
         throw FormatException('dnssd: a compression pointer points outside');
       }
