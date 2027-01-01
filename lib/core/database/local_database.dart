@@ -37,11 +37,18 @@ class LocalDatabase {
     final dbPath = p.join(dbDir.path, 'device_assistant.db');
     _db = sqlite3.open(dbPath);
 
-    // If a passphrase is provided, apply SQLCipher key pragma if supported
+    // If a passphrase is provided, apply SQLCipher key pragma if supported.
+    // SQLCipher builds expose `PRAGMA cipher_version`; the SQLite3MultipleCiphers
+    // (sqlite3mc) build does not — it reports `sqlite3mc_version()` instead.
     if (passphrase != null && passphrase.isNotEmpty) {
       _db!.execute("PRAGMA key = '${passphrase.replaceAll("'", "''")}';");
-      final cipherVersion = _db!.select('PRAGMA cipher_version');
-      if (cipherVersion.isEmpty) {
+      var hasCipher = _db!.select('PRAGMA cipher_version').isNotEmpty;
+      if (!hasCipher) {
+        try {
+          hasCipher = _db!.select('SELECT sqlite3mc_version()').isNotEmpty;
+        } catch (_) {}
+      }
+      if (!hasCipher) {
         _db!.close();
         _db = null;
         throw StateError(

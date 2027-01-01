@@ -57,26 +57,128 @@ void main() async {
   }
 
   // Security Vault & Local Database Initialization
-  final keyVault = KeyVault();
-  final passphrase = await keyVault.getOrCreateDatabasePassphrase();
+  KeyVault? keyVault;
+  LocalDatabase? database;
+  SensitiveAppGuard? guard;
+  Object? startupError;
+  StackTrace? startupStack;
+  try {
+    keyVault = KeyVault();
+    final passphrase = await keyVault.getOrCreateDatabasePassphrase();
 
-  final database = LocalDatabase();
-  await database.initialize(passphrase: passphrase);
+    database = LocalDatabase();
+    await database.initialize(passphrase: passphrase);
 
-  // Initialize Sensitive App Guard with saved custom packages
-  final customBlacklist = database.loadCustomProtectedPackages();
-  final guard = SensitiveAppGuard(customBlacklist: customBlacklist);
+    // Initialize Sensitive App Guard with saved custom packages
+    final customBlacklist = database.loadCustomProtectedPackages();
+    guard = SensitiveAppGuard(customBlacklist: customBlacklist);
+  } catch (error, stack) {
+    // A startup failure must never leave a blank window: surface it.
+    _log.severe('Startup initialization failed', error, stack);
+    startupError = error;
+    startupStack = stack;
+  }
 
   final approvalCenter = ApprovalCenter();
 
+  if (startupError != null) {
+    runApp(
+      _StartupErrorApp(
+        error: startupError!,
+        stackTrace: startupStack,
+        onRetry: main,
+      ),
+    );
+    return;
+  }
+
   runApp(
     DeviceAssistantApp(
-      keyVault: keyVault,
-      database: database,
-      guard: guard,
+      keyVault: keyVault!,
+      database: database!,
+      guard: guard!,
       approvalCenter: approvalCenter,
     ),
   );
+}
+
+/// Fallback UI shown when bootstrap (vault/DB init) fails before the real
+/// app can start — replaces the previous silent blank-screen failure mode.
+class _StartupErrorApp extends StatelessWidget {
+  final Object error;
+  final StackTrace? stackTrace;
+  final VoidCallback onRetry;
+
+  const _StartupErrorApp({
+    required this.error,
+    required this.stackTrace,
+    required this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'ZenAI',
+      debugShowCheckedModeBanner: false,
+      theme: ZenTheme.light(),
+      darkTheme: ZenTheme.dark(),
+      home: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      size: 48,
+                      color: Colors.redAccent,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'ZenAI could not start',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      '$error',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    if (stackTrace != null) ...[
+                      const SizedBox(height: 16),
+                      ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: const Text('Technical details'),
+                        children: [
+                          SelectableText(
+                            stackTrace.toString(),
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    FilledButton.icon(
+                      onPressed: onRetry,
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class DeviceAssistantApp extends StatefulWidget {
