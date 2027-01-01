@@ -8,6 +8,7 @@ import 'package:device_assistant/core/audio/audio_playback_service.dart';
 import 'package:device_assistant/core/audio/audio_recording_service.dart';
 import 'package:device_assistant/core/security/key_vault.dart';
 import 'package:device_assistant/core/voice/elevenlabs_tts_provider.dart';
+import 'package:device_assistant/core/voice/google_cloud_tts_provider.dart';
 import 'package:device_assistant/core/voice/streaming_stt_provider.dart';
 import 'package:device_assistant/core/voice/streaming_tts_provider.dart';
 import 'package:device_assistant/core/voice/voice_pipeline.dart';
@@ -217,6 +218,67 @@ void main() {
         voiceId: 'voice-1',
         client: client,
       );
+      await expectLater(
+        provider.synthesize('hi').toList(),
+        throwsA(isA<Exception>()),
+      );
+      await provider.close();
+    });
+  });
+
+  group('GoogleCloudTtsProvider', () {
+    test('synthesize posts synthesize request and decodes audioContent', () async {
+      final pcm = Uint8List.fromList(List.generate(200, (i) => i % 256));
+      final client = MockClient((request) async {
+        expect(request.url.path, endsWith('/text:synthesize'));
+        expect(request.headers['x-goog-api-key'], 'gcp-key');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['voice']['name'], 'en-US-Neural2-A');
+        expect(body['voice']['languageCode'], 'en-US');
+        expect(body['audioConfig']['audioEncoding'], 'LINEAR16');
+        expect(body['audioConfig']['sampleRateHertz'], 24000);
+        return http.Response(
+          jsonEncode({'audioContent': base64Encode(pcm)}),
+          200,
+        );
+      });
+
+      final provider = GoogleCloudTtsProvider(
+        apiKey: 'gcp-key',
+        client: client,
+      );
+      final chunks = await provider.synthesize('hello world').toList();
+      final total = chunks.fold<int>(0, (sum, c) => sum + c.length);
+      expect(total, pcm.length);
+      await provider.close();
+    });
+
+    test('languageCodeForVoice extracts embedded locale', () {
+      expect(
+        GoogleCloudTtsProvider.languageCodeForVoice(
+          'en-US-Neural2-A',
+          'en-US',
+        ),
+        'en-US',
+      );
+      expect(
+        GoogleCloudTtsProvider.languageCodeForVoice(
+          'en-GB-Wavenet-B',
+          'en-US',
+        ),
+        'en-GB',
+      );
+      expect(
+        GoogleCloudTtsProvider.languageCodeForVoice('custom-voice', 'en-US'),
+        'en-US',
+      );
+    });
+
+    test('synthesize surfaces HTTP errors', () async {
+      final client = MockClient((request) async {
+        return http.Response('forbidden', 403);
+      });
+      final provider = GoogleCloudTtsProvider(apiKey: 'bad', client: client);
       await expectLater(
         provider.synthesize('hi').toList(),
         throwsA(isA<Exception>()),

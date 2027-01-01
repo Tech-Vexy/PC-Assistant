@@ -1269,6 +1269,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               DropdownMenuItem(value: 'cartesia', child: Text('Cartesia')),
               DropdownMenuItem(value: 'elevenlabs', child: Text('ElevenLabs')),
               DropdownMenuItem(
+                value: 'google_cloud',
+                child: Text('Google Cloud TTS'),
+              ),
+              DropdownMenuItem(
                 value: 'device',
                 child: Text('On-device (fallback)'),
               ),
@@ -1345,16 +1349,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             hint: 'API key…',
             icon: Icons.key_rounded,
           ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _voiceModelCtrls[spec.id],
-            decoration: InputDecoration(
-              labelText: isStt ? 'STT Model' : 'TTS Model',
-              hintText: spec.defaultModel,
-              prefixIcon: const Icon(Icons.model_training_outlined),
-              isDense: true,
+          if (spec.id != 'google_cloud') ...[
+            const SizedBox(height: 10),
+            TextField(
+              controller: _voiceModelCtrls[spec.id],
+              decoration: InputDecoration(
+                labelText: isStt ? 'STT Model' : 'TTS Model',
+                hintText: spec.defaultModel,
+                prefixIcon: const Icon(Icons.model_training_outlined),
+                isDense: true,
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 10),
           TextField(
             controller: _voiceBaseUrlCtrls[spec.id],

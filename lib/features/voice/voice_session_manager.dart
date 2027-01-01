@@ -10,6 +10,7 @@ import '../../core/security/key_vault.dart';
 import '../../core/voice/cartesia_tts_provider.dart';
 import '../../core/voice/deepgram_stt_provider.dart';
 import '../../core/voice/elevenlabs_tts_provider.dart';
+import '../../core/voice/google_cloud_tts_provider.dart';
 import '../../core/voice/streaming_tts_provider.dart';
 import '../../core/voice/voice_pipeline.dart';
 import '../../core/voice/voice_providers.dart';
@@ -399,6 +400,11 @@ class VoiceSessionManager extends ChangeNotifier {
               modelId: tcfg.model,
               baseUrl: tcfg.baseUrl,
             ),
+            'google_cloud' => GoogleCloudTtsProvider(
+              apiKey: tcfg.apiKey,
+              voiceName: tcfg.voice,
+              baseUrl: tcfg.baseUrl,
+            ),
             _ => null,
           };
           if (tts != null) ttsLabel = tspec.displayName;
@@ -632,6 +638,11 @@ class VoiceSessionManager extends ChangeNotifier {
         apiKey: cfg.apiKey,
         voiceId: cfg.voice,
         modelId: cfg.model,
+        baseUrl: cfg.baseUrl,
+      ),
+      'google_cloud' => GoogleCloudTtsProvider(
+        apiKey: cfg.apiKey,
+        voiceName: cfg.voice,
         baseUrl: cfg.baseUrl,
       ),
       _ => null,

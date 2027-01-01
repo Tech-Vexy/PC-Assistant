@@ -471,7 +471,7 @@ class KeyVault {
   }
 
   /// TTS provider for live voice: 'cartesia' (BYOK default), 'elevenlabs',
-  /// or 'device' (on-device TTS fallback).
+  /// 'google_cloud', or 'device' (on-device TTS fallback).
   Future<String> getVoiceTtsProvider() async {
     final val = await _storage.read(key: 'KEY_VOICE_TTS_PROVIDER');
     // 'openai' was removed — migrate stale selections to the default.
@@ -484,7 +484,7 @@ class KeyVault {
   }
 
   /// Voice/model selection for a cloud voice provider, keyed by provider id
-  /// ('deepgram', 'cartesia', 'elevenlabs'). Empty → provider default.
+  /// ('deepgram', 'cartesia', 'elevenlabs', 'google_cloud'). Empty → provider default.
   Future<String?> getVoiceSetting(String provider, String field) async {
     final val = await _storage.read(key: 'KEY_VOICE_${provider}_$field');
     if (val == null || val.trim().isEmpty) return null;

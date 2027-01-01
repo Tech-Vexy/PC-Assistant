@@ -5,7 +5,7 @@ import 'package:logging/logging.dart';
 import '../security/key_vault.dart';
 
 /// Static metadata + KeyVault/env resolution for the BYOK cloud LiveTalk voice
-/// providers (Deepgram STT, Cartesia / ElevenLabs TTS).
+/// providers (Deepgram STT, Cartesia / ElevenLabs / Google Cloud TTS).
 /// API keys reuse the generic BYOK slots (`KEY_BYOK_<id>_API`) with env-var
 /// fallbacks unless [KeyVault.skipEnvFallback] is set.
 class VoiceProviderSpec {
@@ -73,8 +73,25 @@ class VoiceProviders {
     envApiKeys: ['ELEVENLABS_API_KEY', 'XI_API_KEY'],
   );
 
+  static const googleCloud = VoiceProviderSpec(
+    id: 'google_cloud',
+    displayName: 'Google Cloud TTS',
+    role: 'tts',
+    // Google has no separate "model" — the voice name carries the engine
+    // tier (Standard/WaveNet/Neural2/Chirp3/Studio). Kept for the generic
+    // settings card; ignored by the provider.
+    defaultModel: 'neural2',
+    defaultVoice: 'en-US-Neural2-A',
+    defaultBaseUrl: 'https://texttospeech.googleapis.com/v1',
+    envApiKeys: ['GOOGLE_TTS_API_KEY', 'GOOGLE_API_KEY'],
+  );
+
   static const List<VoiceProviderSpec> sttProviders = [deepgram];
-  static const List<VoiceProviderSpec> ttsProviders = [cartesia, elevenLabs];
+  static const List<VoiceProviderSpec> ttsProviders = [
+    cartesia,
+    elevenLabs,
+    googleCloud,
+  ];
   static const List<VoiceProviderSpec> all = [...sttProviders, ...ttsProviders];
 
   static VoiceProviderSpec? byId(String? id) {
