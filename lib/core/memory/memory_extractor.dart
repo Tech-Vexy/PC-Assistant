@@ -182,7 +182,7 @@ class MemoryExtractor {
 
       final memories = parseExtractionPayload(raw);
       if (engine == null || memories.isEmpty) return memories;
-      return _refineWithDecider(memories, userMessage, assistantReply);
+      return await _refineWithDecider(memories, userMessage, assistantReply);
     } catch (_) {
       return [];
     }

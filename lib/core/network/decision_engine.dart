@@ -119,8 +119,8 @@ class DecisionEngine {
     }
     if (trueCriteria != null || falseCriteria != null) {
       question['criteria'] = <String, Object?>{
-        if (trueCriteria != null) 'true': trueCriteria,
-        if (falseCriteria != null) 'false': falseCriteria,
+        'true': ?trueCriteria,
+        'false': ?falseCriteria,
       };
     }
     final answers = await decide(state: state, questions: {'q': question});
