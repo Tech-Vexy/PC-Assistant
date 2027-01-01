@@ -27,6 +27,7 @@ class KeyVault {
   static const _hotwordPhraseKey = 'KEY_HOTWORD_PHRASE';
   static const _voiceThoughtsEnabledKey = 'KEY_VOICE_THOUGHTS_ENABLED';
   static const _assistantUnlockEnabledKey = 'KEY_ASSISTANT_UNLOCK_ENABLED';
+  static const _decisionModelKey = 'KEY_DECISION_MODEL';
 
   final FlutterSecureStorage _storage;
 
@@ -409,6 +410,19 @@ class KeyVault {
     return val == 'true';
   }
 
+  /// Decision model used for NIM `/v1/systemone` structured decisions
+  /// (routing, classification, guardrails). Defaults to Nemotron 3.5
+  /// Decision 8B; see `DecisionModels.options` for valid ids.
+  Future<String> getDecisionModel() async {
+    final val = await _storage.read(key: _decisionModelKey);
+    if (val != null && val.trim().isNotEmpty) return val.trim();
+    return 'nvidia/nemotron-3.5-decision-8b';
+  }
+
+  Future<void> setDecisionModel(String model) async {
+    await _storage.write(key: _decisionModelKey, value: model.trim());
+  }
+
   /// Retrieves the per-device enable preference for a sync layer
   /// (`memory`, `notifications`, `clipboard`, `files`). Returns `null` when
   /// unset so layers can apply their own defaults.
@@ -457,9 +471,11 @@ class KeyVault {
   }
 
   /// TTS provider for live voice: 'cartesia' (BYOK default), 'elevenlabs',
-  /// 'openai', or 'device' (on-device TTS fallback).
+  /// or 'device' (on-device TTS fallback).
   Future<String> getVoiceTtsProvider() async {
     final val = await _storage.read(key: 'KEY_VOICE_TTS_PROVIDER');
+    // 'openai' was removed — migrate stale selections to the default.
+    if (val == 'openai') return 'cartesia';
     return (val == null || val.isEmpty) ? 'cartesia' : val;
   }
 

@@ -10,7 +10,6 @@ import '../../core/security/key_vault.dart';
 import '../../core/voice/cartesia_tts_provider.dart';
 import '../../core/voice/deepgram_stt_provider.dart';
 import '../../core/voice/elevenlabs_tts_provider.dart';
-import '../../core/voice/openai_tts_provider.dart';
 import '../../core/voice/streaming_tts_provider.dart';
 import '../../core/voice/voice_pipeline.dart';
 import '../../core/voice/voice_providers.dart';
@@ -400,12 +399,6 @@ class VoiceSessionManager extends ChangeNotifier {
               modelId: tcfg.model,
               baseUrl: tcfg.baseUrl,
             ),
-            'openai' => OpenAiTtsProvider(
-              apiKey: tcfg.apiKey,
-              voiceId: tcfg.voice,
-              modelId: tcfg.model,
-              baseUrl: tcfg.baseUrl,
-            ),
             _ => null,
           };
           if (tts != null) ttsLabel = tspec.displayName;
@@ -636,12 +629,6 @@ class VoiceSessionManager extends ChangeNotifier {
         baseUrl: cfg.baseUrl,
       ),
       'elevenlabs' => ElevenLabsTtsProvider(
-        apiKey: cfg.apiKey,
-        voiceId: cfg.voice,
-        modelId: cfg.model,
-        baseUrl: cfg.baseUrl,
-      ),
-      'openai' => OpenAiTtsProvider(
         apiKey: cfg.apiKey,
         voiceId: cfg.voice,
         modelId: cfg.model,

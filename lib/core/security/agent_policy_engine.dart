@@ -223,6 +223,43 @@ class AgentPolicyEngine {
     );
   }
 
+  /// Async variant of [evaluate] that consults [unconfirmedShellAdvisor]
+  /// for shell commands that would otherwise be blocked pending explicit
+  /// `confirmed=true`. The advisor (typically a NIM decision model) returns
+  /// true only when confident the command is safe; catastrophic patterns
+  /// and rate limits are unaffected — they still hard-block first.
+  Future<PolicyDecision> evaluateAsync({
+    required String toolName,
+    required Map<String, dynamic> args,
+    DateTime? now,
+    Future<bool> Function(String command)? unconfirmedShellAdvisor,
+  }) async {
+    final decision = evaluate(toolName: toolName, args: args, now: now);
+    if (decision.allowed || unconfirmedShellAdvisor == null) return decision;
+    final reason = decision.reason;
+    if (reason == null || !reason.contains('requires explicit confirmation')) {
+      return decision;
+    }
+    final command = _extractCommand(toolName, args);
+    if (command == null) return decision;
+
+    bool advisorSafe;
+    try {
+      advisorSafe = await unconfirmedShellAdvisor(command);
+    } catch (_) {
+      return decision;
+    }
+    if (!advisorSafe) return decision;
+
+    // Re-run with the confirmation bit set — catastrophic patterns were
+    // already cleared above (they return a different block reason).
+    return evaluate(
+      toolName: toolName,
+      args: {...args, 'confirmed': true},
+      now: now,
+    );
+  }
+
   /// Resets all recorded call timestamps (used by tests and on policy
   /// configuration changes).
   void resetWindows() => _callTimestamps.clear();

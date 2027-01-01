@@ -9,6 +9,7 @@ import '../agent/agent_thought_bus.dart';
 import '../agent/conversation_history.dart';
 import '../agent/trajectory_journal.dart';
 import '../database/local_database.dart';
+import 'decision_engine.dart';
 import 'llm_client.dart';
 
 /// Structured telemetry and output from a cloud inference turn.
@@ -126,6 +127,11 @@ class CloudInferenceAgent implements AgentEngine {
   /// cloud model name.
   final LlmClient? llmClient;
 
+  /// Optional NIM decision-model engine used to refine task-complexity
+  /// routing when the keyword heuristic is inconclusive. Null → heuristic
+  /// only.
+  final DecisionEngine? decisionEngine;
+
   bool _isReady = false;
   InferenceResult? _lastResult;
 
@@ -169,6 +175,7 @@ class CloudInferenceAgent implements AgentEngine {
     this.customProviderOverride,
     this.byokProvider,
     this.llmClient,
+    this.decisionEngine,
     String? modelName,
     String? flashModelName,
   }) : thoughtBus = thoughtBus ?? AgentThoughtBus.instance,
@@ -327,7 +334,7 @@ class CloudInferenceAgent implements AgentEngine {
   }) async* {
     final hasTools = toolDeclarations != null && toolDeclarations.isNotEmpty;
     final hasImage = imageBytes != null && imageBytes.isNotEmpty;
-    final needsAgenticCloud =
+    var needsAgenticCloud =
         isUiRecovery ||
         hasImage ||
         (hasTools && _promptLikelyNeedsTools(prompt)) ||
@@ -335,6 +342,16 @@ class CloudInferenceAgent implements AgentEngine {
           taskDescription: prompt,
           toolCount: toolDeclarations?.length ?? 0,
         );
+
+    // Keyword heuristic said "simple" — let the decision model arbitrate
+    // ambiguous prompts before committing to the fast tier.
+    if (!needsAgenticCloud) {
+      final decidedComplex = await decisionEngine?.isComplexTask(
+        prompt: prompt,
+        toolCount: toolDeclarations?.length ?? 0,
+      );
+      if (decidedComplex == true) needsAgenticCloud = true;
+    }
 
     // Select primary cloud model: agentic model for CUA/tools/vision/
     // deep reasoning, fast model for simple turns.

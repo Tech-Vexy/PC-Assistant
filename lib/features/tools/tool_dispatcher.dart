@@ -15,6 +15,7 @@ import '../../core/memory/memory_recall.dart';
 import '../../core/memory/memory_vector.dart';
 import '../../core/messaging/notification_messaging_service.dart';
 import '../../core/network/cloud_inference_agent.dart';
+import '../../core/network/decision_engine.dart';
 import '../../core/network/llm_client.dart';
 import '../../core/network/pc_bridge_client.dart';
 import '../../core/security/agent_policy_engine.dart';
@@ -104,6 +105,16 @@ class ToolDispatcher {
   /// patterns, risk classification) evaluated on every dispatch.
   final AgentPolicyEngine policyEngine;
 
+  /// Optional NIM decision-model engine for structured decisions
+  /// (shell-command safety arbitration, search complexity routing,
+  /// memory-extraction gating). Lazily built from [keyVault] when not
+  /// injected; null when no vault is available.
+  DecisionEngine? _decisionEngine;
+  DecisionEngine? get decisionEngine =>
+      _decisionEngine ??= keyVault != null
+          ? DecisionEngine(keyVault: keyVault!)
+          : null;
+
   MissionEngine? _missionEngine;
   TrajectoryJournal? _trajectoryJournal;
 
@@ -152,6 +163,7 @@ class ToolDispatcher {
     _extractor = MemoryExtractor(
       dartanticAgent: dartanticAgent,
       llmClient: llmClient,
+      decisionEngine: decisionEngine,
     );
     _skillGen = DynamicSkillGenerator(
       dartanticAgent: dartanticAgent,
@@ -269,7 +281,11 @@ class ToolDispatcher {
 
   void setDartanticAgent(CloudInferenceAgent agent) {
     dartanticAgent = agent;
-    _extractor = MemoryExtractor(dartanticAgent: agent, llmClient: llmClient);
+    _extractor = MemoryExtractor(
+      dartanticAgent: agent,
+      llmClient: llmClient,
+      decisionEngine: decisionEngine,
+    );
     _skillGen = DynamicSkillGenerator(
       dartanticAgent: agent,
       llmClient: llmClient,
@@ -335,11 +351,17 @@ class ToolDispatcher {
         }
       }
 
-      // 1.5 Agent Policy Gate — rate limits + catastrophic command patterns
-      final policyDecision = policyEngine.evaluate(
-        toolName: toolName,
-        args: args,
-      );
+      // 1.5 Agent Policy Gate — rate limits + catastrophic command patterns.
+      // When a NIM decision model is configured it arbitrates shell
+      // commands that would otherwise stall on the confirmation gate.
+      final engine = decisionEngine;
+      final policyDecision = engine == null
+          ? policyEngine.evaluate(toolName: toolName, args: args)
+          : await policyEngine.evaluateAsync(
+              toolName: toolName,
+              args: args,
+              unconfirmedShellAdvisor: engine.shellCommandSafe,
+            );
       if (!policyDecision.allowed) {
         db.logAudit(
           toolName: toolName,
@@ -2246,9 +2268,13 @@ Return ONLY a JSON array:
         'Answer the user query accurately, concisely, calmly, and factually.';
 
     if (dartanticAgent != null || llmClient != null) {
-      final isComplexQuery = CloudInferenceAgent.isComplexTask(
+      var isComplexQuery = CloudInferenceAgent.isComplexTask(
         taskDescription: query,
       );
+      if (!isComplexQuery) {
+        final decided = await decisionEngine?.isComplexTask(prompt: query);
+        if (decided == true) isComplexQuery = true;
+      }
       try {
         if (dartanticAgent != null) {
           final res = await dartanticAgent!.sendPromptResult(

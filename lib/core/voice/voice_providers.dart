@@ -5,7 +5,7 @@ import 'package:logging/logging.dart';
 import '../security/key_vault.dart';
 
 /// Static metadata + KeyVault/env resolution for the BYOK cloud LiveTalk voice
-/// providers (Deepgram STT, Cartesia / ElevenLabs / OpenAI-compatible TTS).
+/// providers (Deepgram STT, Cartesia / ElevenLabs TTS).
 /// API keys reuse the generic BYOK slots (`KEY_BYOK_<id>_API`) with env-var
 /// fallbacks unless [KeyVault.skipEnvFallback] is set.
 class VoiceProviderSpec {
@@ -73,22 +73,8 @@ class VoiceProviders {
     envApiKeys: ['ELEVENLABS_API_KEY', 'XI_API_KEY'],
   );
 
-  static const openAi = VoiceProviderSpec(
-    id: 'openai',
-    displayName: 'OpenAI (Compatible)',
-    role: 'tts',
-    defaultModel: 'gpt-4o-mini-tts',
-    defaultVoice: 'alloy',
-    defaultBaseUrl: 'https://api.openai.com/v1',
-    envApiKeys: ['OPENAI_API_KEY'],
-  );
-
   static const List<VoiceProviderSpec> sttProviders = [deepgram];
-  static const List<VoiceProviderSpec> ttsProviders = [
-    cartesia,
-    elevenLabs,
-    openAi,
-  ];
+  static const List<VoiceProviderSpec> ttsProviders = [cartesia, elevenLabs];
   static const List<VoiceProviderSpec> all = [...sttProviders, ...ttsProviders];
 
   static VoiceProviderSpec? byId(String? id) {

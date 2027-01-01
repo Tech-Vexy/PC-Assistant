@@ -25,6 +25,7 @@ import '../../../core/memory/memory_recall.dart';
 import '../../../core/memory/memory_vector.dart';
 import '../../../core/network/byok_provider_catalog.dart';
 import '../../../core/network/cloud_inference_agent.dart';
+import '../../../core/network/decision_engine.dart';
 import '../../../core/network/llm_client.dart';
 import '../../../core/network/local_bridge_daemon.dart';
 import '../../../core/network/netmesh_kotlin_bridge.dart';
@@ -81,6 +82,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   LlmClient? _llmClient;
   CloudInferenceAgent? _dartanticAgent;
+  late final DecisionEngine _decisionEngine;
   ToolDispatcher? _dispatcher;
   AndroidBridge? _androidBridge;
   DesktopDriver? _desktopDriver;
@@ -141,6 +143,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _decisionEngine = DecisionEngine(keyVault: widget.keyVault);
     _memoryRecall = MemoryRecallEngine(widget.database);
     _workflowMiner = WorkflowPatternMiner(db: widget.database);
     _ensureSession();
@@ -876,6 +879,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       dispatcher: _dispatcher!,
       database: widget.database,
       llmClient: _llmClient,
+      decisionEngine: _decisionEngine,
     );
     await _dartanticAgent!.initialize();
     _dispatcher!.setDartanticAgent(_dartanticAgent!);
@@ -1125,10 +1129,17 @@ Invoke your declared tools natively whenever device actions, memory operations, 
         final toolDecls = ToolDefinitions.getAllDeclarations(
           isAndroid: Platform.isAndroid,
         );
+        var isComplexTurn = CloudInferenceAgent.isComplexTask(
+          taskDescription: agentPrompt,
+        );
+        if (!isComplexTurn) {
+          final decided = await _decisionEngine.isComplexTask(
+            prompt: agentPrompt,
+          );
+          if (decided == true) isComplexTurn = true;
+        }
         final isSimpleTurn =
-            !isComputerUse &&
-            !isScreenVision &&
-            !CloudInferenceAgent.isComplexTask(taskDescription: agentPrompt);
+            !isComputerUse && !isScreenVision && !isComplexTurn;
 
         final streamingMsg = ChatMessage(
           id: 'stream_${DateTime.now().millisecondsSinceEpoch}',
@@ -1414,6 +1425,7 @@ Invoke your declared tools natively whenever device actions, memory operations, 
       final extractor = MemoryExtractor(
         dartanticAgent: _dartanticAgent,
         llmClient: _llmClient,
+        decisionEngine: _decisionEngine,
       );
 
       final extracted = await extractor.extractMemories(

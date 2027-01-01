@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../network/cloud_inference_agent.dart';
+import '../network/decision_engine.dart';
 import '../network/llm_client.dart';
 
 /// Smart distillation gate: determines whether the user's message is
@@ -110,7 +111,16 @@ class MemoryExtractor {
   final CloudInferenceAgent? dartanticAgent;
   final LlmClient? llmClient;
 
-  const MemoryExtractor({this.dartanticAgent, this.llmClient});
+  /// Optional NIM decision model used to gate extraction ("does this
+  /// exchange contain durable user facts?") and refine category/importance.
+  /// Null → heuristic gate + LLM-assigned metadata only.
+  final DecisionEngine? decisionEngine;
+
+  const MemoryExtractor({
+    this.dartanticAgent,
+    this.llmClient,
+    this.decisionEngine,
+  });
 
   bool get _hasLlm => dartanticAgent != null || llmClient != null;
 
@@ -125,6 +135,25 @@ class MemoryExtractor {
     if (!_hasLlm) return [];
     if (!_shouldExtract(userMessage)) return [];
     if (assistantReply.trim().isEmpty) return [];
+
+    final engine = decisionEngine;
+    if (engine != null) {
+      final worthIt = await engine.noul(
+        state:
+            'User said: ${_truncate(userMessage)}\n\n'
+            'Assistant replied: ${_truncate(assistantReply)}',
+        instructions:
+            'Does this exchange contain durable facts about the USER worth '
+            'long-term memory — identity, preferences, projects, plans, '
+            'or explicit "remember" directives?',
+        trueCriteria:
+            'Contains at least one durable user fact worth remembering.',
+        falseCriteria:
+            'Small talk, transient state, or nothing durable about the user.',
+      );
+      // Decider says "no" with confidence → skip the expensive LLM call.
+      if (worthIt != null && worthIt < 0.5) return [];
+    }
 
     try {
       final prompt =
@@ -151,10 +180,98 @@ class MemoryExtractor {
         );
       }
 
-      return parseExtractionPayload(raw);
+      final memories = parseExtractionPayload(raw);
+      if (engine == null || memories.isEmpty) return memories;
+      return _refineWithDecider(memories, userMessage, assistantReply);
     } catch (_) {
       return [];
     }
+  }
+
+  static String _truncate(String text, [int max = 1200]) =>
+      text.length > max ? '${text.substring(0, max)}…' : text;
+
+  /// Re-scores each extracted memory's category and importance with the
+  /// decision model — one `/v1/systemone` call per memory carrying both a
+  /// `choice` (category) and a `score` (importance) question.
+  /// Falls back to the LLM-assigned values on any failure.
+  Future<List<ExtractedMemory>> _refineWithDecider(
+    List<ExtractedMemory> memories,
+    String userMessage,
+    String assistantReply,
+  ) async {
+    final engine = decisionEngine;
+    if (engine == null) return memories;
+    const categoryOptions = {
+      'preference': 'Durable user preference or working style',
+      'location': 'Where the user lives, works, or is based',
+      'workflow': 'How the user works or recurring processes',
+      'project': 'A project, system, or goal the user is building',
+      'general': 'Other durable fact about the user',
+    };
+    const importanceLevels = [
+      'Trivial or easily re-derived',
+      'Minor detail',
+      'Moderately useful context',
+      'Important personal or project fact',
+      'Critical identity, safety, or commitment fact',
+    ];
+
+    final refined = <ExtractedMemory>[];
+    for (final m in memories) {
+      final state =
+          'Candidate memory about the user: "${m.text}"\n\n'
+          'Context — user said: ${_truncate(userMessage, 400)}\n'
+          'Assistant replied: ${_truncate(assistantReply, 400)}';
+      // One request carries both the category choice and importance score.
+      final answers = await engine.decide(
+        state: state,
+        questions: {
+          'category': <String, Object?>{
+            'type': 'choice',
+            'instructions':
+                'Which category best fits this memory about the user?',
+            'criteria': categoryOptions,
+          },
+          'importance': <String, Object?>{
+            'type': 'score',
+            'instructions':
+                'How important is this memory for long-term recall?',
+            'criteria': importanceLevels,
+          },
+        },
+      );
+
+      String? category;
+      final catAnswer = answers?['category'];
+      if (catAnswer is Map) {
+        final selected = catAnswer['choice']?.toString();
+        if (selected != null && categoryOptions.containsKey(selected)) {
+          category = selected;
+        }
+      }
+
+      double? importanceScore;
+      final impAnswer = answers?['importance'];
+      if (impAnswer is Map) {
+        final raw = (impAnswer['score'] as num?)?.toDouble();
+        if (raw != null) {
+          importanceScore = (raw / (importanceLevels.length - 1))
+              .clamp(0.0, 1.0);
+        }
+      }
+
+      refined.add(
+        ExtractedMemory(
+          text: m.text,
+          category: category ?? m.category,
+          importance: importanceScore != null
+              ? (0.3 + importanceScore * 0.65).clamp(0.3, 0.95).toDouble()
+              : m.importance,
+        ),
+      );
+    }
+    return refined;
   }
 
   /// Categories the extractor may assign; anything else falls back to

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/database/local_database.dart';
 import '../../../core/network/byok_provider_catalog.dart';
+import '../../../core/network/decision_engine.dart';
 import '../../../core/network/discovery_service.dart';
 import '../../../core/network/llm_client.dart';
 import '../../../core/network/local_bridge_daemon.dart';
@@ -53,6 +54,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _hotwordPhraseCtrl = TextEditingController();
 
   String _activeProvider = 'nvidia_nim';
+  String _decisionModel = DecisionModels.defaultModel;
 
   // --- BYOK providers (keyed by ByokProviderSpec.id) ---
   final Map<String, TextEditingController> _byokKeyCtrls = {
@@ -124,7 +126,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // --- Section jump navigation ---
   /// Scroll anchors for the quick-jump chip bar at the top of settings.
   static const _sectionOrder = [
-    ('appearance', 'Appearance'),
     ('permissions', 'Permissions'),
     ('voice', 'Voice'),
     ('cloud_voice', 'Cloud Voice'),
@@ -212,6 +213,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ByokProviderCatalog.byId(await widget.keyVault.getActiveProvider())
             ?.id ??
         ByokProviderCatalog.nvidiaNim.id;
+    _decisionModel = await widget.keyVault.getDecisionModel();
     for (final spec in ByokProviderCatalog.all) {
       _byokKeyCtrls[spec.id]!.text =
           (await widget.keyVault.getByokApiKey(spec.id)) ?? '';
@@ -366,6 +368,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         }
       }
       await widget.keyVault.setActiveProvider(_activeProvider);
+      await widget.keyVault.setDecisionModel(_decisionModel);
       await widget.keyVault.setVoiceSttProvider(_voiceSttProvider);
       await widget.keyVault.setVoiceTtsProvider(_voiceTtsProvider);
       for (final spec in VoiceProviders.all) {
@@ -854,11 +857,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       _buildSectionJumpBar(),
                       const SizedBox(height: 16),
-                      _section(
-                        'appearance',
-                        _buildAppearanceSection(context, isDark),
-                      ),
-                      const SizedBox(height: 24),
                       if (Platform.isAndroid) ...[
                         _section(
                           'permissions',
@@ -900,30 +898,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAppearanceSection(BuildContext context, bool isDark) {
-    final isCupertino = ZenAdaptive.isCupertino(context);
-    return AdaptiveSection(
-      icon: isCupertino ? CupertinoIcons.paintbrush : Icons.palette_outlined,
-      title: 'Appearance & Native UI',
-      subtitle: 'Automatically synced with your operating system',
-      child: Column(
-        children: [
-          _buildInfoRow(
-            context,
-            'Design Language',
-            ZenAdaptive.designSystemName(context),
-          ),
-          const Divider(height: 18),
-          _buildInfoRow(
-            context,
-            'System Color Theme',
-            isDark ? 'Dark Mode (System)' : 'Light Mode (System)',
           ),
         ],
       ),
@@ -1295,10 +1269,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               DropdownMenuItem(value: 'cartesia', child: Text('Cartesia')),
               DropdownMenuItem(value: 'elevenlabs', child: Text('ElevenLabs')),
               DropdownMenuItem(
-                value: 'openai',
-                child: Text('OpenAI (Compatible)'),
-              ),
-              DropdownMenuItem(
                 value: 'device',
                 child: Text('On-device (fallback)'),
               ),
@@ -1451,6 +1421,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Decision Model',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'NIM decision model for fast structured decisions: task '
+            'routing, shell-command safety checks, and memory '
+            'classification. Uses your NVIDIA NIM key; falls back to '
+            'local heuristics when unavailable.',
+            style: TextStyle(
+              fontSize: 11.5,
+              color: scheme.onSurfaceVariant,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            initialValue:
+                DecisionModels.options.any((o) => o.id == _decisionModel)
+                ? _decisionModel
+                : DecisionModels.defaultModel,
+            isExpanded: true,
+            isDense: true,
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.alt_route_rounded),
+            ),
+            items: [
+              for (final o in DecisionModels.options)
+                DropdownMenuItem(value: o.id, child: Text(o.label)),
+            ],
+            onChanged: (value) {
+              if (value != null) {
+                setState(() {
+                  _decisionModel = value;
+                  _hasUnsavedChanges = true;
+                });
+              }
+            },
           ),
           const SizedBox(height: 12),
           SwitchListTile.adaptive(

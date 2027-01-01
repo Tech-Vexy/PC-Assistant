@@ -129,7 +129,7 @@ void main() {
       expect(VoiceProviders.byId('deepgram')?.role, 'stt');
       expect(VoiceProviders.byId('cartesia')?.role, 'tts');
       expect(VoiceProviders.byId('elevenlabs')?.role, 'tts');
-      expect(VoiceProviders.byId('openai')?.role, 'tts');
+      expect(VoiceProviders.byId('openai'), isNull);
       expect(VoiceProviders.byId('device'), isNull);
       expect(VoiceProviders.byId(null), isNull);
     });
@@ -170,8 +170,9 @@ void main() {
       await vault.setVoiceTtsProvider('elevenlabs');
       expect(await vault.getVoiceSttProvider(), 'deepgram');
       expect(await vault.getVoiceTtsProvider(), 'elevenlabs');
+      // Removed provider ids migrate back to the default.
       await vault.setVoiceTtsProvider('openai');
-      expect(await vault.getVoiceTtsProvider(), 'openai');
+      expect(await vault.getVoiceTtsProvider(), 'cartesia');
     });
   });
 
