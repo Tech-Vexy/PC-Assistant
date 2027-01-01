@@ -84,7 +84,7 @@ void main() async {
   if (startupError != null) {
     runApp(
       _StartupErrorApp(
-        error: startupError!,
+        error: startupError,
         stackTrace: startupStack,
         onRetry: main,
       ),
