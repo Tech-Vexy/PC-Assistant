@@ -110,10 +110,9 @@ class ToolDispatcher {
   /// memory-extraction gating). Lazily built from [keyVault] when not
   /// injected; null when no vault is available.
   DecisionEngine? _decisionEngine;
-  DecisionEngine? get decisionEngine =>
-      _decisionEngine ??= keyVault != null
-          ? DecisionEngine(keyVault: keyVault!)
-          : null;
+  DecisionEngine? get decisionEngine => _decisionEngine ??= keyVault != null
+      ? DecisionEngine(keyVault: keyVault!)
+      : null;
 
   MissionEngine? _missionEngine;
   TrajectoryJournal? _trajectoryJournal;

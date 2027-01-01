@@ -256,8 +256,10 @@ class MemoryExtractor {
       if (impAnswer is Map) {
         final raw = (impAnswer['score'] as num?)?.toDouble();
         if (raw != null) {
-          importanceScore = (raw / (importanceLevels.length - 1))
-              .clamp(0.0, 1.0);
+          importanceScore = (raw / (importanceLevels.length - 1)).clamp(
+            0.0,
+            1.0,
+          );
         }
       }
 

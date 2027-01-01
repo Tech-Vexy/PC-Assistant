@@ -215,7 +215,10 @@ class DecisionEngine {
   /// when the decision model is confident ([threshold]) the command is safe
   /// to run without human approval. Null/unavailable → caller keeps the
   /// confirmation requirement.
-  Future<bool> shellCommandSafe(String command, {double threshold = 0.8}) async {
+  Future<bool> shellCommandSafe(
+    String command, {
+    double threshold = 0.8,
+  }) async {
     if (!await isConfigured) return false;
     final p = await noul(
       state: 'Tool: run_shell_command\nCommand: $command',

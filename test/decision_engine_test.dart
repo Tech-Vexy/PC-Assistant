@@ -22,7 +22,9 @@ void main() {
         DecisionEngine(keyVault: vault, client: client);
 
     test('isConfigured is false without a NIM key', () async {
-      final engine = engineWith(MockClient((_) async => http.Response('', 500)));
+      final engine = engineWith(
+        MockClient((_) async => http.Response('', 500)),
+      );
       expect(await engine.isConfigured, isFalse);
       expect(await engine.isComplexTask(prompt: 'hi'), isNull);
     });
@@ -60,10 +62,7 @@ void main() {
       final body = jsonDecode(captured!.body) as Map<String, dynamic>;
       expect(body['model'], DecisionModels.nemotron);
       expect(body['state'], 'test state');
-      expect(
-        (body['questions'] as Map)['q']['type'],
-        'noul',
-      );
+      expect((body['questions'] as Map)['q']['type'], 'noul');
     });
 
     test('choice returns the selected option id', () async {
@@ -103,10 +102,8 @@ void main() {
         ),
       );
       // 5 levels → indices 0..4; score 3.0 → 0.75
-      final s = await engineWith(client).score(
-        state: 'rate this',
-        levels: ['a', 'b', 'c', 'd', 'e'],
-      );
+      final s = await engineWith(client)
+          .score(state: 'rate this', levels: ['a', 'b', 'c', 'd', 'e']);
       expect(s, closeTo(0.75, 0.001));
     });
 
