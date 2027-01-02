@@ -8,7 +8,10 @@ import 'package:material_ui/material_ui.dart';
 class ZenTheme {
   ZenTheme._();
 
-  static const Color seedColor = Color(0xFF4F46E5);
+  // Deep teal from the Zen emblem, with a muted gold secondary echoing
+  // the wordmark accents in the logo artwork.
+  static const Color seedColor = Color(0xFF30A8A8);
+  static const Color secondaryAccent = Color(0xFFD8A860);
 
   static const PageTransitionsTheme _pageTransitions = PageTransitionsTheme(
     builders: {
@@ -25,19 +28,19 @@ class ZenTheme {
     final scheme = ColorScheme.fromSeed(
       seedColor: seedColor,
       brightness: Brightness.light,
-    );
+    ).copyWith(secondary: const Color(0xFFB8863B));
 
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
       colorScheme: scheme,
-      scaffoldBackgroundColor: const Color(0xFFF4F6FB),
+      scaffoldBackgroundColor: const Color(0xFFF2F6F8),
       pageTransitionsTheme: _pageTransitions,
       cupertinoOverrideTheme: CupertinoThemeData(
         brightness: Brightness.light,
         primaryColor: scheme.primary,
-        scaffoldBackgroundColor: const Color(0xFFF4F6FB),
-        barBackgroundColor: const Color(0xD9F4F6FB),
+        scaffoldBackgroundColor: const Color(0xFFF2F6F8),
+        barBackgroundColor: const Color(0xD9F2F6F8),
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface.withValues(alpha: 0.88),
@@ -100,22 +103,22 @@ class ZenTheme {
     final scheme = ColorScheme.fromSeed(
       seedColor: seedColor,
       brightness: Brightness.dark,
-    );
+    ).copyWith(secondary: secondaryAccent);
 
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
       colorScheme: scheme,
-      scaffoldBackgroundColor: const Color(0xFF0E1117),
+      scaffoldBackgroundColor: const Color(0xFF0C0F18),
       pageTransitionsTheme: _pageTransitions,
       cupertinoOverrideTheme: CupertinoThemeData(
         brightness: Brightness.dark,
         primaryColor: scheme.primary,
-        scaffoldBackgroundColor: const Color(0xFF0E1117),
-        barBackgroundColor: const Color(0xCC141821),
+        scaffoldBackgroundColor: const Color(0xFF0C0F18),
+        barBackgroundColor: const Color(0xCC12172A),
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: const Color(0xFF141821).withValues(alpha: 0.88),
+        backgroundColor: const Color(0xFF12172A).withValues(alpha: 0.88),
         foregroundColor: scheme.onSurface,
         elevation: 0,
         scrolledUnderElevation: 0.5,
@@ -140,7 +143,7 @@ class ZenTheme {
       ),
       bottomSheetTheme: BottomSheetThemeData(
         showDragHandle: true,
-        backgroundColor: const Color(0xFF161B24),
+        backgroundColor: const Color(0xFF141A2E),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
