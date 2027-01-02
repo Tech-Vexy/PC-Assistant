@@ -227,45 +227,42 @@ void main() {
   });
 
   group('GoogleCloudTtsProvider', () {
-    test('synthesize posts synthesize request and decodes audioContent', () async {
-      final pcm = Uint8List.fromList(List.generate(200, (i) => i % 256));
-      final client = MockClient((request) async {
-        expect(request.url.path, endsWith('/text:synthesize'));
-        expect(request.headers['x-goog-api-key'], 'gcp-key');
-        final body = jsonDecode(request.body) as Map<String, dynamic>;
-        expect(body['voice']['name'], 'en-US-Neural2-A');
-        expect(body['voice']['languageCode'], 'en-US');
-        expect(body['audioConfig']['audioEncoding'], 'LINEAR16');
-        expect(body['audioConfig']['sampleRateHertz'], 24000);
-        return http.Response(
-          jsonEncode({'audioContent': base64Encode(pcm)}),
-          200,
-        );
-      });
+    test(
+      'synthesize posts synthesize request and decodes audioContent',
+      () async {
+        final pcm = Uint8List.fromList(List.generate(200, (i) => i % 256));
+        final client = MockClient((request) async {
+          expect(request.url.path, endsWith('/text:synthesize'));
+          expect(request.headers['x-goog-api-key'], 'gcp-key');
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['voice']['name'], 'en-US-Neural2-A');
+          expect(body['voice']['languageCode'], 'en-US');
+          expect(body['audioConfig']['audioEncoding'], 'LINEAR16');
+          expect(body['audioConfig']['sampleRateHertz'], 24000);
+          return http.Response(
+            jsonEncode({'audioContent': base64Encode(pcm)}),
+            200,
+          );
+        });
 
-      final provider = GoogleCloudTtsProvider(
-        apiKey: 'gcp-key',
-        client: client,
-      );
-      final chunks = await provider.synthesize('hello world').toList();
-      final total = chunks.fold<int>(0, (sum, c) => sum + c.length);
-      expect(total, pcm.length);
-      await provider.close();
-    });
+        final provider = GoogleCloudTtsProvider(
+          apiKey: 'gcp-key',
+          client: client,
+        );
+        final chunks = await provider.synthesize('hello world').toList();
+        final total = chunks.fold<int>(0, (sum, c) => sum + c.length);
+        expect(total, pcm.length);
+        await provider.close();
+      },
+    );
 
     test('languageCodeForVoice extracts embedded locale', () {
       expect(
-        GoogleCloudTtsProvider.languageCodeForVoice(
-          'en-US-Neural2-A',
-          'en-US',
-        ),
+        GoogleCloudTtsProvider.languageCodeForVoice('en-US-Neural2-A', 'en-US'),
         'en-US',
       );
       expect(
-        GoogleCloudTtsProvider.languageCodeForVoice(
-          'en-GB-Wavenet-B',
-          'en-US',
-        ),
+        GoogleCloudTtsProvider.languageCodeForVoice('en-GB-Wavenet-B', 'en-US'),
         'en-GB',
       );
       expect(
